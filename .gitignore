@@ -12,3 +12,5 @@ out/
 bin/
 *.keystore
 .DS_Store
+gradle/wrapper/gradle-cli.jar
+gradle/wrapper/gradle-wrapper-shared.jar

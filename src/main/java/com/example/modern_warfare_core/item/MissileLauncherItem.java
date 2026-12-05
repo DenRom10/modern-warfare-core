@@ -1,8 +1,10 @@
 package com.example.modern_warfare_core.item;
 
+import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.client.ClientMissileHandler;
 import com.example.modern_warfare_core.entity.GuidedMissileEntity;
+import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -29,10 +31,13 @@ import java.util.List;
 
 public class MissileLauncherItem extends Item {
     public static final String TAG_TOP_ATTACK = "TopAttack";
-    public static final double MAX_LOCK_RANGE = 160.0D;
 
     public MissileLauncherItem(Properties properties) {
         super(properties);
+    }
+
+    public static double getMaxLockRange() {
+        return ModConfig.COMMON.guidedMissileMaxRange.get();
     }
 
     public static boolean isTopAttack(ItemStack stack) {
@@ -133,16 +138,20 @@ public class MissileLauncherItem extends Item {
         }
 
         ServerLevel level = player.serverLevel();
+        double maxRange = getMaxLockRange();
+        double maxRangeWithMargin = maxRange * 1.25D;
+        double maxRangeWithMarginSqr = maxRangeWithMargin * maxRangeWithMargin;
+
         Entity targetEntity = targetEntityId >= 0 ? level.getEntity(targetEntityId) : null;
-        if (targetEntity != null && (!targetEntity.isAlive() || targetEntity.distanceToSqr(player) > 200.0D * 200.0D)) {
+        if (targetEntity != null && (!targetEntity.isAlive() || targetEntity.distanceToSqr(player) > maxRangeWithMarginSqr)) {
             targetEntity = null;
         }
 
         Vec3 eye = player.getEyePosition();
         Vec3 look = player.getLookAngle();
         Vec3 clampedTarget = targetPos;
-        if (clampedTarget.distanceToSqr(eye) > 200.0D * 200.0D) {
-            clampedTarget = eye.add(clampedTarget.subtract(eye).normalize().scale(160.0D));
+        if (clampedTarget.distanceToSqr(eye) > maxRangeWithMarginSqr) {
+            clampedTarget = eye.add(clampedTarget.subtract(eye).normalize().scale(maxRange));
         }
 
         boolean topAttack = isTopAttack(stack);
@@ -156,9 +165,9 @@ public class MissileLauncherItem extends Item {
         level.addFreshEntity(missile);
 
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.3F, 0.75F);
+                ModSounds.MISSILE_LAUNCH.get(), SoundSource.PLAYERS, 1.3F, 1.05F);
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 0.45F, 1.7F);
+                SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 0.35F, 1.7F);
 
         player.getCooldowns().addCooldown(stack.getItem(), 25);
         player.awardStat(Stats.ITEM_USED.get(stack.getItem()));

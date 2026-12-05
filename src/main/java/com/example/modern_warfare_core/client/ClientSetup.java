@@ -37,6 +37,7 @@ public class ClientSetup {
             EntityRenderers.register(ModernWarfareCore.SHAHED_ENTITY.get(), ShahedRenderer::new);
 
             BlockEntityRenderers.register(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), AirDefenseTurretRenderer::new);
+            net.minecraft.client.gui.screens.MenuScreens.register(ModernWarfareCore.MISSILE_DEPOT_MENU.get(), MissileDepotScreen::new);
         });
     }
 

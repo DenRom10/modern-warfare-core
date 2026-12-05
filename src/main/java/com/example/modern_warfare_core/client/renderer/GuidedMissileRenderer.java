@@ -2,7 +2,6 @@ package com.example.modern_warfare_core.client.renderer;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.client.model.GuidedMissileModel;
-import com.example.modern_warfare_core.entity.GuidedMissileEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -29,7 +28,7 @@ public class GuidedMissileRenderer<T extends Projectile> extends EntityRenderer<
         poseStack.pushPose();
         poseStack.translate(0.0D, 0.25D, 0.0D);
 
-        float yaw = Mth.lerp(partialTicks, entity.yRotO, entity.getYRot());
+        float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
 
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));

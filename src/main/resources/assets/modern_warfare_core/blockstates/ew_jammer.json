@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "modern_warfare_core:block/ew_jammer"
+    },
+    "active=true": {
+      "model": "modern_warfare_core:block/ew_jammer_active"
+    }
+  }
+}

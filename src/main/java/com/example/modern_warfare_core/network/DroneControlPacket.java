@@ -1,11 +1,12 @@
 package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraftforge.network.NetworkEvent;
-import net.minecraft.util.Mth;
 
 import java.util.function.Supplier;
 
@@ -71,7 +72,7 @@ public class DroneControlPacket {
             if (!Float.isFinite(msg.yRot) || !Float.isFinite(msg.xRot)) return;
             Entity entity = player.level().getEntity(msg.droneId);
             if (entity instanceof FpvDroneEntity drone && drone.isOwnedBy(player)
-                    && player.distanceToSqr(drone) <= FpvDroneEntity.getMaxRange() * FpvDroneEntity.getMaxRange()) {
+                    && ElectronicWarfareManager.isWithinFpvLink(player.level(), player.position(), drone.position(), drone.isFiberOptic())) {
                 drone.applyControlInputs(
                         player, msg.forward, msg.backward, msg.left, msg.right,
                         msg.up, msg.down, msg.boost, msg.yRot, msg.xRot

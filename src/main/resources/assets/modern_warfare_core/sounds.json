@@ -1,0 +1,74 @@
+{
+  "fpv_motor": {
+    "subtitle": "subtitles.modern_warfare_core.fpv_motor",
+    "sounds": [
+      {
+        "name": "minecraft:entity.bee.loop",
+        "type": "event",
+        "volume": 0.45,
+        "pitch": 1.75
+      }
+    ]
+  },
+  "shahed_engine": {
+    "subtitle": "subtitles.modern_warfare_core.shahed_engine",
+    "sounds": [
+      {
+        "name": "minecraft:entity.minecart.riding",
+        "type": "event",
+        "volume": 0.65,
+        "pitch": 0.65
+      }
+    ]
+  },
+  "missile_launch": {
+    "subtitle": "subtitles.modern_warfare_core.missile_launch",
+    "sounds": [
+      {
+        "name": "minecraft:entity.firework_rocket.launch",
+        "type": "event",
+        "volume": 1.0,
+        "pitch": 0.72
+      },
+      {
+        "name": "minecraft:entity.firework_rocket.large_blast",
+        "type": "event",
+        "volume": 0.85,
+        "pitch": 0.58
+      }
+    ]
+  },
+  "atgm_lock_tone": {
+    "subtitle": "subtitles.modern_warfare_core.atgm_lock_tone",
+    "sounds": [
+      {
+        "name": "minecraft:block.note_block.hat",
+        "type": "event",
+        "volume": 0.6,
+        "pitch": 1.55
+      }
+    ]
+  },
+  "atgm_locked_tone": {
+    "subtitle": "subtitles.modern_warfare_core.atgm_locked_tone",
+    "sounds": [
+      {
+        "name": "minecraft:block.note_block.bell",
+        "type": "event",
+        "volume": 0.7,
+        "pitch": 1.85
+      }
+    ]
+  },
+  "air_raid_siren": {
+    "subtitle": "subtitles.modern_warfare_core.air_raid_siren",
+    "sounds": [
+      {
+        "name": "minecraft:event.raid.horn",
+        "type": "event",
+        "volume": 0.85,
+        "pitch": 0.85
+      }
+    ]
+  }
+}

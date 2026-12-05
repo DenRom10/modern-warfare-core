@@ -1,7 +1,11 @@
 package com.example.modern_warfare_core.entity;
 
-import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.WarheadEffects;
+import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.world.ElectronicWarfareManager;
+import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
@@ -14,11 +18,9 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -26,19 +28,24 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 
 import javax.annotation.Nullable;
+import java.util.Optional;
+import java.util.UUID;
 
 public class BallisticMissileEntity extends Projectile {
-    private static final float BLAST_RADIUS = 11.5F;
-
     private static final EntityDataAccessor<Integer> DATA_PHASE =
             SynchedEntityData.defineId(BallisticMissileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
+            SynchedEntityData.defineId(BallisticMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
 
     @Nullable
     private Vec3 targetPosition;
+    private boolean gpsDriftApplied = false;
     private Vec3 launchPosition = Vec3.ZERO;
     private double totalHorizDist = 1.0D;
     private double apexAltitude = 160.0D;
     private float health = 18.0F;
+    private WarheadType warheadType = WarheadType.HIGH_EXPLOSIVE;
+    private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
     private double lerpX;
@@ -52,6 +59,9 @@ public class BallisticMissileEntity extends Projectile {
     public BallisticMissileEntity(Level level, @Nullable Entity shooter, Vec3 spawnPos, Vec3 targetPosition) {
         this(ModernWarfareCore.BALLISTIC_MISSILE_ENTITY.get(), level);
         this.setOwner(shooter);
+        if (shooter != null) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(shooter.getUUID()));
+        }
         this.launchPosition = spawnPos;
         this.targetPosition = targetPosition;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
@@ -65,9 +75,26 @@ public class BallisticMissileEntity extends Projectile {
         updateRotation();
     }
 
+    public void setSyncedOwnerUUID(@Nullable UUID ownerId) {
+        this.entityData.set(DATA_OWNER_UUID, Optional.ofNullable(ownerId));
+    }
+
+    @Nullable
+    public UUID getSyncedOwnerUUID() {
+        UUID synced = this.entityData.get(DATA_OWNER_UUID).orElse(null);
+        if (synced != null) return synced;
+        Entity owner = getOwner();
+        return owner != null ? owner.getUUID() : null;
+    }
+
+    public void setWarheadType(WarheadType warheadType) {
+        this.warheadType = warheadType != null ? warheadType : WarheadType.HIGH_EXPLOSIVE;
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_PHASE, 0);
+        this.entityData.define(DATA_OWNER_UUID, Optional.empty());
     }
 
     public int getPhase() {
@@ -77,6 +104,12 @@ public class BallisticMissileEntity extends Projectile {
     @Override
     public boolean isPickable() {
         return true;
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        this.chunkLoader.release(this);
+        super.remove(reason);
     }
 
     @Override
@@ -122,6 +155,8 @@ public class BallisticMissileEntity extends Projectile {
             spawnClientEffects();
             return;
         }
+
+        this.chunkLoader.update(this);
 
         if (this.tickCount > 1400) {
             explode();
@@ -170,6 +205,12 @@ public class BallisticMissileEntity extends Projectile {
                 }
             } else {
                 // Phase 2: Supersonic terminal re-entry
+                if (!this.gpsDriftApplied && this.level() instanceof ServerLevel sl) {
+                    // Inertial guidance reduces EW drift to 50% compared to cruise/Shahed
+                    Vec3 drifted = ElectronicWarfareManager.applyGpsJamming(sl, this.targetPosition, getSyncedOwnerUUID());
+                    this.targetPosition = this.targetPosition.lerp(drifted, 0.5D);
+                    this.gpsDriftApplied = true;
+                }
                 Vec3 toTarget = this.targetPosition.subtract(current);
                 if (toTarget.lengthSqr() > 1.0E-5D) {
                     Vec3 desiredDir = toTarget.normalize();
@@ -194,6 +235,7 @@ public class BallisticMissileEntity extends Projectile {
     }
 
     private void spawnClientEffects() {
+        boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
                 ? this.getDeltaMovement().normalize().scale(-1.2D)
                 : Vec3.ZERO;
@@ -202,12 +244,14 @@ public class BallisticMissileEntity extends Projectile {
         double pz = this.getZ() + back.z;
 
         int phase = getPhase();
-        if (phase == 0 || phase == 2) {
+        if ((phase == 0 || phase == 2) && (!lowPower || this.tickCount % 2 == 0)) {
             this.level().addParticle(ParticleTypes.FLAME, px, py, pz,
                     (this.random.nextDouble() - 0.5D) * 0.08D, -0.05D, (this.random.nextDouble() - 0.5D) * 0.08D);
         }
-        this.level().addParticle(ParticleTypes.LARGE_SMOKE, px, py, pz, 0.0D, -0.04D, 0.0D);
-        if (this.tickCount % 2 == 0) {
+        if (!lowPower || this.tickCount % 2 == 0) {
+            this.level().addParticle(ParticleTypes.LARGE_SMOKE, px, py, pz, 0.0D, -0.04D, 0.0D);
+        }
+        if (this.tickCount % (lowPower ? 5 : 2) == 0) {
             this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, px, py, pz, 0.0D, 0.02D, 0.0D);
         }
     }
@@ -248,20 +292,12 @@ public class BallisticMissileEntity extends Projectile {
     }
 
     private void explode() {
-        if (!this.level().isClientSide && !this.isRemoved()) {
-            AABB area = this.getBoundingBox().inflate(12.0D);
-            for (LivingEntity target : this.level().getEntitiesOfClass(LivingEntity.class, area)) {
-                double dist = target.distanceTo(this);
-                if (dist < 12.0D) {
-                    float dmg = (float) (52.0D * (1.0D - dist / 12.5D));
-                    target.hurt(this.damageSources().explosion(this, this.getOwner()), Math.max(8.0F, dmg));
-                }
-            }
-            if (this.level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY(), this.getZ(), 2, 0.8D, 0.5D, 0.8D, 0.0D);
-            }
-            float radius = ModConfig.COMMON.ballisticBlastRadius.get().floatValue();
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), radius, Level.ExplosionInteraction.TNT);
+        if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY(), this.getZ(),
+                    ModConfig.COMMON.lowPowerMode.get() ? 1 : 2, 0.8D, 0.5D, 0.8D, 0.0D);
+            float baseRadius = ModConfig.COMMON.ballisticBlastRadius.get().floatValue();
+            WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                    this.warheadType, baseRadius, 52.0F);
             this.discard();
         }
     }
@@ -273,6 +309,12 @@ public class BallisticMissileEntity extends Projectile {
         tag.putFloat("Health", this.health);
         tag.putDouble("TotalHoriz", this.totalHorizDist);
         tag.putDouble("ApexAlt", this.apexAltitude);
+        tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
+        tag.putString("WarheadType", this.warheadType.name());
+        UUID ownerId = getSyncedOwnerUUID();
+        if (ownerId != null) {
+            tag.putUUID("SyncedOwnerUUID", ownerId);
+        }
         tag.putDouble("LaunchX", this.launchPosition.x);
         tag.putDouble("LaunchY", this.launchPosition.y);
         tag.putDouble("LaunchZ", this.launchPosition.z);
@@ -290,6 +332,11 @@ public class BallisticMissileEntity extends Projectile {
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         if (tag.contains("TotalHoriz")) this.totalHorizDist = Math.max(1.0D, tag.getDouble("TotalHoriz"));
         if (tag.contains("ApexAlt")) this.apexAltitude = tag.getDouble("ApexAlt");
+        this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
+        this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.HIGH_EXPLOSIVE);
+        if (tag.hasUUID("SyncedOwnerUUID")) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));
+        }
         if (tag.contains("LaunchX")) {
             this.launchPosition = new Vec3(tag.getDouble("LaunchX"), tag.getDouble("LaunchY"), tag.getDouble("LaunchZ"));
         }

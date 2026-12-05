@@ -1,0 +1,308 @@
+package com.example.modern_warfare_core.client;
+
+import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
+import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.network.CommandCenterActionPacket;
+import com.example.modern_warfare_core.network.NetworkHandler;
+import com.example.modern_warfare_core.network.SyncCommandNetworkPacket;
+import com.example.modern_warfare_core.world.TacticalNetworkManager;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+
+import java.util.List;
+
+public class CommandCenterScreen extends Screen {
+    private static final int ROWS_PER_PAGE = 4;
+
+    private final BlockPos centerPos;
+    private SyncCommandNetworkPacket snapshot;
+    private int launcherPage = 0;
+    private int turretPage = 0;
+    private int supportPage = 0;
+
+    public CommandCenterScreen(SyncCommandNetworkPacket initialSnapshot) {
+        super(Component.translatable("screen.modern_warfare_core.command_center.title"));
+        this.centerPos = initialSnapshot.getCenterPos();
+        this.snapshot = initialSnapshot;
+    }
+
+    public BlockPos getCenterPos() {
+        return this.centerPos;
+    }
+
+    public void updateSnapshot(SyncCommandNetworkPacket next) {
+        this.snapshot = next;
+        rebuildWidgets();
+    }
+
+    private void sendAction(CommandCenterActionPacket.Action action, BlockPos targetPos) {
+        NetworkHandler.INSTANCE.sendToServer(new CommandCenterActionPacket(this.centerPos, action, targetPos));
+    }
+
+    @Override
+    protected void init() {
+        int panelW = Math.min(410, this.width - 20);
+        int panelH = Math.min(256, this.height - 20);
+        int left = (this.width - panelW) / 2;
+        int top = (this.height - panelH) / 2;
+
+        // Global action bar
+        int btnY = top + 24;
+        int btnW = (panelW - 28) / 4;
+        addRenderableWidget(Button.builder(
+                        Component.translatable("screen.modern_warfare_core.command_center.salvo"),
+                        b -> sendAction(CommandCenterActionPacket.Action.SALVO_ALL, BlockPos.ZERO))
+                .bounds(left + 8, btnY, btnW, 18).build());
+        addRenderableWidget(Button.builder(
+                        Component.translatable("screen.modern_warfare_core.command_center.upload_gps"),
+                        b -> sendAction(CommandCenterActionPacket.Action.UPLOAD_GPS_ALL, BlockPos.ZERO))
+                .bounds(left + 12 + btnW, btnY, btnW, 18).build());
+        addRenderableWidget(Button.builder(
+                        Component.translatable("screen.modern_warfare_core.command_center.sync_sam"),
+                        b -> sendAction(CommandCenterActionPacket.Action.CYCLE_ALL_TURRETS, BlockPos.ZERO))
+                .bounds(left + 16 + btnW * 2, btnY, btnW, 18).build());
+        addRenderableWidget(Button.builder(
+                        Component.translatable("screen.modern_warfare_core.command_center.resupply"),
+                        b -> sendAction(CommandCenterActionPacket.Action.RESUPPLY_DEPOTS, BlockPos.ZERO))
+                .bounds(left + 20 + btnW * 3, btnY, btnW, 18).build());
+
+        // Column split
+        int colW = (panelW - 24) / 2;
+        int colLeft = left + 8;
+        int colRight = left + 16 + colW;
+        int listTop = top + 62;
+
+        // Launcher rows
+        List<SyncCommandNetworkPacket.LauncherEntry> launchers = snapshot.getLaunchers();
+        int maxLauncherPage = Math.max(0, (launchers.size() - 1) / ROWS_PER_PAGE);
+        launcherPage = Math.min(launcherPage, maxLauncherPage);
+        int lStart = launcherPage * ROWS_PER_PAGE;
+        for (int i = 0; i < ROWS_PER_PAGE && lStart + i < launchers.size(); i++) {
+            SyncCommandNetworkPacket.LauncherEntry entry = launchers.get(lStart + i);
+            int rowY = listTop + i * 26;
+            boolean ready = entry.hasTarget() && entry.ammo() > 0 && entry.cooldown() <= 0;
+            Button fireBtn = Button.builder(
+                            Component.translatable("screen.modern_warfare_core.command_center.fire"),
+                            b -> sendAction(CommandCenterActionPacket.Action.LAUNCH_ONE, entry.pos()))
+                    .bounds(colLeft + colW - 42, rowY + 3, 38, 16).build();
+            fireBtn.active = ready;
+            addRenderableWidget(fireBtn);
+        }
+        if (launchers.size() > ROWS_PER_PAGE) {
+            addRenderableWidget(Button.builder(Component.literal("<"), b -> {
+                if (launcherPage > 0) { launcherPage--; rebuildWidgets(); }
+            }).bounds(colLeft + colW - 34, top + 46, 15, 13).build());
+            addRenderableWidget(Button.builder(Component.literal(">"), b -> {
+                if (launcherPage < maxLauncherPage) { launcherPage++; rebuildWidgets(); }
+            }).bounds(colLeft + colW - 17, top + 46, 15, 13).build());
+        }
+
+        // Turret rows
+        List<SyncCommandNetworkPacket.TurretEntry> turrets = snapshot.getTurrets();
+        int maxTurretPage = Math.max(0, (turrets.size() - 1) / ROWS_PER_PAGE);
+        turretPage = Math.min(turretPage, maxTurretPage);
+        int tStart = turretPage * ROWS_PER_PAGE;
+        for (int i = 0; i < ROWS_PER_PAGE && tStart + i < turrets.size(); i++) {
+            SyncCommandNetworkPacket.TurretEntry entry = turrets.get(tStart + i);
+            int rowY = listTop + i * 26;
+            addRenderableWidget(Button.builder(
+                            Component.translatable("screen.modern_warfare_core.command_center.mode"),
+                            b -> sendAction(CommandCenterActionPacket.Action.CYCLE_TURRET, entry.pos()))
+                    .bounds(colRight + colW - 44, rowY + 3, 40, 16).build());
+        }
+        if (turrets.size() > ROWS_PER_PAGE) {
+            addRenderableWidget(Button.builder(Component.literal("<"), b -> {
+                if (turretPage > 0) { turretPage--; rebuildWidgets(); }
+            }).bounds(colRight + colW - 34, top + 46, 15, 13).build());
+            addRenderableWidget(Button.builder(Component.literal(">"), b -> {
+                if (turretPage < maxTurretPage) { turretPage++; rebuildWidgets(); }
+            }).bounds(colRight + colW - 17, top + 46, 15, 13).build());
+        }
+
+        // Support / EW / Repeater rows (2 visible per page at bottom)
+        List<SyncCommandNetworkPacket.SupportEntry> support = snapshot.getSupportNodes();
+        int maxSupportPage = Math.max(0, (support.size() - 1) / 2);
+        supportPage = Math.min(supportPage, maxSupportPage);
+        int sStart = supportPage * 2;
+        int supportTop = top + panelH - 70;
+        TacticalNetworkManager.NodeType[] nodeTypes = TacticalNetworkManager.NodeType.values();
+        for (int i = 0; i < 2 && sStart + i < support.size(); i++) {
+            SyncCommandNetworkPacket.SupportEntry entry = support.get(sStart + i);
+            TacticalNetworkManager.NodeType nt = entry.nodeTypeOrdinal() >= 0 && entry.nodeTypeOrdinal() < nodeTypes.length
+                    ? nodeTypes[entry.nodeTypeOrdinal()] : TacticalNetworkManager.NodeType.DEPOT;
+            if (nt == TacticalNetworkManager.NodeType.EW_JAMMER || nt == TacticalNetworkManager.NodeType.FPV_REPEATER) {
+                int rowY = supportTop + i * 20;
+                addRenderableWidget(Button.builder(
+                                Component.translatable(entry.active()
+                                        ? "screen.modern_warfare_core.command_center.on"
+                                        : "screen.modern_warfare_core.command_center.off"),
+                                b -> sendAction(CommandCenterActionPacket.Action.TOGGLE_EW_NODE, entry.pos()))
+                        .bounds(left + panelW - 56, rowY + 1, 44, 15).build());
+            }
+        }
+        if (support.size() > 2) {
+            addRenderableWidget(Button.builder(Component.literal("<"), b -> {
+                if (supportPage > 0) { supportPage--; rebuildWidgets(); }
+            }).bounds(left + panelW - 44, supportTop - 14, 15, 12).build());
+            addRenderableWidget(Button.builder(Component.literal(">"), b -> {
+                if (supportPage < maxSupportPage) { supportPage++; rebuildWidgets(); }
+            }).bounds(left + panelW - 26, supportTop - 14, 15, 12).build());
+        }
+
+        // Footer buttons
+        addRenderableWidget(Button.builder(
+                        Component.translatable("screen.modern_warfare_core.command_center.refresh"),
+                        b -> sendAction(CommandCenterActionPacket.Action.REFRESH, BlockPos.ZERO))
+                .bounds(left + 8, top + panelH - 24, 72, 16).build());
+        addRenderableWidget(Button.builder(
+                        Component.translatable("gui.done"),
+                        b -> this.onClose())
+                .bounds(left + panelW - 80, top + panelH - 24, 72, 16).build());
+    }
+
+    @Override
+    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
+        this.renderBackground(g);
+
+        int panelW = Math.min(410, this.width - 20);
+        int panelH = Math.min(256, this.height - 20);
+        int left = (this.width - panelW) / 2;
+        int top = (this.height - panelH) / 2;
+
+        // Outer frame
+        g.fill(left - 2, top - 2, left + panelW + 2, top + panelH + 2, 0xFF0A1114);
+        g.fill(left, top, left + panelW, top + panelH, 0xEE101C20);
+        g.renderOutline(left, top, panelW, panelH, 0xFF4B7B84);
+        g.fill(left, top, left + panelW, top + 20, 0xFF172B31);
+
+        g.drawString(this.font, this.title, left + 8, top + 6, 0xFF55EEFF, true);
+        String coordTag = String.format("[%d, %d, %d] R:128m", centerPos.getX(), centerPos.getY(), centerPos.getZ());
+        g.drawString(this.font, coordTag, left + panelW - 8 - this.font.width(coordTag), top + 6, 0xFF9AB4B8, false);
+
+        int colW = (panelW - 24) / 2;
+        int colLeft = left + 8;
+        int colRight = left + 16 + colW;
+        int listTop = top + 62;
+
+        // Section Headers
+        g.drawString(this.font,
+                Component.translatable("screen.modern_warfare_core.command_center.launchers", snapshot.getLaunchers().size()),
+                colLeft, top + 49, 0xFFFFCC44, true);
+        g.drawString(this.font,
+                Component.translatable("screen.modern_warfare_core.command_center.turrets", snapshot.getTurrets().size()),
+                colRight, top + 49, 0xFF44FF88, true);
+
+        g.fill(colLeft, listTop - 2, colLeft + colW, listTop + ROWS_PER_PAGE * 26, 0x88081012);
+        g.fill(colRight, listTop - 2, colRight + colW, listTop + ROWS_PER_PAGE * 26, 0x88081012);
+
+        TacticalNetworkManager.NodeType[] nodeTypes = TacticalNetworkManager.NodeType.values();
+        WarheadType[] warheads = WarheadType.values();
+        List<SyncCommandNetworkPacket.LauncherEntry> launchers = snapshot.getLaunchers();
+        if (launchers.isEmpty()) {
+            g.drawCenteredString(this.font,
+                    Component.translatable("screen.modern_warfare_core.command_center.none"),
+                    colLeft + colW / 2, listTop + 44, 0xFF6B7C80);
+        } else {
+            int lStart = launcherPage * ROWS_PER_PAGE;
+            for (int i = 0; i < ROWS_PER_PAGE && lStart + i < launchers.size(); i++) {
+                SyncCommandNetworkPacket.LauncherEntry e = launchers.get(lStart + i);
+                int rowY = listTop + i * 26;
+                g.fill(colLeft + 2, rowY, colLeft + colW - 2, rowY + 23, 0xAA16262C);
+                String tag = switch (nodeTypes[Math.floorMod(e.nodeTypeOrdinal(), nodeTypes.length)]) {
+                    case BALLISTIC_LAUNCHER -> "BAL";
+                    case SHAHED_LAUNCHER -> "SHD";
+                    default -> "CRU";
+                };
+                WarheadType wh = warheads[Math.floorMod(e.warheadOrdinal(), warheads.length)];
+                String whShort = switch (wh) {
+                    case FRAGMENTATION -> "FRAG";
+                    case SHAPED_CHARGE -> "AP";
+                    default -> "HE";
+                };
+                String line1 = String.format("%s %d/%d [%s] (%d,%d)",
+                        tag, e.ammo(), e.maxAmmo(), whShort, e.pos().getX(), e.pos().getZ());
+                String line2 = e.hasTarget()
+                        ? String.format("TGT %d,%d [%dWP]%s", e.targetX(), e.targetZ(), e.waypointCount(),
+                                e.cooldown() > 0 ? " CD:" + (int) Math.ceil(e.cooldown() / 20.0D) + "s" : "")
+                        : Component.translatable("screen.modern_warfare_core.command_center.no_tgt").getString();
+                g.drawString(this.font, line1, colLeft + 5, rowY + 3, e.ammo() > 0 ? 0xFFFFDD77 : 0xFFFF6666, false);
+                g.drawString(this.font, line2, colLeft + 5, rowY + 13, e.hasTarget() ? 0xFF99CCBB : 0xFF888888, false);
+            }
+        }
+
+        AirDefenseTurretBlockEntity.TurretMode[] modes = AirDefenseTurretBlockEntity.TurretMode.values();
+        List<SyncCommandNetworkPacket.TurretEntry> turrets = snapshot.getTurrets();
+        if (turrets.isEmpty()) {
+            g.drawCenteredString(this.font,
+                    Component.translatable("screen.modern_warfare_core.command_center.none"),
+                    colRight + colW / 2, listTop + 44, 0xFF6B7C80);
+        } else {
+            int tStart = turretPage * ROWS_PER_PAGE;
+            for (int i = 0; i < ROWS_PER_PAGE && tStart + i < turrets.size(); i++) {
+                SyncCommandNetworkPacket.TurretEntry e = turrets.get(tStart + i);
+                int rowY = listTop + i * 26;
+                g.fill(colRight + 2, rowY, colRight + colW - 2, rowY + 23,
+                        e.activeTarget() ? 0xAA2D1B1E : 0xAA16262C);
+                AirDefenseTurretBlockEntity.TurretMode mode = modes[Math.floorMod(e.modeOrdinal(), modes.length)];
+                String line1 = String.format("SAM %d/%d K:%d (%d,%d)",
+                        e.ammo(), e.maxAmmo(), e.intercepts(), e.pos().getX(), e.pos().getZ());
+                String line2 = Component.translatable(mode.translationKey).getString();
+                g.drawString(this.font, line1, colRight + 5, rowY + 3,
+                        e.activeTarget() ? 0xFFFF6666 : 0xFF66FFAA, false);
+                g.drawString(this.font, line2, colRight + 5, rowY + 13, 0xFFB0CCD0, false);
+            }
+        }
+
+        // Support / EW nodes section
+        int supportTop = top + panelH - 70;
+        List<SyncCommandNetworkPacket.SupportEntry> support = snapshot.getSupportNodes();
+        g.drawString(this.font,
+                Component.translatable("screen.modern_warfare_core.command_center.support", support.size()),
+                left + 8, supportTop - 12, 0xFFDD99FF, true);
+        g.fill(left + 8, supportTop - 1, left + panelW - 8, supportTop + 40, 0x88081012);
+
+        if (support.isEmpty()) {
+            g.drawCenteredString(this.font,
+                    Component.translatable("screen.modern_warfare_core.command_center.none"),
+                    left + panelW / 2, supportTop + 15, 0xFF6B7C80);
+        } else {
+            int sStart = supportPage * 2;
+            for (int i = 0; i < 2 && sStart + i < support.size(); i++) {
+                SyncCommandNetworkPacket.SupportEntry e = support.get(sStart + i);
+                int rowY = supportTop + i * 20;
+                g.fill(left + 10, rowY, left + panelW - 10, rowY + 17, 0xAA16242A);
+                TacticalNetworkManager.NodeType nt = nodeTypes[Math.floorMod(e.nodeTypeOrdinal(), nodeTypes.length)];
+                String label;
+                int col;
+                switch (nt) {
+                    case EW_JAMMER -> {
+                        label = String.format("EW JAMMER (%d, %d, %d) - %s",
+                                e.pos().getX(), e.pos().getY(), e.pos().getZ(), e.active() ? "ACTIVE" : "OFF");
+                        col = e.active() ? 0xFFDD66FF : 0xFF887799;
+                    }
+                    case FPV_REPEATER -> {
+                        label = String.format("FPV REPEATER (%d, %d, %d) - %s",
+                                e.pos().getX(), e.pos().getY(), e.pos().getZ(), e.active() ? "ACTIVE" : "OFF");
+                        col = e.active() ? 0xFF55EEFF : 0xFF668899;
+                    }
+                    default -> {
+                        label = String.format("DEPOT (%d, %d, %d) - %d items",
+                                e.pos().getX(), e.pos().getY(), e.pos().getZ(), e.itemCount());
+                        col = e.itemCount() > 0 ? 0xFFE0E0E0 : 0xFF888888;
+                    }
+                }
+                g.drawString(this.font, label, left + 14, rowY + 5, col, false);
+            }
+        }
+
+        super.render(g, mouseX, mouseY, partialTick);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}

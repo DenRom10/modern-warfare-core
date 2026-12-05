@@ -3,11 +3,12 @@ package com.example.modern_warfare_core.block;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.entity.ShahedDroneEntity;
 import com.example.modern_warfare_core.item.ShahedItem;
+import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -48,12 +49,17 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
 
     @Override
     protected SoundEvent getLaunchSound() {
-        return SoundEvents.FIREWORK_ROCKET_LAUNCH;
+        return ModSounds.MISSILE_LAUNCH.get();
     }
 
     @Override
     protected float getLaunchSoundPitch() {
-        return 0.7F;
+        return 0.95F;
+    }
+
+    @Override
+    protected TacticalNetworkManager.NodeType getNetworkNodeType() {
+        return TacticalNetworkManager.NodeType.SHAHED_LAUNCHER;
     }
 
     @Override

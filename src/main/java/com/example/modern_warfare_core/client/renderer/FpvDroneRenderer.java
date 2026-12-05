@@ -36,7 +36,7 @@ public class FpvDroneRenderer extends EntityRenderer<FpvDroneEntity> {
         // Center model inside the 0.4-block hitbox height
         poseStack.translate(0.0D, 0.22D, 0.0D);
 
-        float yaw = Mth.lerp(partialTicks, entity.yRotO, entity.getYRot());
+        float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
         float totalPitch = pitch * 0.45F + entity.getBankPitch();
         float bankRoll = entity.getBankRoll();

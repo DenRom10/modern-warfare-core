@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "modern_warfare_core:block/fpv_repeater"
+    },
+    "active=true": {
+      "model": "modern_warfare_core:block/fpv_repeater_active"
+    }
+  }
+}

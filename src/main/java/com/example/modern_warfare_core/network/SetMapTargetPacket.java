@@ -1,43 +1,54 @@
 package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.network.NetworkEvent;
 
-import java.util.function.Supplier;
 import java.util.ArrayList;
 import java.util.List;
-import net.minecraft.core.BlockPos;
+import java.util.function.Supplier;
 
 public class SetMapTargetPacket {
+    private static final int MAX_WAYPOINTS = 8;
+    private static final int MAX_READ_WAYPOINTS = 64;
+
     private final int x;
     private final int y;
     private final int z;
     private final List<BlockPos> waypoints;
+    private final boolean valid;
 
     public SetMapTargetPacket(int x, int y, int z) {
-        this(x, y, z, List.of());
+        this(x, y, z, List.of(), true);
     }
 
     public SetMapTargetPacket(int x, int y, int z, List<BlockPos> waypoints) {
+        this(x, y, z, waypoints, true);
+    }
+
+    private SetMapTargetPacket(int x, int y, int z, List<BlockPos> waypoints, boolean valid) {
         this.x = x;
         this.y = y;
         this.z = z;
         this.waypoints = List.copyOf(waypoints);
+        this.valid = valid;
     }
 
     public static void encode(SetMapTargetPacket msg, FriendlyByteBuf buf) {
         buf.writeInt(msg.x);
         buf.writeInt(msg.y);
         buf.writeInt(msg.z);
-        buf.writeVarInt(msg.waypoints.size());
-        for (BlockPos pos : msg.waypoints) {
-            buf.writeBlockPos(pos);
+        int count = Math.min(msg.waypoints.size(), MAX_WAYPOINTS);
+        buf.writeVarInt(count);
+        for (int i = 0; i < count; i++) {
+            buf.writeBlockPos(msg.waypoints.get(i));
         }
     }
 
@@ -45,22 +56,32 @@ public class SetMapTargetPacket {
         int x = buf.readInt();
         int y = buf.readInt();
         int z = buf.readInt();
-        int waypointCount = Math.min(buf.readVarInt(), 8);
-        List<BlockPos> waypoints = new ArrayList<>(waypointCount);
-        for (int i = 0; i < waypointCount; i++) {
-            waypoints.add(buf.readBlockPos());
+        int rawCount = buf.readVarInt();
+        if (rawCount < 0 || rawCount > MAX_READ_WAYPOINTS) {
+            return new SetMapTargetPacket(x, y, z, List.of(), false);
         }
-        return new SetMapTargetPacket(x, y, z, waypoints);
+        List<BlockPos> waypoints = new ArrayList<>(Math.min(rawCount, MAX_WAYPOINTS));
+        for (int i = 0; i < rawCount; i++) {
+            BlockPos pos = buf.readBlockPos();
+            if (i < MAX_WAYPOINTS) {
+                waypoints.add(pos);
+            }
+        }
+        return new SetMapTargetPacket(x, y, z, waypoints, true);
     }
 
     public static void handle(SetMapTargetPacket msg, Supplier<NetworkEvent.Context> contextSupplier) {
         NetworkEvent.Context context = contextSupplier.get();
         context.enqueueWork(() -> {
+            if (!msg.valid) return;
             ServerPlayer player = context.getSender();
             if (player == null) return;
-            if (msg.y < player.level().getMinBuildHeight() || msg.y > player.level().getMaxBuildHeight()) return;
-            double distance = player.distanceToSqr(msg.x + 0.5D, msg.y + 0.5D, msg.z + 0.5D);
-            if (distance > TargetDesignatorItem.LASER_RANGE * TargetDesignatorItem.LASER_RANGE) return;
+            int minY = player.level().getMinBuildHeight();
+            int maxY = player.level().getMaxBuildHeight();
+            if (msg.y < minY || msg.y > maxY) return;
+            double maxRangeSqr = TargetDesignatorItem.LASER_RANGE * TargetDesignatorItem.LASER_RANGE;
+            double distSqr = player.distanceToSqr(msg.x + 0.5D, msg.y + 0.5D, msg.z + 0.5D);
+            if (distSqr > maxRangeSqr) return;
 
             ItemStack stack = null;
             if (player.getMainHandItem().getItem() instanceof TargetDesignatorItem) {
@@ -70,24 +91,30 @@ public class SetMapTargetPacket {
             }
             if (stack == null) return;
 
-            CompoundTag tag = stack.getOrCreateTag();
-            tag.putInt(TargetDesignatorItem.TAG_TARGET_X, msg.x);
-            tag.putInt(TargetDesignatorItem.TAG_TARGET_Y, msg.y);
-            tag.putInt(TargetDesignatorItem.TAG_TARGET_Z, msg.z);
-            tag.putBoolean(TargetDesignatorItem.TAG_HAS_TARGET, true);
-
             ListTag route = new ListTag();
             for (BlockPos waypoint : msg.waypoints) {
+                if (waypoint.getY() < minY || waypoint.getY() > maxY) continue;
+                if (player.distanceToSqr(waypoint.getX() + 0.5D, waypoint.getY() + 0.5D, waypoint.getZ() + 0.5D) > maxRangeSqr) {
+                    continue;
+                }
                 CompoundTag point = new CompoundTag();
                 point.putInt("X", waypoint.getX());
                 point.putInt("Y", waypoint.getY());
                 point.putInt("Z", waypoint.getZ());
                 route.add(point);
             }
+
+            CompoundTag tag = stack.getOrCreateTag();
+            tag.putInt(TargetDesignatorItem.TAG_TARGET_X, msg.x);
+            tag.putInt(TargetDesignatorItem.TAG_TARGET_Y, msg.y);
+            tag.putInt(TargetDesignatorItem.TAG_TARGET_Z, msg.z);
+            tag.putBoolean(TargetDesignatorItem.TAG_HAS_TARGET, true);
             tag.put(TargetDesignatorItem.TAG_ROUTE, route);
 
-            player.sendSystemMessage(net.minecraft.network.chat.Component.literal(
-                    "GPS target: " + msg.x + ", " + msg.y + ", " + msg.z));
+            player.displayClientMessage(
+                    Component.translatable("message.modern_warfare_core.target_set_dist",
+                            msg.x, msg.y, msg.z, Math.round(Math.sqrt(distSqr))).withStyle(ChatFormatting.GREEN),
+                    true);
         });
         context.setPacketHandled(true);
     }

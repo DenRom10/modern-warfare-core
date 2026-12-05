@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.item;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -44,14 +45,19 @@ public class DroneControllerItem extends Item {
             UUID boundId = tag.getUUID(TAG_BOUND_DRONE);
             Entity bound = level.getEntity(boundId);
             if (bound instanceof FpvDroneEntity drone && drone.isAlive()
-                    && drone.distanceToSqr(player) <= FpvDroneEntity.getMaxRange() * FpvDroneEntity.getMaxRange()) {
+                    && ElectronicWarfareManager.isWithinFpvLink(level, player.position(), drone.position(), drone.isFiberOptic())) {
                 return drone;
             }
         }
 
-        AABB search = player.getBoundingBox().inflate(FpvDroneEntity.getMaxRange());
+        double maxSearch = Math.max(
+                ElectronicWarfareManager.getMaxPossibleLinkRange(false),
+                ElectronicWarfareManager.getMaxPossibleLinkRange(true));
+        AABB search = player.getBoundingBox().inflate(maxSearch);
         List<FpvDroneEntity> owned = level.getEntitiesOfClass(FpvDroneEntity.class, search,
-                d -> d.isAlive() && player.getUUID().equals(d.getOwnerUUID()));
+                d -> d.isAlive()
+                        && player.getUUID().equals(d.getOwnerUUID())
+                        && ElectronicWarfareManager.isWithinFpvLink(level, player.position(), d.position(), d.isFiberOptic()));
         return owned.stream()
                 .min(Comparator.comparingDouble(d -> d.distanceToSqr(player)))
                 .orElse(null);
@@ -61,7 +67,8 @@ public class DroneControllerItem extends Item {
     private static ItemStack findDroneItemInInventory(Player player) {
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack invStack = player.getInventory().getItem(i);
-            if (invStack.is(ModernWarfareCore.FPV_DRONE_ITEM.get())) {
+            if (invStack.is(ModernWarfareCore.FPV_DRONE_ITEM.get())
+                    || invStack.is(ModernWarfareCore.FIBER_FPV_DRONE_ITEM.get())) {
                 return invStack;
             }
         }
@@ -87,13 +94,25 @@ public class DroneControllerItem extends Item {
                 return InteractionResultHolder.sidedSuccess(controller, false);
             }
 
-            // Auto-deploy a drone from inventory (or free in Creative) if none active
+            // Auto-deploy a drone from inventory (radio or fiber-optic, or free radio drone in Creative)
             if (drone == null) {
                 ItemStack ammo = findDroneItemInInventory(player);
                 if (ammo != null || player.getAbilities().instabuild) {
+                    boolean fiber = ammo != null && ammo.getItem() instanceof FpvDroneItem droneItem && droneItem.isFiberOptic();
                     Vec3 look = player.getLookAngle();
                     Vec3 spawnPos = player.getEyePosition().add(look.scale(1.8D));
                     drone = new FpvDroneEntity(level, spawnPos.x, spawnPos.y, spawnPos.z, player);
+                    drone.setFiberOptic(fiber);
+
+                    InteractionHand otherHand = hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND;
+                    ItemStack offStack = player.getItemInHand(otherHand);
+                    if (offStack.getItem() instanceof WarheadItem wh) {
+                        drone.setWarheadType(wh.getType());
+                        if (!player.getAbilities().instabuild) {
+                            offStack.shrink(1);
+                        }
+                    }
+
                     level.addFreshEntity(drone);
                     if (ammo != null && !player.getAbilities().instabuild) {
                         ammo.shrink(1);

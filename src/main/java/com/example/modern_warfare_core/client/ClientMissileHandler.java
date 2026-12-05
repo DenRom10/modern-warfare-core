@@ -1,20 +1,18 @@
 package com.example.modern_warfare_core.client;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
-import com.example.modern_warfare_core.entity.BallisticMissileEntity;
-import com.example.modern_warfare_core.entity.CruiseMissileEntity;
-import com.example.modern_warfare_core.entity.FpvDroneEntity;
-import com.example.modern_warfare_core.entity.ShahedDroneEntity;
+import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.item.MissileLauncherItem;
 import com.example.modern_warfare_core.network.FireMissilePacket;
 import com.example.modern_warfare_core.network.NetworkHandler;
+import com.example.modern_warfare_core.network.ToggleLauncherModePacket;
+import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.client.Minecraft;
-import net.minecraft.sounds.SoundEvents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -95,10 +93,11 @@ public class ClientMissileHandler {
         Player player = mc.player;
         if (player == null || mc.level == null) return;
 
-        if (ModKeyBindings.KEY_LAUNCHER_MODE.consumeClick()) {
-            ItemStack main = player.getMainHandItem();
-            if (main.getItem() instanceof MissileLauncherItem) {
-                MissileLauncherItem.toggleAttackMode(main, player);
+        if (mc.screen == null && ModKeyBindings.KEY_LAUNCHER_MODE.consumeClick()) {
+            boolean holdingLauncher = player.getMainHandItem().getItem() instanceof MissileLauncherItem
+                    || player.getOffhandItem().getItem() instanceof MissileLauncherItem;
+            if (holdingLauncher) {
+                NetworkHandler.INSTANCE.sendToServer(new ToggleLauncherModePacket());
             }
         }
 
@@ -113,7 +112,7 @@ public class ClientMissileHandler {
     }
 
     private static void updateTargetScan(Level level, Player player) {
-        double range = MissileLauncherItem.MAX_LOCK_RANGE;
+        double range = MissileLauncherItem.getMaxLockRange();
         Vec3 eye = player.getEyePosition(1.0F);
         Vec3 look = player.getLookAngle();
         Vec3 end = eye.add(look.scale(range));
@@ -125,9 +124,7 @@ public class ClientMissileHandler {
         EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(
                 level, player, eye, end, searchBox,
                 e -> e.isAlive() && !e.isSpectator()
-                        && (e instanceof LivingEntity || e instanceof FpvDroneEntity
-                        || e instanceof ShahedDroneEntity || e instanceof CruiseMissileEntity
-                        || e instanceof BallisticMissileEntity),
+                        && (e instanceof LivingEntity || TargetClassifier.isAirThreat(e)),
                 2.0F
         );
 
@@ -147,7 +144,7 @@ public class ClientMissileHandler {
         } else if (blockHit.getType() != HitResult.Type.MISS) {
             lockedEntityId = -1;
             Vec3 hitLoc = blockHit.getLocation();
-            targetDisplayName = "GROUND TARGET";
+            targetDisplayName = Component.translatable("hud.modern_warfare_core.atgm.ground_target").getString();
             if (prevEntityId == -1 && prevPos != null && prevPos.distanceToSqr(hitLoc) < 16.0D) {
                 lockTicks = Math.min(LOCK_REQUIRED_TICKS, lockTicks + 1);
             } else {
@@ -157,14 +154,14 @@ public class ClientMissileHandler {
         } else {
             lockedEntityId = -1;
             targetPos = null;
-            targetDisplayName = "NO TARGET";
+            targetDisplayName = Component.translatable("hud.modern_warfare_core.atgm.no_target").getString();
             lockTicks = Math.max(0, lockTicks - 2);
         }
 
         if (lockTicks == 4 || lockTicks == 9 || lockTicks == 13) {
-            player.playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 0.45F, 1.4F + lockTicks * 0.04F);
+            player.playSound(ModSounds.ATGM_LOCK_TONE.get(), 0.45F, 1.15F + lockTicks * 0.04F);
         } else if (lockTicks == LOCK_REQUIRED_TICKS && (player.tickCount % 12 == 0)) {
-            player.playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 0.5F, 1.9F);
+            player.playSound(ModSounds.ATGM_LOCKED_TONE.get(), 0.5F, 1.35F);
         }
     }
 }

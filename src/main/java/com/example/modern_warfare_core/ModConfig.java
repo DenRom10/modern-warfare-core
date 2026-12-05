@@ -14,6 +14,8 @@ public class ModConfig {
 
     public static class Common {
         public final ForgeConfigSpec.DoubleValue fpvMaxRange;
+        public final ForgeConfigSpec.DoubleValue fpvFiberMaxRange;
+        public final ForgeConfigSpec.DoubleValue fpvRepeaterRange;
         public final ForgeConfigSpec.IntValue fpvMaxBattery;
         public final ForgeConfigSpec.DoubleValue fpvExplosionRadius;
         public final ForgeConfigSpec.DoubleValue guidedMissileMaxRange;
@@ -25,33 +27,52 @@ public class ModConfig {
         public final ForgeConfigSpec.DoubleValue cruiseBlastRadius;
         public final ForgeConfigSpec.DoubleValue shahedBlastRadius;
         public final ForgeConfigSpec.DoubleValue interceptorSpeed;
+        public final ForgeConfigSpec.BooleanValue enableMissileChunkLoading;
+        public final ForgeConfigSpec.DoubleValue ewJammerRadius;
+        public final ForgeConfigSpec.DoubleValue ewGpsDriftMeters;
+        public final ForgeConfigSpec.BooleanValue radarAlarmEnabled;
         public final ForgeConfigSpec.BooleanValue lowPowerMode;
         public final ForgeConfigSpec.IntValue radarRefreshTicks;
 
         Common(ForgeConfigSpec.Builder builder) {
             builder.push("fpv");
-            fpvMaxRange = builder.comment("Maximum FPV controller link range in blocks.")
+            fpvMaxRange = builder.comment("Maximum radio FPV controller link range in blocks.")
                     .defineInRange("maxRange", 220.0D, 16.0D, 4096.0D);
+            fpvFiberMaxRange = builder.comment("Maximum fiber-optic FPV drone range in blocks (immune to EW).")
+                    .defineInRange("fiberMaxRange", 380.0D, 32.0D, 4096.0D);
+            fpvRepeaterRange = builder.comment("Additional link radius around an active FPV signal repeater.")
+                    .defineInRange("repeaterRange", 180.0D, 16.0D, 2048.0D);
             fpvMaxBattery = builder.comment("Maximum FPV flight battery in ticks.")
                     .defineInRange("maxBattery", 2800, 20, 20000);
-            fpvExplosionRadius = builder.comment("FPV shaped explosion radius.")
+            fpvExplosionRadius = builder.comment("FPV base explosion radius.")
                     .defineInRange("explosionRadius", 4.4D, 0.5D, 32.0D);
             builder.pop();
 
             builder.push("missiles");
-            guidedMissileMaxRange = builder.comment("Maximum ATGM target distance.")
+            guidedMissileMaxRange = builder.comment("Maximum ATGM lock and target distance in blocks.")
                     .defineInRange("guidedMissileMaxRange", 200.0D, 16.0D, 4096.0D);
             ballisticBlastRadius = builder.defineInRange("ballisticBlastRadius", 11.5D, 0.5D, 64.0D);
             cruiseBlastRadius = builder.defineInRange("cruiseBlastRadius", 7.5D, 0.5D, 64.0D);
             shahedBlastRadius = builder.defineInRange("shahedBlastRadius", 5.5D, 0.5D, 64.0D);
             interceptorSpeed = builder.defineInRange("interceptorSpeed", 2.85D, 0.1D, 16.0D);
+            enableMissileChunkLoading = builder.comment("Temporarily force-loads chunks around active long-range missiles and drones.")
+                    .define("enableMissileChunkLoading", true);
+            builder.pop();
+
+            builder.push("electronic_warfare");
+            ewJammerRadius = builder.comment("Effective jamming radius of an active EW Jammer block in blocks.")
+                    .defineInRange("jammerRadius", 64.0D, 8.0D, 512.0D);
+            ewGpsDriftMeters = builder.comment("Maximum GPS scatter offset imposed on enemy guided munitions near an EW Jammer.")
+                    .defineInRange("gpsDriftMeters", 14.0D, 0.0D, 128.0D);
             builder.pop();
 
             builder.push("performance");
-            lowPowerMode = builder.comment("Reduces HUD/radar refresh frequency on weak PCs.")
+            lowPowerMode = builder.comment("Reduces HUD/radar refresh frequency and particle counts on weak PCs.")
                     .define("lowPowerMode", true);
             radarRefreshTicks = builder.comment("Tactical radar contact refresh interval in ticks.")
                     .defineInRange("radarRefreshTicks", 10, 5, 100);
+            radarAlarmEnabled = builder.comment("Plays an air-raid siren cue when a new hostile missile or Shahed enters radar range.")
+                    .define("radarAlarmEnabled", true);
             builder.pop();
 
             builder.push("air_defense");

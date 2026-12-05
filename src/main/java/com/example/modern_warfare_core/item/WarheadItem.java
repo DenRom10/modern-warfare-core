@@ -24,7 +24,17 @@ public class WarheadItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.literal("Blast: " + type.blastRadius + " blocks").withStyle(ChatFormatting.GOLD));
-        tooltip.add(Component.literal("Effect radius: " + type.damageRadius + " blocks").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("tooltip.modern_warfare_core.warhead." + type.id).withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("tooltip.modern_warfare_core.warhead.stats",
+                String.format("%.1f", type.blastRadius),
+                String.format("%.1f", type.damageRadius)).withStyle(ChatFormatting.GOLD));
+        if (type.shrapnelCount > 0) {
+            tooltip.add(Component.translatable("tooltip.modern_warfare_core.warhead.shrapnel", type.shrapnelCount)
+                    .withStyle(ChatFormatting.YELLOW));
+        }
+        if (type.armorPiercing) {
+            tooltip.add(Component.translatable("tooltip.modern_warfare_core.warhead.armor_piercing")
+                    .withStyle(ChatFormatting.RED));
+        }
     }
 }

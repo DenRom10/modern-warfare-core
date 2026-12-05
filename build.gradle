@@ -12,7 +12,7 @@ repositories {
 }
 
 group = 'com.example.modern_warfare_core'
-version = '3.3.2'
+version = mod_version
 
 java {
     toolchain.languageVersion = JavaLanguageVersion.of(17)

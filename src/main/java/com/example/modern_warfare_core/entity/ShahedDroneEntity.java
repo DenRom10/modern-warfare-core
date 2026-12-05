@@ -1,9 +1,16 @@
 package com.example.modern_warfare_core.entity;
 
-import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.WarheadEffects;
+import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.ElectronicWarfareManager;
+import com.example.modern_warfare_core.world.MissileChunkLoader;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -16,12 +23,10 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -29,19 +34,29 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 
 public class ShahedDroneEntity extends Projectile {
     private static final double CRUISE_SPEED = 1.08D;
     private static final double DIVE_SPEED = 1.45D;
-    private static final float BLAST_RADIUS = 5.5F;
 
     private static final EntityDataAccessor<Integer> DATA_PHASE =
             SynchedEntityData.defineId(ShahedDroneEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
+            SynchedEntityData.defineId(ShahedDroneEntity.class, EntityDataSerializers.OPTIONAL_UUID);
 
     @Nullable
-    private Vec3 targetPos;
+    private Vec3 finalTargetPos;
+    private boolean gpsDriftApplied = false;
     private double launchY;
     private float health = 10.0F;
+    private final List<BlockPos> routePoints = new ArrayList<>(8);
+    private int routeIndex;
+    private WarheadType warheadType = WarheadType.HIGH_EXPLOSIVE;
+    private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
     private double lerpX;
@@ -55,16 +70,44 @@ public class ShahedDroneEntity extends Projectile {
     public ShahedDroneEntity(Level level, @Nullable Entity owner, Vec3 spawnPos, Vec3 targetPos, Vec3 initialBoost) {
         this(ModernWarfareCore.SHAHED_ENTITY.get(), level);
         this.setOwner(owner);
-        this.targetPos = targetPos;
+        if (owner != null) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(owner.getUUID()));
+        }
+        this.finalTargetPos = targetPos;
         this.launchY = spawnPos.y;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
         this.setDeltaMovement(initialBoost.lengthSqr() > 1.0E-4D ? initialBoost : new Vec3(0.0D, 0.55D, 0.0D));
         updateRotation();
     }
 
+    public void setSyncedOwnerUUID(@Nullable UUID ownerId) {
+        this.entityData.set(DATA_OWNER_UUID, Optional.ofNullable(ownerId));
+    }
+
+    @Nullable
+    public UUID getSyncedOwnerUUID() {
+        UUID synced = this.entityData.get(DATA_OWNER_UUID).orElse(null);
+        if (synced != null) return synced;
+        Entity owner = getOwner();
+        return owner != null ? owner.getUUID() : null;
+    }
+
+    public void setRoute(List<BlockPos> points) {
+        this.routePoints.clear();
+        for (int i = 0; i < points.size() && i < 8; i++) {
+            this.routePoints.add(points.get(i).immutable());
+        }
+        this.routeIndex = 0;
+    }
+
+    public void setWarheadType(WarheadType warheadType) {
+        this.warheadType = warheadType != null ? warheadType : WarheadType.HIGH_EXPLOSIVE;
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_PHASE, 0);
+        this.entityData.define(DATA_OWNER_UUID, Optional.empty());
     }
 
     public int getPhase() {
@@ -74,6 +117,12 @@ public class ShahedDroneEntity extends Projectile {
     @Override
     public boolean isPickable() {
         return true;
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        this.chunkLoader.release(this);
+        super.remove(reason);
     }
 
     @Override
@@ -123,25 +172,51 @@ public class ShahedDroneEntity extends Projectile {
             return;
         }
 
+        this.chunkLoader.update(this);
+
         if (this.tickCount > 1200) {
             explode();
             return;
         }
 
-        // Characteristic moped-engine drone sound pulse
+        // Characteristic drone engine sound pulse via custom ModSounds event
         if (this.tickCount % 6 == 0) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.BEE_LOOP, SoundSource.HOSTILE, 0.9F, 0.55F);
+                    ModSounds.SHAHED_ENGINE.get(), SoundSource.HOSTILE, 0.9F, 0.55F);
         }
 
-        if (this.targetPos != null) {
-            Vec3 current = this.position();
-            double dx = this.targetPos.x - current.x;
-            double dz = this.targetPos.z - current.z;
-            double horizDistSq = dx * dx + dz * dz;
-            double horizDist = Math.sqrt(horizDistSq);
+        Vec3 activeTarget = this.finalTargetPos;
+        boolean followingWaypoint = false;
+        if (this.routeIndex < this.routePoints.size()) {
+            BlockPos wp = this.routePoints.get(this.routeIndex);
+            double dxWp = (wp.getX() + 0.5D) - this.getX();
+            double dzWp = (wp.getZ() + 0.5D) - this.getZ();
+            if (dxWp * dxWp + dzWp * dzWp < 144.0D) {
+                this.routeIndex++;
+            }
+            if (this.routeIndex < this.routePoints.size()) {
+                BlockPos cur = this.routePoints.get(this.routeIndex);
+                activeTarget = new Vec3(cur.getX() + 0.5D, cur.getY() + 18.0D, cur.getZ() + 0.5D);
+                followingWaypoint = true;
+            }
+        }
 
-            if (current.distanceToSqr(this.targetPos) < 4.0D) {
+        if (activeTarget != null) {
+            Vec3 current = this.position();
+            double dx = activeTarget.x - current.x;
+            double dz = activeTarget.z - current.z;
+            double horizDist = Math.sqrt(dx * dx + dz * dz);
+
+            if (!followingWaypoint && !this.gpsDriftApplied && horizDist < 75.0D && this.level() instanceof ServerLevel sl) {
+                this.finalTargetPos = ElectronicWarfareManager.applyGpsJamming(sl, activeTarget, getSyncedOwnerUUID());
+                activeTarget = this.finalTargetPos;
+                dx = activeTarget.x - current.x;
+                dz = activeTarget.z - current.z;
+                horizDist = Math.sqrt(dx * dx + dz * dz);
+                this.gpsDriftApplied = true;
+            }
+
+            if (!followingWaypoint && current.distanceToSqr(activeTarget) < 4.0D) {
                 explode();
                 return;
             }
@@ -150,21 +225,21 @@ public class ShahedDroneEntity extends Projectile {
             double targetSpeed;
             double turnRate;
 
-            if (this.tickCount < 14 && horizDist > 26.0D) {
+            if (this.tickCount < 14 && (followingWaypoint || horizDist > 26.0D)) {
                 // Phase 0: Launch ramp climb
                 this.entityData.set(DATA_PHASE, 0);
                 Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
                 aimPoint = current.add(hDir.scale(14.0D)).add(0.0D, 14.0D, 0.0D);
                 targetSpeed = 0.88D;
                 turnRate = 0.14D;
-            } else if (horizDist > 24.0D) {
+            } else if (followingWaypoint || horizDist > 24.0D) {
                 // Phase 1: Terrain-aware loitering cruise
                 this.entityData.set(DATA_PHASE, 1);
-                Vec3 hDir = new Vec3(dx / horizDist, 0.0D, dz / horizDist);
+                Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
                 int lookAheadX = Mth.floor(current.x + hDir.x * 14.0D);
                 int lookAheadZ = Mth.floor(current.z + hDir.z * 14.0D);
                 int groundAhead = this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, lookAheadX, lookAheadZ);
-                double safeCruiseY = Math.max(Math.max(this.launchY, this.targetPos.y) + 20.0D, groundAhead + 18.0D);
+                double safeCruiseY = Math.max(Math.max(this.launchY, activeTarget.y) + 20.0D, groundAhead + 18.0D);
                 safeCruiseY = Math.min(safeCruiseY, 290.0D);
 
                 aimPoint = new Vec3(current.x + hDir.x * 20.0D, safeCruiseY, current.z + hDir.z * 20.0D);
@@ -173,7 +248,7 @@ public class ShahedDroneEntity extends Projectile {
             } else {
                 // Phase 2: Terminal dive onto exact target
                 this.entityData.set(DATA_PHASE, 2);
-                aimPoint = this.targetPos;
+                aimPoint = activeTarget;
                 targetSpeed = DIVE_SPEED;
                 turnRate = 0.28D;
             }
@@ -203,6 +278,7 @@ public class ShahedDroneEntity extends Projectile {
     }
 
     private void spawnClientEffects() {
+        boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
                 ? this.getDeltaMovement().normalize().scale(-0.85D)
                 : Vec3.ZERO;
@@ -210,10 +286,10 @@ public class ShahedDroneEntity extends Projectile {
         double py = this.getY() + 0.25D + back.y;
         double pz = this.getZ() + back.z;
 
-        if (this.tickCount % 2 == 0) {
+        if (this.tickCount % (lowPower ? 5 : 2) == 0) {
             this.level().addParticle(ParticleTypes.SMOKE, px, py, pz, 0.0D, 0.01D, 0.0D);
         }
-        if (getPhase() == 0) {
+        if (getPhase() == 0 && (!lowPower || this.tickCount % 2 == 0)) {
             this.level().addParticle(ParticleTypes.FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
         }
     }
@@ -254,17 +330,10 @@ public class ShahedDroneEntity extends Projectile {
     }
 
     private void explode() {
-        if (!this.level().isClientSide && !this.isRemoved()) {
-            AABB area = this.getBoundingBox().inflate(5.5D);
-            for (LivingEntity target : this.level().getEntitiesOfClass(LivingEntity.class, area)) {
-                double dist = target.distanceTo(this);
-                if (dist < 5.5D) {
-                    float dmg = (float) (28.0D * (1.0D - dist / 6.0D));
-                    target.hurt(this.damageSources().explosion(this, this.getOwner()), Math.max(5.0F, dmg));
-                }
-            }
-            float radius = ModConfig.COMMON.shahedBlastRadius.get().floatValue();
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), radius, Level.ExplosionInteraction.TNT);
+        if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
+            float baseRadius = ModConfig.COMMON.shahedBlastRadius.get().floatValue();
+            WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                    this.warheadType, baseRadius, 28.0F);
             this.discard();
         }
     }
@@ -275,11 +344,27 @@ public class ShahedDroneEntity extends Projectile {
         tag.putDouble("LaunchY", this.launchY);
         tag.putFloat("Health", this.health);
         tag.putInt("Phase", getPhase());
-        if (this.targetPos != null) {
-            tag.putDouble("TargetX", this.targetPos.x);
-            tag.putDouble("TargetY", this.targetPos.y);
-            tag.putDouble("TargetZ", this.targetPos.z);
+        tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
+        tag.putInt("RouteIndex", this.routeIndex);
+        tag.putString("WarheadType", this.warheadType.name());
+        UUID ownerId = getSyncedOwnerUUID();
+        if (ownerId != null) {
+            tag.putUUID("SyncedOwnerUUID", ownerId);
         }
+        if (this.finalTargetPos != null) {
+            tag.putDouble("TargetX", this.finalTargetPos.x);
+            tag.putDouble("TargetY", this.finalTargetPos.y);
+            tag.putDouble("TargetZ", this.finalTargetPos.z);
+        }
+        ListTag route = new ListTag();
+        for (BlockPos point : this.routePoints) {
+            CompoundTag rp = new CompoundTag();
+            rp.putInt("X", point.getX());
+            rp.putInt("Y", point.getY());
+            rp.putInt("Z", point.getZ());
+            route.add(rp);
+        }
+        tag.put("Route", route);
     }
 
     @Override
@@ -288,8 +373,22 @@ public class ShahedDroneEntity extends Projectile {
         this.launchY = tag.getDouble("LaunchY");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
+        this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
+        this.routeIndex = tag.getInt("RouteIndex");
+        this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.HIGH_EXPLOSIVE);
+        if (tag.hasUUID("SyncedOwnerUUID")) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));
+        }
         if (tag.contains("TargetX")) {
-            this.targetPos = new Vec3(tag.getDouble("TargetX"), tag.getDouble("TargetY"), tag.getDouble("TargetZ"));
+            this.finalTargetPos = new Vec3(tag.getDouble("TargetX"), tag.getDouble("TargetY"), tag.getDouble("TargetZ"));
+        }
+        this.routePoints.clear();
+        if (tag.contains("Route", 9)) {
+            ListTag route = tag.getList("Route", 10);
+            for (int i = 0; i < route.size() && i < 8; i++) {
+                CompoundTag p = route.getCompound(i);
+                this.routePoints.add(new BlockPos(p.getInt("X"), p.getInt("Y"), p.getInt("Z")));
+            }
         }
     }
 

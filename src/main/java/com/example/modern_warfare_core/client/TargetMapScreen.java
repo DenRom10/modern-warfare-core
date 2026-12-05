@@ -1,45 +1,56 @@
 package com.example.modern_warfare_core.client;
 
+import com.example.modern_warfare_core.combat.TargetClassifier;
+import com.example.modern_warfare_core.item.TargetDesignatorItem;
 import com.example.modern_warfare_core.network.NetworkHandler;
+import com.example.modern_warfare_core.network.RequestMapMarkersPacket;
 import com.example.modern_warfare_core.network.SetMapTargetPacket;
+import com.example.modern_warfare_core.network.SyncMapMarkersPacket;
+import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.level.levelgen.Heightmap;
-import org.lwjgl.glfw.GLFW;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.phys.AABB;
-import com.example.modern_warfare_core.combat.TargetClassifier;
-import net.minecraft.world.scores.Team;
-import java.util.ArrayList;
-import java.util.List;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.material.FluidState;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.core.BlockPos;
-import java.util.HashMap;
-import java.util.Map;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class TargetMapScreen extends Screen {
     private static final int[] ZOOM_RADII = {128, 256, 512};
+    private static final int CACHE_RES = 64;
 
     private BlockPos cursor;
     private int hoverWorldX;
     private int hoverWorldZ;
     private boolean hoveringMap;
     private int zoomIndex = 2;
+    private boolean showRings = true;
     private final List<BlockPos> waypoints = new ArrayList<>(8);
     private final List<Entity> radarEntities = new ArrayList<>();
+    private final List<SyncMapMarkersPacket.Marker> staticMarkers = new ArrayList<>();
     private long nextRadarRefresh;
-    private final int[][] terrainCache = new int[64][64];
-    private final Map<BlockPos, Integer> staticMarkers = new HashMap<>();
+    private final int[][] terrainCache = new int[CACHE_RES][CACHE_RES];
     private int draggedWaypoint = -1;
 
     public TargetMapScreen() {
-        super(Component.literal("Tactical Target Map"));
+        super(Component.translatable("screen.modern_warfare_core.target_map.title"));
+    }
+
+    public void setStaticMarkers(List<SyncMapMarkersPacket.Marker> markers) {
+        this.staticMarkers.clear();
+        this.staticMarkers.addAll(markers);
     }
 
     @Override
@@ -52,41 +63,81 @@ public class TargetMapScreen extends Screen {
                     player.getX(),
                     player.getZ());
             cursor = new BlockPos(player.getX(), height, player.getZ());
+            loadExistingDesignatorTarget(minecraft);
             refreshMapCache(minecraft, player);
+            NetworkHandler.INSTANCE.sendToServer(new RequestMapMarkersPacket());
+        }
+    }
+
+    private void loadExistingDesignatorTarget(Minecraft minecraft) {
+        if (minecraft.player == null) return;
+        ItemStack stack = minecraft.player.getMainHandItem();
+        if (!(stack.getItem() instanceof TargetDesignatorItem)) {
+            stack = minecraft.player.getOffhandItem();
+        }
+        if (!(stack.getItem() instanceof TargetDesignatorItem)) return;
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.getBoolean(TargetDesignatorItem.TAG_HAS_TARGET)) return;
+
+        cursor = new BlockPos(
+                tag.getInt(TargetDesignatorItem.TAG_TARGET_X),
+                tag.getInt(TargetDesignatorItem.TAG_TARGET_Y),
+                tag.getInt(TargetDesignatorItem.TAG_TARGET_Z));
+        waypoints.clear();
+        if (tag.contains(TargetDesignatorItem.TAG_ROUTE, 9)) {
+            ListTag route = tag.getList(TargetDesignatorItem.TAG_ROUTE, 10);
+            for (int i = 0; i < route.size() && i < 8; i++) {
+                CompoundTag pt = route.getCompound(i);
+                waypoints.add(new BlockPos(pt.getInt("X"), pt.getInt("Y"), pt.getInt("Z")));
+            }
         }
     }
 
     private void refreshMapCache(Minecraft minecraft, BlockPos center) {
+        if (minecraft.level == null) return;
         int radius = getMapRadius();
-        int step = Math.max(8, radius / 32);
-        staticMarkers.clear();
+        double span = radius * 2.0D;
 
-        for (int gx = 0; gx < terrainCache.length; gx++) {
-            for (int gz = 0; gz < terrainCache[gx].length; gz++) {
-                int wx = center.getX() - radius + gx * step;
-                int wz = center.getZ() - radius + gz * step;
-                int wy = minecraft.level.getHeight(
-                        Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, wx, wz);
-                BlockState state = minecraft.level.getBlockState(
-                        new BlockPos(wx, Math.max(minecraft.level.getMinBuildHeight(), wy - 1), wz));
-                FluidState fluid = minecraft.level.getFluidState(new BlockPos(wx, wy, wz));
+        for (int gx = 0; gx < CACHE_RES; gx++) {
+            int wx = center.getX() - radius + (int) Math.round((gx + 0.5D) * span / CACHE_RES);
+            for (int gz = 0; gz < CACHE_RES; gz++) {
+                int wz = center.getZ() - radius + (int) Math.round((gz + 0.5D) * span / CACHE_RES);
+                if (!minecraft.level.hasChunk(wx >> 4, wz >> 4)) {
+                    terrainCache[gx][gz] = 0xFF1A282B;
+                    continue;
+                }
+                int wy = minecraft.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, wx, wz);
+                BlockPos topPos = new BlockPos(wx, Math.max(minecraft.level.getMinBuildHeight(), wy - 1), wz);
+                BlockState state = minecraft.level.getBlockState(topPos);
+                FluidState fluid = minecraft.level.getFluidState(topPos);
+                if (fluid.isEmpty()) {
+                    fluid = minecraft.level.getFluidState(new BlockPos(wx, wy, wz));
+                }
 
                 int color;
                 if (!fluid.isEmpty()) color = 0xFF1C5F85;
                 else if (state.is(Blocks.SAND) || state.is(Blocks.RED_SAND)) color = 0xFFD3C37A;
-                else if (state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.SNOW)) color = 0xFFE9EFF2;
+                else if (state.is(Blocks.SNOW_BLOCK) || state.is(Blocks.SNOW) || state.is(Blocks.ICE)) color = 0xFFE4ECEF;
                 else if (state.is(Blocks.GRASS_BLOCK) || state.is(Blocks.MOSS_BLOCK)) color = 0xFF4E7D3A;
-                else if (state.is(Blocks.STONE) || state.is(Blocks.DEEPSLATE)) color = 0xFF777B78;
+                else if (state.is(Blocks.STONE) || state.is(Blocks.DEEPSLATE)) color = 0xFF707572;
                 else if (state.is(Blocks.DIRT) || state.is(Blocks.PODZOL)) color = 0xFF725036;
                 else color = 0xFF567C52;
                 terrainCache[gx][gz] = color;
             }
         }
+    }
 
+    private void changeZoom(int nextIndex) {
+        if (nextIndex == zoomIndex || nextIndex < 0 || nextIndex >= ZOOM_RADII.length) return;
+        zoomIndex = nextIndex;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player != null && minecraft.level != null) {
+            refreshMapCache(minecraft, minecraft.player.blockPosition());
+        }
     }
 
     private int getMapSize() {
-        return Math.max(192, Math.min(512, Math.min(this.width - 32, this.height - 96)));
+        return Math.max(192, Math.min(512, Math.min(this.width - 32, this.height - 104)));
     }
 
     private int getMapRadius() {
@@ -104,125 +155,265 @@ public class TargetMapScreen extends Screen {
 
         int mapSize = getMapSize();
         int mapX = (this.width - mapSize) / 2;
-        int mapY = (this.height - mapSize) / 2 - 8;
+        int mapY = (this.height - mapSize) / 2 - 4;
         BlockPos playerPos = minecraft.player.blockPosition();
 
         graphics.fill(mapX - 4, mapY - 4, mapX + mapSize + 4, mapY + mapSize + 4, 0xFF05090A);
         graphics.fill(mapX - 2, mapY - 2, mapX + mapSize + 2, mapY + mapSize + 2, 0xFF86A0A4);
-        graphics.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xFF263C40);
+        graphics.fill(mapX, mapY, mapX + mapSize, mapY + mapSize, 0xFF203236);
 
         drawGrid(graphics, mapX, mapY, mapSize);
+        drawStaticMarkers(graphics, mapX, mapY, mapSize, playerPos);
 
+        // Player center icon
         int playerMapX = mapX + mapSize / 2;
         int playerMapY = mapY + mapSize / 2;
-        graphics.fill(playerMapX - 5, playerMapY - 5, playerMapX + 5, playerMapY + 5, 0xFF55CCFF);
-        graphics.fill(playerMapX - 3, playerMapY - 3, playerMapX + 3, playerMapY + 3, 0xFFFFFFFF);
-        graphics.drawCenteredString(this.font, "YOU", playerMapX, playerMapY - 12, 0xFF55CCFF);
+        graphics.fill(playerMapX - 4, playerMapY - 4, playerMapX + 5, playerMapY + 5, 0xFF55CCFF);
+        graphics.fill(playerMapX - 2, playerMapY - 2, playerMapX + 3, playerMapY + 3, 0xFFFFFFFF);
+        graphics.drawCenteredString(this.font,
+                Component.translatable("screen.modern_warfare_core.target_map.you"),
+                playerMapX, playerMapY - 12, 0xFF55CCFF);
 
         refreshRadar(minecraft);
-        drawRadarBlips(graphics, mapX, mapY, mapSize, playerPos);
+        drawRadarBlips(graphics, mapX, mapY, mapSize, playerPos, minecraft);
 
+        // Predicted route polyline: nearest launcher (or player) -> waypoints -> final target cursor
+        BlockPos routeOrigin = findNearestLauncher(playerPos);
+        if (cursor != null) {
+            BlockPos prev = routeOrigin;
+            for (BlockPos wp : waypoints) {
+                drawClippedLine(graphics, mapX, mapY, mapSize,
+                        mapX + worldToMap(prev.getX(), playerPos.getX(), mapSize),
+                        mapY + worldToMap(prev.getZ(), playerPos.getZ(), mapSize),
+                        mapX + worldToMap(wp.getX(), playerPos.getX(), mapSize),
+                        mapY + worldToMap(wp.getZ(), playerPos.getZ(), mapSize),
+                        0xCC33FFCC);
+                prev = wp;
+            }
+            drawClippedLine(graphics, mapX, mapY, mapSize,
+                    mapX + worldToMap(prev.getX(), playerPos.getX(), mapSize),
+                    mapY + worldToMap(prev.getZ(), playerPos.getZ(), mapSize),
+                    mapX + worldToMap(cursor.getX(), playerPos.getX(), mapSize),
+                    mapY + worldToMap(cursor.getZ(), playerPos.getZ(), mapSize),
+                    waypoints.isEmpty() ? 0xAAFF9955 : 0xCCFF6655);
+        }
+
+        // Waypoints
         for (int i = 0; i < waypoints.size(); i++) {
             BlockPos waypoint = waypoints.get(i);
-            int waypointMapX = mapX + worldToMap(waypoint.getX(), playerPos.getX(), mapSize);
-            int waypointMapY = mapY + worldToMap(waypoint.getZ(), playerPos.getZ(), mapSize);
-            if (waypointMapX >= mapX && waypointMapX <= mapX + mapSize
-                    && waypointMapY >= mapY && waypointMapY <= mapY + mapSize) {
-                graphics.renderOutline(waypointMapX - 4, waypointMapY - 4, 9, 9, 0xFF33FFCC);
-                graphics.drawString(this.font, Integer.toString(i + 1),
-                        waypointMapX + 5, waypointMapY - 9, 0xFF33FFCC, true);
+            int wx = mapX + worldToMap(waypoint.getX(), playerPos.getX(), mapSize);
+            int wy = mapY + worldToMap(waypoint.getZ(), playerPos.getZ(), mapSize);
+            if (isInsideMap(wx, wy, mapX, mapY, mapSize)) {
+                graphics.renderOutline(wx - 4, wy - 4, 9, 9, 0xFF33FFCC);
+                graphics.drawString(this.font, Integer.toString(i + 1), wx + 5, wy - 9, 0xFF33FFCC, true);
             }
         }
 
-        for (int i = 0; i < waypoints.size() - 1; i++) {
-            BlockPos a = waypoints.get(i);
-            BlockPos b = waypoints.get(i + 1);
-            int ax = mapX + worldToMap(a.getX(), playerPos.getX(), mapSize);
-            int ay = mapY + worldToMap(a.getZ(), playerPos.getZ(), mapSize);
-            int bx = mapX + worldToMap(b.getX(), playerPos.getX(), mapSize);
-            int by = mapY + worldToMap(b.getZ(), playerPos.getZ(), mapSize);
-            drawScreenLine(graphics, ax, ay, bx, by, 0xAA33FFCC);
-        }
-
+        // Target cursor
         if (cursor != null) {
-            int cursorMapX = mapX + worldToMap(cursor.getX(), playerPos.getX(), mapSize);
-            int cursorMapY = mapY + worldToMap(cursor.getZ(), playerPos.getZ(), mapSize);
-            if (cursorMapX >= mapX && cursorMapX <= mapX + mapSize
-                    && cursorMapY >= mapY && cursorMapY <= mapY + mapSize) {
-                graphics.renderOutline(cursorMapX - 6, cursorMapY - 6, 13, 13, 0xFFFF6666);
-                graphics.fill(cursorMapX - 2, cursorMapY - 2, cursorMapX + 3, cursorMapY + 3, 0xFFFF3333);
+            int cx = mapX + worldToMap(cursor.getX(), playerPos.getX(), mapSize);
+            int cy = mapY + worldToMap(cursor.getZ(), playerPos.getZ(), mapSize);
+            if (isInsideMap(cx, cy, mapX, mapY, mapSize)) {
+                graphics.renderOutline(cx - 6, cy - 6, 13, 13, 0xFFFF6666);
+                graphics.fill(cx - 2, cy - 2, cx + 3, cy + 3, 0xFFFF3333);
             }
         }
 
-        hoveringMap = mouseX >= mapX && mouseX < mapX + mapSize
-                && mouseY >= mapY && mouseY < mapY + mapSize;
+        hoveringMap = mouseX >= mapX && mouseX < mapX + mapSize && mouseY >= mapY && mouseY < mapY + mapSize;
         if (hoveringMap) {
-            hoverWorldX = mapToWorld((int) mouseX - mapX, playerPos.getX(), mapSize);
-            hoverWorldZ = mapToWorld((int) mouseY - mapY, playerPos.getZ(), mapSize);
-            int hoverMapX = mapX + worldToMap(hoverWorldX, playerPos.getX(), mapSize);
-            int hoverMapY = mapY + worldToMap(hoverWorldZ, playerPos.getZ(), mapSize);
-            graphics.renderOutline(hoverMapX - 3, hoverMapY - 3, 7, 7, 0xFFFFFFFF);
+            hoverWorldX = mapToWorld(mouseX - mapX, playerPos.getX(), mapSize);
+            hoverWorldZ = mapToWorld(mouseY - mapY, playerPos.getZ(), mapSize);
+            int hx = mapX + worldToMap(hoverWorldX, playerPos.getX(), mapSize);
+            int hy = mapY + worldToMap(hoverWorldZ, playerPos.getZ(), mapSize);
+            graphics.renderOutline(hx - 3, hy - 3, 7, 7, 0xFFFFFFFF);
         }
 
+        // Top headers
         graphics.drawCenteredString(this.font,
-                "Zoom: " + (getMapRadius() * 2) + " blocks",
+                Component.translatable("screen.modern_warfare_core.target_map.zoom", getMapRadius() * 2,
+                        showRings ? "ON" : "OFF"),
                 this.width / 2, mapY - 26, 0xFF55CCFF);
         graphics.drawCenteredString(this.font,
-                "Wheel / +/-: zoom   Click: select   Shift+Click: waypoint   Backspace: clear",
-                this.width / 2, mapY - 14, 0xFFFFFFFF);
+                Component.translatable("screen.modern_warfare_core.target_map.hint_top"),
+                this.width / 2, mapY - 14, 0xFFEAEAEA);
 
-        if (cursor != null) {
-            graphics.drawString(this.font,
-                    "TARGET X " + cursor.getX() + "  Y " + cursor.getY() + "  Z " + cursor.getZ(),
-                    mapX + 6, mapY + mapSize - 16, 0xFFFF7777, true);
-        }
+        // In-map readouts
         if (hoveringMap) {
-            graphics.drawString(this.font,
-                    "HOVER X " + hoverWorldX + "  Z " + hoverWorldZ,
+            graphics.drawString(this.font, "X " + hoverWorldX + "  Z " + hoverWorldZ,
                     mapX + 6, mapY + 6, 0xFFFFFFFF, true);
         }
         if (cursor != null) {
-            double distance = Math.sqrt(playerPos.distSqr(cursor));
-            int etaSeconds = (int) Math.ceil(distance / 1.35D / 20.0D);
+            double totalDist = computeRouteDistance(routeOrigin, cursor);
+            int etaSeconds = (int) Math.ceil(totalDist / 27.0D);
             graphics.drawString(this.font,
-                    "DIST " + (int) distance + "m   ETA " + etaSeconds + "s",
-                    mapX + 6, mapY + mapSize - 28, 0xFFFFAA00, true);
+                    Component.translatable("screen.modern_warfare_core.target_map.dist_eta",
+                            Math.round(totalDist), etaSeconds, waypoints.size()),
+                    mapX + 6, mapY + mapSize - 26, 0xFFFFAA00, true);
+            graphics.drawString(this.font,
+                    Component.translatable("screen.modern_warfare_core.target_map.target",
+                            cursor.getX(), cursor.getY(), cursor.getZ()),
+                    mapX + 6, mapY + mapSize - 14, 0xFFFF7777, true);
         }
 
-        graphics.drawString(this.font, "ENTER: Confirm   ESC: Cancel",
-                mapX, mapY + mapSize + 8, 0xFFCCCCCC, true);
+        // Compact legend (top-right inside map)
+        int lx = mapX + mapSize - 58;
+        graphics.fill(lx - 4, mapY + 4, mapX + mapSize - 4, mapY + 50, 0x88060A0C);
+        graphics.drawString(this.font, "SAM", lx, mapY + 7, 0xFF44FF88, false);
+        graphics.drawString(this.font, "LCH", lx + 28, mapY + 7, 0xFFFFCC33, false);
+        graphics.drawString(this.font, "EW", lx, mapY + 19, 0xFFDD66FF, false);
+        graphics.drawString(this.font, "RPT", lx + 28, mapY + 19, 0xFF55EEFF, false);
+        graphics.drawString(this.font, "DPT", lx, mapY + 31, 0xFFCCCCCC, false);
+
+        graphics.drawCenteredString(this.font,
+                Component.translatable("screen.modern_warfare_core.target_map.hint_bottom"),
+                this.width / 2, mapY + mapSize + 8, 0xFFCCCCCC);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
-    private void drawGrid(GuiGraphics graphics, int mapX, int mapY, int mapSize) {
-        int cell = mapSize / terrainCache.length;
-        for (int gx = 0; gx < terrainCache.length; gx++) {
-            for (int gz = 0; gz < terrainCache[gx].length; gz++) {
-                graphics.fill(mapX + gx * cell, mapY + gz * cell,
-                        mapX + (gx + 1) * cell, mapY + (gz + 1) * cell,
-                        terrainCache[gx][gz]);
+    private BlockPos findNearestLauncher(BlockPos playerPos) {
+        BlockPos best = playerPos;
+        double bestDist = Double.MAX_VALUE;
+        TacticalNetworkManager.NodeType[] types = TacticalNetworkManager.NodeType.values();
+        for (SyncMapMarkersPacket.Marker m : staticMarkers) {
+            if (m.nodeTypeOrdinal() < 0 || m.nodeTypeOrdinal() >= types.length) continue;
+            TacticalNetworkManager.NodeType type = types[m.nodeTypeOrdinal()];
+            if (type == TacticalNetworkManager.NodeType.CRUISE_LAUNCHER
+                    || type == TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER
+                    || type == TacticalNetworkManager.NodeType.SHAHED_LAUNCHER) {
+                double d = m.pos().distSqr(playerPos);
+                if (d < bestDist) {
+                    bestDist = d;
+                    best = m.pos();
+                }
             }
         }
-        int grid = mapSize / 8;
+        return best;
+    }
+
+    private double computeRouteDistance(BlockPos origin, BlockPos target) {
+        double total = 0.0D;
+        BlockPos prev = origin;
+        for (BlockPos wp : waypoints) {
+            total += Math.sqrt(prev.distSqr(wp));
+            prev = wp;
+        }
+        total += Math.sqrt(prev.distSqr(target));
+        return total;
+    }
+
+    private void drawStaticMarkers(GuiGraphics graphics, int mapX, int mapY, int mapSize, BlockPos playerPos) {
+        TacticalNetworkManager.NodeType[] types = TacticalNetworkManager.NodeType.values();
+        int mapRadius = getMapRadius();
+
+        for (SyncMapMarkersPacket.Marker marker : staticMarkers) {
+            if (marker.nodeTypeOrdinal() < 0 || marker.nodeTypeOrdinal() >= types.length) continue;
+            TacticalNetworkManager.NodeType type = types[marker.nodeTypeOrdinal()];
+            int mx = mapX + worldToMap(marker.pos().getX(), playerPos.getX(), mapSize);
+            int my = mapY + worldToMap(marker.pos().getZ(), playerPos.getZ(), mapSize);
+
+            int color;
+            String tag;
+            int ringColor = 0;
+            switch (type) {
+                case TURRET -> {
+                    color = marker.active() ? 0xFF44FF88 : 0xFF557766;
+                    ringColor = marker.active() ? 0x8844FF88 : 0x44557766;
+                    tag = "SAM";
+                }
+                case CRUISE_LAUNCHER -> {
+                    color = 0xFFFFCC33;
+                    tag = "CRU";
+                }
+                case BALLISTIC_LAUNCHER -> {
+                    color = 0xFFFF7733;
+                    tag = "BAL";
+                }
+                case SHAHED_LAUNCHER -> {
+                    color = 0xFFEEBB44;
+                    tag = "SHD";
+                }
+                case DEPOT -> {
+                    color = marker.active() ? 0xFFDDDDDD : 0xFF777777;
+                    tag = "DPT";
+                }
+                case EW_JAMMER -> {
+                    color = marker.active() ? 0xFFDD66FF : 0xFF664477;
+                    ringColor = marker.active() ? 0x88DD66FF : 0x33664477;
+                    tag = "EW";
+                }
+                case FPV_REPEATER -> {
+                    color = marker.active() ? 0xFF55EEFF : 0xFF446677;
+                    ringColor = marker.active() ? 0x7755EEFF : 0x33446677;
+                    tag = "RPT";
+                }
+                default -> {
+                    color = 0xFFFFFFFF;
+                    tag = "?";
+                }
+            }
+
+            if (showRings && ringColor != 0 && marker.radius() > 0) {
+                int pixelRadius = Math.max(2, marker.radius() * mapSize / (mapRadius * 2));
+                drawMapCircle(graphics, mx, my, pixelRadius, mapX, mapY, mapSize, ringColor);
+            }
+
+            if (isInsideMap(mx, my, mapX, mapY, mapSize)) {
+                graphics.fill(mx - 3, my - 3, mx + 4, my + 4, 0xCC060A0C);
+                graphics.fill(mx - 2, my - 2, mx + 3, my + 3, color);
+                graphics.drawString(this.font, tag, mx + 4, my - 4, color, true);
+            }
+        }
+    }
+
+    private void drawMapCircle(GuiGraphics graphics, int cx, int cy, int r, int mapX, int mapY, int mapSize, int color) {
+        int segments = Math.max(24, Math.min(96, r));
+        for (int i = 0; i < segments; i++) {
+            double angle = (i * Math.PI * 2.0D) / segments;
+            int px = cx + (int) Math.round(Math.cos(angle) * r);
+            int py = cy + (int) Math.round(Math.sin(angle) * r);
+            if (isInsideMap(px, py, mapX, mapY, mapSize)) {
+                graphics.fill(px, py, px + 1, py + 1, color);
+            }
+        }
+    }
+
+    private boolean isInsideMap(int px, int py, int mapX, int mapY, int mapSize) {
+        return px >= mapX && px < mapX + mapSize && py >= mapY && py < mapY + mapSize;
+    }
+
+    private void drawGrid(GuiGraphics graphics, int mapX, int mapY, int mapSize) {
+        for (int gx = 0; gx < CACHE_RES; gx++) {
+            int x0 = mapX + gx * mapSize / CACHE_RES;
+            int x1 = mapX + (gx + 1) * mapSize / CACHE_RES;
+            for (int gz = 0; gz < CACHE_RES; gz++) {
+                int y0 = mapY + gz * mapSize / CACHE_RES;
+                int y1 = mapY + (gz + 1) * mapSize / CACHE_RES;
+                graphics.fill(x0, y0, x1, y1, terrainCache[gx][gz]);
+            }
+        }
+        int grid = Math.max(16, mapSize / 8);
         for (int i = 0; i <= mapSize; i += grid) {
             graphics.fill(mapX + i, mapY, mapX + i + 1, mapY + mapSize, 0x33000000);
             graphics.fill(mapX, mapY + i, mapX + mapSize, mapY + i + 1, 0x33000000);
         }
         int crossX = mapX + mapSize / 2;
         int crossY = mapY + mapSize / 2;
-        graphics.fill(crossX - 1, mapY, crossX + 1, mapY + mapSize, 0x55FFFFFF);
-        graphics.fill(mapX, crossY - 1, mapX + mapSize, crossY + 1, 0x55FFFFFF);
+        graphics.fill(crossX - 1, mapY, crossX + 1, mapY + mapSize, 0x44FFFFFF);
+        graphics.fill(mapX, crossY - 1, mapX + mapSize, crossY + 1, 0x44FFFFFF);
     }
 
-    private void drawScreenLine(GuiGraphics graphics, int x0, int y0, int x1, int y1, int color) {
+    private void drawClippedLine(GuiGraphics graphics, int mapX, int mapY, int mapSize,
+                                 int x0, int y0, int x1, int y1, int color) {
         int dx = Math.abs(x1 - x0);
         int dy = Math.abs(y1 - y0);
         int sx = x0 < x1 ? 1 : -1;
         int sy = y0 < y1 ? 1 : -1;
         int error = dx - dy;
         int steps = 0;
-        while (steps++ < 1024) {
-            graphics.fill(x0, y0, x0 + 1, y0 + 1, color);
+        while (steps++ < 1536) {
+            if (isInsideMap(x0, y0, mapX, mapY, mapSize)) {
+                graphics.fill(x0, y0, x0 + 1, y0 + 1, color);
+            }
             if (x0 == x1 && y0 == y1) break;
             int doubleError = error * 2;
             if (doubleError > -dy) {
@@ -242,7 +433,7 @@ public class TargetMapScreen extends Screen {
         nextRadarRefresh = now + 500L;
         radarEntities.clear();
         int radius = getMapRadius();
-        net.minecraft.world.phys.Vec3 radarPos = minecraft.player.position();
+        Vec3 radarPos = minecraft.player.position();
         radarEntities.addAll(minecraft.level.getEntities(
                 minecraft.player,
                 new AABB(radarPos.subtract(radius, radius, radius),
@@ -250,29 +441,19 @@ public class TargetMapScreen extends Screen {
                 TargetClassifier::isAirThreat));
     }
 
-    private void drawRadarBlips(GuiGraphics graphics, int mapX, int mapY, int mapSize, BlockPos playerPos) {
+    private void drawRadarBlips(GuiGraphics graphics, int mapX, int mapY, int mapSize,
+                                BlockPos playerPos, Minecraft minecraft) {
+        if (minecraft.level == null || minecraft.player == null) return;
         for (Entity entity : radarEntities) {
             if (!entity.isAlive()) continue;
             int blipX = mapX + worldToMap((int) entity.getX(), playerPos.getX(), mapSize);
             int blipY = mapY + worldToMap((int) entity.getZ(), playerPos.getZ(), mapSize);
-            if (blipX < mapX || blipX > mapX + mapSize
-                    || blipY < mapY || blipY > mapY + mapSize) continue;
+            if (!isInsideMap(blipX, blipY, mapX, mapY, mapSize)) continue;
 
-            boolean friendly = isFriendlyEntity(entity);
+            boolean friendly = TargetClassifier.isFriendlyToPlayer(minecraft.level, minecraft.player, entity);
             int color = friendly ? 0xFF55CCFF : 0xFFFF5555;
             graphics.fill(blipX - 2, blipY - 2, blipX + 3, blipY + 3, color);
         }
-    }
-
-    private boolean isFriendlyEntity(Entity entity) {
-        Minecraft minecraft = Minecraft.getInstance();
-        if (minecraft.player == null) return false;
-        Team playerTeam = minecraft.player.getTeam();
-        if (playerTeam == null) return false;
-        if (entity instanceof net.minecraft.world.entity.LivingEntity living) {
-            return playerTeam.isAlliedTo(living.getTeam());
-        }
-        return false;
     }
 
     @Override
@@ -284,7 +465,7 @@ public class TargetMapScreen extends Screen {
 
         int mapSize = getMapSize();
         int mapX = (this.width - mapSize) / 2;
-        int mapY = (this.height - mapSize) / 2 - 8;
+        int mapY = (this.height - mapSize) / 2 - 4;
         if ((button != 0 && button != 1) || mouseX < mapX || mouseX >= mapX + mapSize
                 || mouseY < mapY || mouseY >= mapY + mapSize) {
             return super.mouseClicked(mouseX, mouseY, button);
@@ -293,17 +474,16 @@ public class TargetMapScreen extends Screen {
         BlockPos center = minecraft.player.blockPosition();
         int worldX = mapToWorld((int) mouseX - mapX, center.getX(), mapSize);
         int worldZ = mapToWorld((int) mouseY - mapY, center.getZ(), mapSize);
-        int worldY = minecraft.level.getHeight(
-                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                worldX,
-                worldZ);
-        cursor = new BlockPos(worldX, worldY, worldZ);
+        int worldY = minecraft.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, worldX, worldZ);
+        BlockPos clicked = new BlockPos(worldX, worldY, worldZ);
+
         if (button == 1) {
             if (!waypoints.isEmpty()) {
                 waypoints.remove(waypoints.size() - 1);
             }
             return true;
         }
+
         for (int i = 0; i < waypoints.size(); i++) {
             BlockPos waypoint = waypoints.get(i);
             int waypointX = mapX + worldToMap(waypoint.getX(), center.getX(), mapSize);
@@ -313,15 +493,18 @@ public class TargetMapScreen extends Screen {
                 return true;
             }
         }
-        if ((net.minecraft.client.gui.screens.Screen.hasShiftDown()) && waypoints.size() < 8) {
-            waypoints.add(cursor);
+
+        if (Screen.hasShiftDown() && waypoints.size() < 8) {
+            waypoints.add(clicked);
+        } else {
+            cursor = clicked;
         }
         return true;
     }
 
     @Override
     public boolean mouseDragged(double mouseX, double mouseY, int button, double dragX, double dragY) {
-        if (draggedWaypoint < 0 || !Screen.hasShiftDown()) {
+        if (draggedWaypoint < 0) {
             return super.mouseDragged(mouseX, mouseY, button, dragX, dragY);
         }
         Minecraft minecraft = Minecraft.getInstance();
@@ -330,36 +513,32 @@ public class TargetMapScreen extends Screen {
         }
         int mapSize = getMapSize();
         int mapX = (this.width - mapSize) / 2;
-        int mapY = (this.height - mapSize) / 2 - 8;
-        if (mouseX < mapX || mouseX >= mapX + mapSize
-                || mouseY < mapY || mouseY >= mapY + mapSize) {
+        int mapY = (this.height - mapSize) / 2 - 4;
+        if (mouseX < mapX || mouseX >= mapX + mapSize || mouseY < mapY || mouseY >= mapY + mapSize) {
             return true;
         }
         BlockPos center = minecraft.player.blockPosition();
         int wx = mapToWorld((int) mouseX - mapX, center.getX(), mapSize);
         int wz = mapToWorld((int) mouseY - mapY, center.getZ(), mapSize);
-        int wy = minecraft.level.getHeight(
-                Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, wx, wz);
+        int wy = minecraft.level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, wx, wz);
         waypoints.set(draggedWaypoint, new BlockPos(wx, wy, wz));
         return true;
     }
 
     @Override
-    public void mouseMoved(double mouseX, double mouseY) {
-        super.mouseMoved(mouseX, mouseY);
-        if (!Screen.hasShiftDown()) {
-            draggedWaypoint = -1;
-        }
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        draggedWaypoint = -1;
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
         if (delta > 0 && zoomIndex > 0) {
-            zoomIndex--;
+            changeZoom(zoomIndex - 1);
             return true;
         }
         if (delta < 0 && zoomIndex < ZOOM_RADII.length - 1) {
-            zoomIndex++;
+            changeZoom(zoomIndex + 1);
             return true;
         }
         return super.mouseScrolled(mouseX, mouseY, delta);
@@ -372,8 +551,7 @@ public class TargetMapScreen extends Screen {
 
     private int mapToWorld(int mapCoordinate, int playerCoordinate, int mapSize) {
         int mapRadius = getMapRadius();
-        return playerCoordinate - mapRadius
-                + mapCoordinate * (mapRadius * 2) / mapSize;
+        return playerCoordinate - mapRadius + mapCoordinate * (mapRadius * 2) / mapSize;
     }
 
     @Override
@@ -390,6 +568,10 @@ public class TargetMapScreen extends Screen {
                 this.onClose();
                 return true;
             }
+        }
+        if (keyCode == GLFW.GLFW_KEY_T) {
+            showRings = !showRings;
+            return true;
         }
 
         if (cursor == null) {
@@ -414,10 +596,10 @@ public class TargetMapScreen extends Screen {
         else if (keyCode == GLFW.GLFW_KEY_PAGE_UP) y = Math.min(minecraft.level.getMaxBuildHeight(), y + step);
         else if (keyCode == GLFW.GLFW_KEY_PAGE_DOWN) y = Math.max(minecraft.level.getMinBuildHeight(), y - step);
         else if (keyCode == GLFW.GLFW_KEY_EQUAL || keyCode == GLFW.GLFW_KEY_KP_ADD) {
-            if (zoomIndex > 0) zoomIndex--;
+            changeZoom(zoomIndex - 1);
             return true;
         } else if (keyCode == GLFW.GLFW_KEY_MINUS || keyCode == GLFW.GLFW_KEY_KP_SUBTRACT) {
-            if (zoomIndex < ZOOM_RADII.length - 1) zoomIndex++;
+            changeZoom(zoomIndex + 1);
             return true;
         } else {
             return super.keyPressed(keyCode, scanCode, modifiers);

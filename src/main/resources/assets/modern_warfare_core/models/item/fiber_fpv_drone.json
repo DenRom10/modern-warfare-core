@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "modern_warfare_core:item/fiber_fpv_drone"
+  }
+}

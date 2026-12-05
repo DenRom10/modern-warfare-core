@@ -1,9 +1,13 @@
 package com.example.modern_warfare_core.entity;
 
-import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.WarheadEffects;
+import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.StartFpvControlPacket;
+import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -39,16 +43,19 @@ import java.util.Optional;
 import java.util.UUID;
 
 public class FpvDroneEntity extends Entity {
-    public static final double MAX_RANGE = 220.0D;
-    public static final int MAX_BATTERY = 2800; // 140 seconds
+    private static final double IMPACT_DETONATE_SPEED = 0.34D;
+
     public static double getMaxRange() {
         return ModConfig.COMMON.fpvMaxRange.get();
     }
+
+    public static double getFiberMaxRange() {
+        return ModConfig.COMMON.fpvFiberMaxRange.get();
+    }
+
     public static int getMaxBattery() {
         return ModConfig.COMMON.fpvMaxBattery.get();
     }
-    private static final double IMPACT_DETONATE_SPEED = 0.34D;
-    private static final float EXPLOSION_RADIUS = 4.4F;
 
     private static final EntityDataAccessor<Boolean> DATA_ARMED =
             SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
@@ -66,8 +73,16 @@ public class FpvDroneEntity extends Entity {
             SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
             SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Boolean> DATA_FIBER_OPTIC =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_RELAYED =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Float> DATA_JAMMING =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<String> DATA_WARHEAD =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.STRING);
 
-    // Client-only transient flag set by ClientFpvHandler (avoids referencing client classes here)
+    // Client-only transient flag set by ClientFpvHandler
     public transient boolean clientControlled = false;
 
     private float health = 6.0F;
@@ -97,8 +112,15 @@ public class FpvDroneEntity extends Entity {
     }
 
     public FpvDroneEntity(Level level, double x, double y, double z, @Nullable Player owner) {
+        this(level, x, y, z, owner, false, WarheadType.SHAPED_CHARGE);
+    }
+
+    public FpvDroneEntity(Level level, double x, double y, double z, @Nullable Player owner,
+                          boolean fiberOptic, WarheadType warheadType) {
         this(ModernWarfareCore.FPV_DRONE_ENTITY.get(), level);
         this.setPos(x, y, z);
+        this.setFiberOptic(fiberOptic);
+        this.setWarheadType(warheadType);
         if (owner != null) {
             this.setOwnerUUID(owner.getUUID());
             this.setYRot(owner.getYRot());
@@ -118,6 +140,10 @@ public class FpvDroneEntity extends Entity {
         this.entityData.define(DATA_BANK_ROLL, 0.0F);
         this.entityData.define(DATA_BANK_PITCH, 0.0F);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+        this.entityData.define(DATA_FIBER_OPTIC, false);
+        this.entityData.define(DATA_RELAYED, false);
+        this.entityData.define(DATA_JAMMING, 0.0F);
+        this.entityData.define(DATA_WARHEAD, WarheadType.SHAPED_CHARGE.name());
     }
 
     @Override
@@ -178,12 +204,43 @@ public class FpvDroneEntity extends Entity {
         return this.entityData.get(DATA_BOOSTING);
     }
 
+    public boolean isFiberOptic() {
+        return this.entityData.get(DATA_FIBER_OPTIC);
+    }
+
+    public void setFiberOptic(boolean fiberOptic) {
+        this.entityData.set(DATA_FIBER_OPTIC, fiberOptic);
+    }
+
+    public boolean isRelayed() {
+        return this.entityData.get(DATA_RELAYED);
+    }
+
+    public float getJammingLevel() {
+        return this.entityData.get(DATA_JAMMING);
+    }
+
+    public WarheadType getWarheadType() {
+        return WarheadType.fromNameOrDefault(this.entityData.get(DATA_WARHEAD), WarheadType.SHAPED_CHARGE);
+    }
+
+    public void setWarheadType(WarheadType type) {
+        this.entityData.set(DATA_WARHEAD, (type != null ? type : WarheadType.SHAPED_CHARGE).name());
+    }
+
+    public double getEffectiveNominalRange() {
+        if (isFiberOptic()) return getFiberMaxRange();
+        return isRelayed()
+                ? getMaxRange() + ModConfig.COMMON.fpvRepeaterRange.get()
+                : getMaxRange();
+    }
+
     public int getBattery() {
         return this.entityData.get(DATA_BATTERY);
     }
 
     public float getBatteryPercent() {
-        return (float) getBattery() / (float) getMaxBattery();
+        return (float) getBattery() / (float) Math.max(1, getMaxBattery());
     }
 
     public float getBankRoll() {
@@ -266,6 +323,16 @@ public class FpvDroneEntity extends Entity {
         }
     }
 
+    public void destroyByIntercept() {
+        if (this.level().isClientSide || this.isRemoved()) return;
+        disconnectPilot("message.modern_warfare_core.drone_destroyed");
+        if (this.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 2, 0.25D, 0.25D, 0.25D, 0.0D);
+            sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 10, 0.3D, 0.3D, 0.3D, 0.04D);
+        }
+        this.discard();
+    }
+
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) {
@@ -278,8 +345,7 @@ public class FpvDroneEntity extends Entity {
             if (isArmed()) {
                 explode(true);
             } else {
-                disconnectPilot("message.modern_warfare_core.drone_destroyed");
-                this.discard();
+                destroyByIntercept();
             }
         }
         return true;
@@ -320,6 +386,22 @@ public class FpvDroneEntity extends Entity {
             return;
         }
 
+        // Electronic warfare jamming check (every 5 ticks to stay weak-PC friendly)
+        if (this.tickCount % 5 == 0) {
+            float jam = isFiberOptic()
+                    ? 0.0F
+                    : ElectronicWarfareManager.getJammingStrength(this.level(), this.position(), getOwnerUUID());
+            this.entityData.set(DATA_JAMMING, jam);
+        }
+        float jamming = getJammingLevel();
+
+        // Subtle FPV motor sound pulse
+        if (isPiloted() && getBattery() > 0 && this.tickCount % 8 == 0) {
+            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                    ModSounds.FPV_MOTOR.get(), SoundSource.NEUTRAL,
+                    isBoosting() ? 0.55F : 0.35F, isBoosting() ? 1.85F : 1.45F);
+        }
+
         // Server-side pilot validation & telemetry checks
         if (isPiloted()) {
             Player pilot = this.pilotUUID != null && this.level() instanceof ServerLevel sl
@@ -328,19 +410,30 @@ public class FpvDroneEntity extends Entity {
 
             if (pilot == null || !pilot.isAlive() || (this.tickCount - this.lastControlTick) > 20) {
                 setPiloted(false);
-            } else if (            pilot.distanceToSqr(this) > getMaxRange() * getMaxRange()) {
+            } else if (!isFiberOptic() && jamming >= 0.90F) {
+                disconnectPilot("message.modern_warfare_core.drone_jammed");
+            } else if (!ElectronicWarfareManager.isWithinFpvLink(this.level(), pilot.position(), this.position(), isFiberOptic())) {
                 disconnectPilot("message.modern_warfare_core.drone_signal_lost");
             } else if (pilot.hurtTime > 0) {
                 disconnectPilot("message.modern_warfare_core.drone_operator_hit");
+            } else if (this.tickCount % 10 == 0) {
+                boolean relayed = !isFiberOptic()
+                        && pilot.distanceToSqr(this) > getMaxRange() * getMaxRange()
+                        && ElectronicWarfareManager.isLinkedViaRepeater(this.level(), pilot.position(), this.position());
+                this.entityData.set(DATA_RELAYED, relayed);
             }
+        } else if (isRelayed()) {
+            this.entityData.set(DATA_RELAYED, false);
         }
 
         int battery = getBattery();
         boolean hasPower = battery > 0;
 
         if (isPiloted() && hasPower) {
-            this.setYRot(this.targetYRot);
-            this.setXRot(this.targetXRot);
+            float jitterYaw = jamming > 0.35F ? (this.random.nextFloat() - 0.5F) * jamming * 8.0F : 0.0F;
+            float jitterPitch = jamming > 0.35F ? (this.random.nextFloat() - 0.5F) * jamming * 5.0F : 0.0F;
+            this.setYRot(Mth.wrapDegrees(this.targetYRot + jitterYaw));
+            this.setXRot(Mth.clamp(this.targetXRot + jitterPitch, -85.0F, 85.0F));
             this.yRotO = this.getYRot();
             this.xRotO = this.getXRot();
 
@@ -351,7 +444,13 @@ public class FpvDroneEntity extends Entity {
             boolean boosting = this.inputBoost && (this.inputForward || this.inputBackward || this.inputLeft || this.inputRight);
             this.entityData.set(DATA_BOOSTING, boosting);
 
-            double speed = boosting ? 0.96D : 0.58D;
+            double speed;
+            if (isFiberOptic()) {
+                // Slightly heavier because of fiber-optic spool, immune to EW
+                speed = boosting ? 0.78D : 0.50D;
+            } else {
+                speed = boosting ? 0.96D : 0.58D;
+            }
             Vec3 thrust = Vec3.ZERO;
 
             if (this.inputForward) thrust = thrust.add(look3D);
@@ -361,10 +460,19 @@ public class FpvDroneEntity extends Entity {
             if (this.inputUp) thrust = thrust.add(0.0D, 0.85D, 0.0D);
             if (this.inputDown) thrust = thrust.add(0.0D, -0.85D, 0.0D);
 
+            if (jamming > 0.45F) {
+                thrust = thrust.add(
+                        (this.random.nextDouble() - 0.5D) * jamming * 0.45D,
+                        (this.random.nextDouble() - 0.5D) * jamming * 0.25D,
+                        (this.random.nextDouble() - 0.5D) * jamming * 0.45D
+                );
+            }
+
             Vec3 currentMotion = this.getDeltaMovement();
             if (thrust.lengthSqr() > 1.0E-5D) {
                 Vec3 desired = thrust.normalize().scale(speed);
-                this.setDeltaMovement(currentMotion.lerp(desired, boosting ? 0.30D : 0.24D));
+                double accel = isFiberOptic() ? (boosting ? 0.22D : 0.19D) : (boosting ? 0.30D : 0.24D);
+                this.setDeltaMovement(currentMotion.lerp(desired, accel));
             } else {
                 double drag = isHoverStabilize() ? 0.78D : 0.94D;
                 Vec3 damped = currentMotion.scale(drag);
@@ -448,14 +556,19 @@ public class FpvDroneEntity extends Entity {
     }
 
     private void spawnClientEffects() {
+        boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         boolean powered = getBattery() > 0;
-        if (!powered && this.tickCount % 4 == 0) {
+        if (!powered && this.tickCount % (lowPower ? 8 : 4) == 0) {
             this.level().addParticle(ParticleTypes.SMOKE, this.getX(), this.getY() + 0.25D, this.getZ(), 0.0D, 0.02D, 0.0D);
-        } else if (isBoosting()) {
+        } else if (isBoosting() && (!lowPower || this.tickCount % 2 == 0)) {
             this.level().addParticle(ParticleTypes.CLOUD, this.getX(), this.getY() + 0.1D, this.getZ(),
                     (this.random.nextDouble() - 0.5D) * 0.05D, -0.05D, (this.random.nextDouble() - 0.5D) * 0.05D);
-        } else if (isPiloted() && this.tickCount % 3 == 0) {
+        } else if (isPiloted() && this.tickCount % (lowPower ? 6 : 3) == 0) {
             this.level().addParticle(ParticleTypes.POOF, this.getX(), this.getY() + 0.1D, this.getZ(), 0.0D, -0.03D, 0.0D);
+        }
+
+        if (isFiberOptic() && isPiloted() && this.tickCount % (lowPower ? 6 : 3) == 0) {
+            this.level().addParticle(ParticleTypes.END_ROD, this.getX(), this.getY() + 0.08D, this.getZ(), 0.0D, -0.01D, 0.0D);
         }
     }
 
@@ -470,24 +583,20 @@ public class FpvDroneEntity extends Entity {
     }
 
     public void explode(boolean dealShapedDamage) {
-        if (!this.level().isClientSide && !this.isRemoved()) {
+        if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
+            if (!dealShapedDamage) {
+                destroyByIntercept();
+                return;
+            }
             if (isPiloted()) {
                 disconnectPilot("message.modern_warfare_core.drone_detonated");
             } else {
                 setPiloted(false);
             }
-            if (dealShapedDamage) {
-                AABB blastArea = this.getBoundingBox().inflate(4.0D);
-                for (LivingEntity target : this.level().getEntitiesOfClass(LivingEntity.class, blastArea)) {
-                    double dist = target.distanceTo(this);
-                    if (dist < 4.5D) {
-                        float dmg = (float) (26.0D * (1.0D - dist / 4.8D));
-                        target.hurt(this.damageSources().explosion(this, null), Math.max(5.0F, dmg));
-                    }
-                }
-            }
-            float radius = ModConfig.COMMON.fpvExplosionRadius.get().floatValue();
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), radius, Level.ExplosionInteraction.TNT);
+            Entity owner = getOwnerUUID() != null ? sl.getPlayerByUUID(getOwnerUUID()) : null;
+            float baseRadius = ModConfig.COMMON.fpvExplosionRadius.get().floatValue();
+            WarheadEffects.detonate(sl, this, owner, this.getX(), this.getY(), this.getZ(),
+                    getWarheadType(), baseRadius, 26.0F);
             this.discard();
         }
     }
@@ -502,6 +611,8 @@ public class FpvDroneEntity extends Entity {
         compound.putBoolean("Hover", isHoverStabilize());
         compound.putInt("Battery", getBattery());
         compound.putFloat("Health", this.health);
+        compound.putBoolean("FiberOptic", isFiberOptic());
+        compound.putString("WarheadType", getWarheadType().name());
     }
 
     @Override
@@ -520,6 +631,12 @@ public class FpvDroneEntity extends Entity {
         }
         if (compound.contains("Health")) {
             this.health = compound.getFloat("Health");
+        }
+        if (compound.contains("FiberOptic")) {
+            setFiberOptic(compound.getBoolean("FiberOptic"));
+        }
+        if (compound.contains("WarheadType")) {
+            setWarheadType(WarheadType.fromNameOrDefault(compound.getString("WarheadType"), WarheadType.SHAPED_CHARGE));
         }
     }
 

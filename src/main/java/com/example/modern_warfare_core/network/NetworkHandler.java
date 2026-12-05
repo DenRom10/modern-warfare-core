@@ -9,7 +9,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import java.util.Optional;
 
 public class NetworkHandler {
-    private static final String PROTOCOL_VERSION = "7";
+    private static final String PROTOCOL_VERSION = "8";
     public static final SimpleChannel INSTANCE = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ModernWarfareCore.MOD_ID, "main"),
             () -> PROTOCOL_VERSION,
@@ -38,6 +38,26 @@ public class NetworkHandler {
 
         INSTANCE.registerMessage(packetId++, SetMapTargetPacket.class,
                 SetMapTargetPacket::encode, SetMapTargetPacket::decode, SetMapTargetPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        INSTANCE.registerMessage(packetId++, ToggleLauncherModePacket.class,
+                ToggleLauncherModePacket::encode, ToggleLauncherModePacket::decode, ToggleLauncherModePacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        INSTANCE.registerMessage(packetId++, RequestMapMarkersPacket.class,
+                RequestMapMarkersPacket::encode, RequestMapMarkersPacket::decode, RequestMapMarkersPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        INSTANCE.registerMessage(packetId++, SyncMapMarkersPacket.class,
+                SyncMapMarkersPacket::encode, SyncMapMarkersPacket::decode, SyncMapMarkersPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+
+        INSTANCE.registerMessage(packetId++, SyncCommandNetworkPacket.class,
+                SyncCommandNetworkPacket::encode, SyncCommandNetworkPacket::decode, SyncCommandNetworkPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+
+        INSTANCE.registerMessage(packetId++, CommandCenterActionPacket.class,
+                CommandCenterActionPacket::encode, CommandCenterActionPacket::decode, CommandCenterActionPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
     }
 }

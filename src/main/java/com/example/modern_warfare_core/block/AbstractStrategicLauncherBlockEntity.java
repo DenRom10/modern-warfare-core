@@ -1,13 +1,21 @@
 package com.example.modern_warfare_core.block;
 
+import com.example.modern_warfare_core.entity.BallisticMissileEntity;
+import com.example.modern_warfare_core.entity.CruiseMissileEntity;
+import com.example.modern_warfare_core.entity.ShahedDroneEntity;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
+import com.example.modern_warfare_core.item.WarheadItem;
+import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -22,13 +30,9 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
-import java.util.UUID;
 import java.util.ArrayList;
 import java.util.List;
-import com.example.modern_warfare_core.entity.CruiseMissileEntity;
-import com.example.modern_warfare_core.item.WarheadItem;
-import com.example.modern_warfare_core.item.WarheadType;
-import net.minecraft.nbt.ListTag;
+import java.util.UUID;
 
 public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     protected int targetX;
@@ -60,7 +64,114 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
 
     protected abstract float getLaunchSoundPitch();
 
+    protected abstract TacticalNetworkManager.NodeType getNetworkNodeType();
+
     protected abstract Entity createProjectile(ServerLevel level, @Nullable Player shooter, Vec3 targetPos, Direction facing);
+
+    @Override
+    public void onLoad() {
+        super.onLoad();
+        if (this.level != null && !this.level.isClientSide) {
+            TacticalNetworkManager.register(this.level, this.worldPosition, getNetworkNodeType());
+        }
+    }
+
+    @Override
+    public void setRemoved() {
+        if (this.level != null && !this.level.isClientSide) {
+            TacticalNetworkManager.unregister(this.level, this.worldPosition);
+        }
+        super.setRemoved();
+    }
+
+    @Override
+    public void onChunkUnloaded() {
+        if (this.level != null && !this.level.isClientSide) {
+            TacticalNetworkManager.unregister(this.level, this.worldPosition);
+        }
+        super.onChunkUnloaded();
+    }
+
+    public int getAmmo() {
+        return this.ammo;
+    }
+
+    public int getMaxAmmoPublic() {
+        return getMaxAmmo();
+    }
+
+    public int getCooldownRemaining() {
+        return this.cooldown;
+    }
+
+    public boolean hasTarget() {
+        return this.hasTarget;
+    }
+
+    @Nullable
+    public BlockPos getTargetBlockPos() {
+        return this.hasTarget ? new BlockPos(this.targetX, this.targetY, this.targetZ) : null;
+    }
+
+    public int getRoutePointCount() {
+        return this.routePoints.size();
+    }
+
+    public WarheadType getWarheadType() {
+        return this.warheadType;
+    }
+
+    public boolean setWarheadFromDepot(WarheadType type) {
+        if (this.level == null || this.level.isClientSide || type == null || this.warheadType == type) {
+            return false;
+        }
+        this.warheadType = type;
+        this.setChanged();
+        return true;
+    }
+
+    @Nullable
+    public UUID getOwnerUUID() {
+        return this.ownerUUID;
+    }
+
+    public boolean matchesAmmoStack(ItemStack stack) {
+        return !stack.isEmpty() && isMatchingAmmo(stack);
+    }
+
+    public boolean setTargetFromNetwork(int x, int y, int z, List<BlockPos> route, @Nullable UUID ownerId) {
+        if (this.level == null || this.level.isClientSide) return false;
+        if (y < this.level.getMinBuildHeight() || y > this.level.getMaxBuildHeight()) return false;
+        double targetDistance = Math.sqrt(this.worldPosition.distSqr(new BlockPos(x, y, z)));
+        if (targetDistance > TargetDesignatorItem.LASER_RANGE) return false;
+
+        this.targetX = x;
+        this.targetY = y;
+        this.targetZ = z;
+        this.routePoints.clear();
+        if (route != null) {
+            for (int i = 0; i < route.size() && i < 8; i++) {
+                BlockPos pt = route.get(i);
+                if (pt.getY() >= this.level.getMinBuildHeight() && pt.getY() <= this.level.getMaxBuildHeight()) {
+                    this.routePoints.add(pt.immutable());
+                }
+            }
+        }
+        this.hasTarget = true;
+        if (ownerId != null) {
+            this.ownerUUID = ownerId;
+        }
+        this.setChanged();
+        return true;
+    }
+
+    public boolean triggerNetworkLaunch(@Nullable ServerPlayer commander) {
+        if (!(this.level instanceof ServerLevel) || !this.hasTarget || this.ammo <= 0 || this.cooldown > 0) {
+            return false;
+        }
+        launch(commander);
+        return true;
+    }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, AbstractStrategicLauncherBlockEntity be) {
         if (be.cooldown > 0) {
@@ -78,11 +189,26 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
 
         ItemStack held = player.getItemInHand(hand);
 
+        // 0. Install Warhead module (consumes item in Survival)
         if (held.getItem() instanceof WarheadItem warheadItem) {
-            this.warheadType = warheadItem.getType();
+            WarheadType nextType = warheadItem.getType();
+            if (this.warheadType == nextType) {
+                player.displayClientMessage(
+                        Component.translatable("message.modern_warfare_core.warhead_already_installed",
+                                Component.translatable(nextType.getTranslationKey())).withStyle(ChatFormatting.YELLOW),
+                        true);
+                return;
+            }
+            if (!player.getAbilities().instabuild) {
+                held.shrink(1);
+            }
+            this.warheadType = nextType;
+            this.ownerUUID = player.getUUID();
             this.setChanged();
+            this.level.playSound(null, this.worldPosition, SoundEvents.ANVIL_USE, SoundSource.BLOCKS, 0.5F, 1.4F);
             player.displayClientMessage(
-                    Component.literal("Launcher warhead configured: " + warheadType.id).withStyle(ChatFormatting.GOLD),
+                    Component.translatable("message.modern_warfare_core.warhead_installed",
+                            Component.translatable(nextType.getTranslationKey())).withStyle(ChatFormatting.GOLD),
                     true);
             return;
         }
@@ -91,38 +217,26 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         if (held.getItem() instanceof TargetDesignatorItem) {
             CompoundTag tag = held.getTag();
             if (tag != null && tag.getBoolean(TargetDesignatorItem.TAG_HAS_TARGET)) {
-                this.targetX = tag.getInt(TargetDesignatorItem.TAG_TARGET_X);
-                this.targetY = tag.getInt(TargetDesignatorItem.TAG_TARGET_Y);
-                this.targetZ = tag.getInt(TargetDesignatorItem.TAG_TARGET_Z);
-                this.routePoints.clear();
+                int tx = tag.getInt(TargetDesignatorItem.TAG_TARGET_X);
+                int ty = tag.getInt(TargetDesignatorItem.TAG_TARGET_Y);
+                int tz = tag.getInt(TargetDesignatorItem.TAG_TARGET_Z);
+                List<BlockPos> uploadedRoute = new ArrayList<>(8);
                 if (tag.contains(TargetDesignatorItem.TAG_ROUTE, 9)) {
                     ListTag route = tag.getList(TargetDesignatorItem.TAG_ROUTE, 10);
                     for (int i = 0; i < route.size() && i < 8; i++) {
                         CompoundTag point = route.getCompound(i);
-                        this.routePoints.add(new BlockPos(
+                        uploadedRoute.add(new BlockPos(
                                 point.getInt("X"),
                                 point.getInt("Y"),
                                 point.getInt("Z")));
                     }
                 }
-                if (this.targetY < this.level.getMinBuildHeight()
-                        || this.targetY > this.level.getMaxBuildHeight()) {
+                if (!setTargetFromNetwork(tx, ty, tz, uploadedRoute, player.getUUID())) {
                     player.displayClientMessage(
                             Component.translatable("message.modern_warfare_core.laser_out_of_range").withStyle(ChatFormatting.RED),
                             true);
                     return;
                 }
-                double targetDistance = Math.sqrt(this.worldPosition.distSqr(
-                        new BlockPos(this.targetX, this.targetY, this.targetZ)));
-                if (targetDistance > TargetDesignatorItem.LASER_RANGE) {
-                    player.displayClientMessage(
-                            Component.translatable("message.modern_warfare_core.laser_out_of_range").withStyle(ChatFormatting.RED),
-                            true);
-                    return;
-                }
-                this.hasTarget = true;
-                this.ownerUUID = player.getUUID();
-                this.setChanged();
 
                 double dist = Math.sqrt(this.worldPosition.distSqr(new BlockPos(targetX, targetY, targetZ)));
                 player.displayClientMessage(
@@ -169,6 +283,8 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
             player.displayClientMessage(
                     Component.translatable("message.modern_warfare_core.launcher_status",
                             this.ammo, getMaxAmmo(), targetText, Math.max(0, (int) Math.ceil(this.cooldown / 20.0)))
+                            .append(" | ")
+                            .append(Component.translatable(this.warheadType.getTranslationKey()).withStyle(ChatFormatting.GOLD))
                             .withStyle(ChatFormatting.AQUA),
                     true);
             return;
@@ -179,8 +295,8 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     }
 
     public void tryRedstoneLaunch() {
-        if (this.level instanceof ServerLevel && this.hasTarget && this.ammo > 0 && this.cooldown <= 0) {
-            Player owner = this.ownerUUID != null ? ((ServerLevel) this.level).getPlayerByUUID(this.ownerUUID) : null;
+        if (this.level instanceof ServerLevel serverLevel && this.hasTarget && this.ammo > 0 && this.cooldown <= 0) {
+            Player owner = this.ownerUUID != null ? serverLevel.getPlayerByUUID(this.ownerUUID) : null;
             launch(owner);
         }
     }
@@ -230,13 +346,29 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
 
         Vec3 targetPos = new Vec3(this.targetX + 0.5D, this.targetY + 0.5D, this.targetZ + 0.5D);
         Entity projectile = createProjectile(serverLevel, player, targetPos, facing);
+        UUID effectiveOwner = player != null ? player.getUUID() : this.ownerUUID;
+
         if (projectile instanceof CruiseMissileEntity cruiseMissile) {
             cruiseMissile.setRoute(this.routePoints);
             cruiseMissile.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) {
+                cruiseMissile.setSyncedOwnerUUID(effectiveOwner);
+            }
+        } else if (projectile instanceof BallisticMissileEntity ballisticMissile) {
+            ballisticMissile.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) {
+                ballisticMissile.setSyncedOwnerUUID(effectiveOwner);
+            }
+        } else if (projectile instanceof ShahedDroneEntity shahedDrone) {
+            shahedDrone.setRoute(this.routePoints);
+            shahedDrone.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) {
+                shahedDrone.setSyncedOwnerUUID(effectiveOwner);
+            }
         }
+
         serverLevel.addFreshEntity(projectile);
 
-        // Launch particles & sound
         serverLevel.sendParticles(ParticleTypes.FLAME,
                 this.worldPosition.getX() + 0.5D, this.worldPosition.getY() + 1.0D, this.worldPosition.getZ() + 0.5D,
                 16, 0.25D, 0.2D, 0.25D, 0.06D);
@@ -279,11 +411,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         this.hasTarget = tag.getBoolean("HasTarget");
         this.ammo = tag.getInt("Ammo");
         this.cooldown = tag.getInt("Cooldown");
-        try {
-            this.warheadType = WarheadType.valueOf(tag.getString("WarheadType"));
-        } catch (IllegalArgumentException ignored) {
-            this.warheadType = WarheadType.HIGH_EXPLOSIVE;
-        }
+        this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.HIGH_EXPLOSIVE);
         if (tag.hasUUID("OwnerUUID")) {
             this.ownerUUID = tag.getUUID("OwnerUUID");
         }

@@ -1,0 +1,22 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "SGS",
+    "GDG",
+    "SGS"
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:string"
+    },
+    "G": {
+      "item": "minecraft:glass_pane"
+    },
+    "D": {
+      "item": "modern_warfare_core:fpv_drone"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:fiber_fpv_drone"
+  }
+}

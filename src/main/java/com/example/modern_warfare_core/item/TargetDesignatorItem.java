@@ -6,6 +6,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -29,8 +30,6 @@ import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
 import java.util.List;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.CompoundTag;
 
 public class TargetDesignatorItem extends Item {
     public static final double LASER_RANGE = 1024.0D;
@@ -114,21 +113,16 @@ public class TargetDesignatorItem extends Item {
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
 
-        if (level.isClientSide && !player.isShiftKeyDown()) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
-                    TargetMapClientHandler.openMap());
-            return InteractionResultHolder.success(stack);
+        // Normal RMB in air: open the tactical map cleanly without firing a conflicting server laser raycast
+        if (!player.isShiftKeyDown()) {
+            if (level.isClientSide) {
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> TargetMapClientHandler::openMap);
+            }
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
         }
 
+        // Shift + RMB in air: long-range laser lock (1024m), or clear target if aiming at the sky
         if (!level.isClientSide) {
-            if (player.isShiftKeyDown()) {
-                clearTarget(stack);
-                player.displayClientMessage(
-                        Component.translatable("message.modern_warfare_core.target_cleared").withStyle(ChatFormatting.YELLOW),
-                        true);
-                return InteractionResultHolder.sidedSuccess(stack, false);
-            }
-
             Vec3 eye = player.getEyePosition();
             Vec3 end = eye.add(player.getLookAngle().scale(LASER_RANGE));
             BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
@@ -136,6 +130,14 @@ public class TargetDesignatorItem extends Item {
                 saveTarget(level, player, stack, hit.getBlockPos());
                 return InteractionResultHolder.sidedSuccess(stack, false);
             } else {
+                CompoundTag tag = stack.getTag();
+                if (tag != null && tag.getBoolean(TAG_HAS_TARGET)) {
+                    clearTarget(stack);
+                    player.displayClientMessage(
+                            Component.translatable("message.modern_warfare_core.target_cleared").withStyle(ChatFormatting.YELLOW),
+                            true);
+                    return InteractionResultHolder.sidedSuccess(stack, false);
+                }
                 player.displayClientMessage(
                         Component.translatable("message.modern_warfare_core.laser_out_of_range").withStyle(ChatFormatting.RED),
                         true);
@@ -155,8 +157,11 @@ public class TargetDesignatorItem extends Item {
             int x = tag.getInt(TAG_TARGET_X);
             int y = tag.getInt(TAG_TARGET_Y);
             int z = tag.getInt(TAG_TARGET_Z);
-            tooltip.add(Component.literal(String.format("GPS: X %d | Y %d | Z %d", x, y, z)).withStyle(ChatFormatting.YELLOW));
+            int wpCount = tag.contains(TAG_ROUTE, 9) ? tag.getList(TAG_ROUTE, 10).size() : 0;
+            tooltip.add(Component.translatable("tooltip.modern_warfare_core.target_designator.gps", x, y, z, wpCount)
+                    .withStyle(ChatFormatting.YELLOW));
         }
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.target_designator").withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable("tooltip.modern_warfare_core.target_designator.laser").withStyle(ChatFormatting.DARK_GRAY));
     }
 }

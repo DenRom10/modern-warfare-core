@@ -3,25 +3,30 @@ package com.example.modern_warfare_core;
 import com.example.modern_warfare_core.block.*;
 import com.example.modern_warfare_core.entity.*;
 import com.example.modern_warfare_core.item.*;
+import com.example.modern_warfare_core.menu.MissileDepotMenu;
 import com.example.modern_warfare_core.network.NetworkHandler;
+import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
@@ -34,11 +39,14 @@ public class ModernWarfareCore {
     public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, MOD_ID);
     public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, MOD_ID);
     public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MOD_ID);
+    public static final DeferredRegister<MenuType<?>> MENUS = DeferredRegister.create(ForgeRegistries.MENU_TYPES, MOD_ID);
     public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
 
     // Items
     public static final RegistryObject<Item> FPV_DRONE_ITEM = ITEMS.register("fpv_drone",
-            () -> new FpvDroneItem(new Item.Properties().stacksTo(16)));
+            () -> new FpvDroneItem(new Item.Properties().stacksTo(16), false));
+    public static final RegistryObject<Item> FIBER_FPV_DRONE_ITEM = ITEMS.register("fiber_fpv_drone",
+            () -> new FpvDroneItem(new Item.Properties().stacksTo(8), true));
     public static final RegistryObject<Item> DRONE_CONTROLLER_ITEM = ITEMS.register("drone_controller",
             () -> new DroneControllerItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> MISSILE_LAUNCHER_ITEM = ITEMS.register("missile_launcher",
@@ -46,7 +54,7 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> ATGM_MISSILE_ITEM = ITEMS.register("atgm_missile",
             () -> new AtgmMissileItem(new Item.Properties().stacksTo(8)));
 
-    // New Targeting & Strategic Weapon Items
+    // Targeting & Strategic Weapon Items
     public static final RegistryObject<Item> TARGET_DESIGNATOR_ITEM = ITEMS.register("target_designator",
             () -> new TargetDesignatorItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> CRUISE_MISSILE_ITEM = ITEMS.register("cruise_missile",
@@ -61,16 +69,31 @@ public class ModernWarfareCore {
             () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.FRAGMENTATION));
     public static final RegistryObject<Item> SHAPED_CHARGE_WARHEAD = ITEMS.register("shaped_charge_warhead",
             () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.SHAPED_CHARGE));
+
+    // Command, Logistics & EW Blocks
     public static final RegistryObject<Block> COMMAND_CENTER_BLOCK = BLOCKS.register("command_center",
             () -> new CommandCenterBlock(BlockBehaviour.Properties.of()
                     .strength(5.0F, 20.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
     public static final RegistryObject<Item> COMMAND_CENTER_ITEM = ITEMS.register("command_center",
             () -> new BlockItem(COMMAND_CENTER_BLOCK.get(), new Item.Properties()));
+
     public static final RegistryObject<Block> MISSILE_DEPOT_BLOCK = BLOCKS.register("missile_depot",
             () -> new MissileDepotBlock(BlockBehaviour.Properties.of()
                     .strength(6.0F, 24.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
     public static final RegistryObject<Item> MISSILE_DEPOT_ITEM = ITEMS.register("missile_depot",
             () -> new BlockItem(MISSILE_DEPOT_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> EW_JAMMER_BLOCK = BLOCKS.register("ew_jammer",
+            () -> new EwJammerBlock(BlockBehaviour.Properties.of()
+                    .strength(4.5F, 14.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> EW_JAMMER_ITEM = ITEMS.register("ew_jammer",
+            () -> new BlockItem(EW_JAMMER_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> FPV_REPEATER_BLOCK = BLOCKS.register("fpv_repeater",
+            () -> new FpvRepeaterBlock(BlockBehaviour.Properties.of()
+                    .strength(3.5F, 10.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> FPV_REPEATER_ITEM = ITEMS.register("fpv_repeater",
+            () -> new BlockItem(FPV_REPEATER_BLOCK.get(), new Item.Properties()));
 
     // Air Defense Block & BlockItem
     public static final RegistryObject<Block> AIR_DEFENSE_TURRET_BLOCK = BLOCKS.register("air_defense_turret",
@@ -129,6 +152,22 @@ public class ModernWarfareCore {
             BLOCK_ENTITIES.register("shahed_launcher", () ->
                     BlockEntityType.Builder.of(ShahedLauncherBlockEntity::new, SHAHED_LAUNCHER_BLOCK.get()).build(null));
 
+    public static final RegistryObject<BlockEntityType<MissileDepotBlockEntity>> MISSILE_DEPOT_BE =
+            BLOCK_ENTITIES.register("missile_depot", () ->
+                    BlockEntityType.Builder.of(MissileDepotBlockEntity::new, MISSILE_DEPOT_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<EwJammerBlockEntity>> EW_JAMMER_BE =
+            BLOCK_ENTITIES.register("ew_jammer", () ->
+                    BlockEntityType.Builder.of(EwJammerBlockEntity::new, EW_JAMMER_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<FpvRepeaterBlockEntity>> FPV_REPEATER_BE =
+            BLOCK_ENTITIES.register("fpv_repeater", () ->
+                    BlockEntityType.Builder.of(FpvRepeaterBlockEntity::new, FPV_REPEATER_BLOCK.get()).build(null));
+
+    // Menus
+    public static final RegistryObject<MenuType<MissileDepotMenu>> MISSILE_DEPOT_MENU =
+            MENUS.register("missile_depot", () -> IForgeMenuType.create(MissileDepotMenu::new));
+
     // Entities
     public static final RegistryObject<EntityType<FpvDroneEntity>> FPV_DRONE_ENTITY = ENTITIES.register("fpv_drone", () ->
             EntityType.Builder.<FpvDroneEntity>of(FpvDroneEntity::new, MobCategory.MISC)
@@ -179,6 +218,7 @@ public class ModernWarfareCore {
                     .title(Component.translatable("creativetab.modern_warfare_tab"))
                     .displayItems((parameters, output) -> {
                         output.accept(FPV_DRONE_ITEM.get());
+                        output.accept(FIBER_FPV_DRONE_ITEM.get());
                         output.accept(DRONE_CONTROLLER_ITEM.get());
                         output.accept(MISSILE_LAUNCHER_ITEM.get());
                         output.accept(ATGM_MISSILE_ITEM.get());
@@ -195,6 +235,8 @@ public class ModernWarfareCore {
                         output.accept(SHAPED_CHARGE_WARHEAD.get());
                         output.accept(COMMAND_CENTER_ITEM.get());
                         output.accept(MISSILE_DEPOT_ITEM.get());
+                        output.accept(EW_JAMMER_ITEM.get());
+                        output.accept(FPV_REPEATER_ITEM.get());
                     })
                     .build());
 
@@ -207,6 +249,8 @@ public class ModernWarfareCore {
         BLOCKS.register(modEventBus);
         BLOCK_ENTITIES.register(modEventBus);
         ENTITIES.register(modEventBus);
+        MENUS.register(modEventBus);
+        ModSounds.register(modEventBus);
         CREATIVE_MODE_TABS.register(modEventBus);
 
         NetworkHandler.register();
@@ -216,10 +260,11 @@ public class ModernWarfareCore {
     public static class CreativeTabSubscriber {
         @SubscribeEvent
         public static void onBuildCreativeModeTabContents(BuildCreativeModeTabContentsEvent event) {
-            if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.COMBAT ||
-                event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES ||
-                event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+            if (event.getTabKey() == CreativeModeTabs.COMBAT
+                    || event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES
+                    || event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
                 event.accept(FPV_DRONE_ITEM.get());
+                event.accept(FIBER_FPV_DRONE_ITEM.get());
                 event.accept(DRONE_CONTROLLER_ITEM.get());
                 event.accept(MISSILE_LAUNCHER_ITEM.get());
                 event.accept(ATGM_MISSILE_ITEM.get());
@@ -236,6 +281,8 @@ public class ModernWarfareCore {
                 event.accept(SHAPED_CHARGE_WARHEAD.get());
                 event.accept(COMMAND_CENTER_ITEM.get());
                 event.accept(MISSILE_DEPOT_ITEM.get());
+                event.accept(EW_JAMMER_ITEM.get());
+                event.accept(FPV_REPEATER_ITEM.get());
             }
         }
     }

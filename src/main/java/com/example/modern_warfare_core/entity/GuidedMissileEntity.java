@@ -1,5 +1,6 @@
 package com.example.modern_warfare_core.entity;
 
+import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -26,6 +27,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 
 import javax.annotation.Nullable;
+import java.util.Optional;
 import java.util.UUID;
 
 public class GuidedMissileEntity extends Projectile {
@@ -33,6 +35,8 @@ public class GuidedMissileEntity extends Projectile {
             SynchedEntityData.defineId(GuidedMissileEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_STAGE =
             SynchedEntityData.defineId(GuidedMissileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
+            SynchedEntityData.defineId(GuidedMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
 
     private UUID targetEntityUUID;
     private Vec3 targetPosition;
@@ -50,9 +54,12 @@ public class GuidedMissileEntity extends Projectile {
     public GuidedMissileEntity(Level level, LivingEntity shooter, @Nullable Entity targetEntity, Vec3 targetPosition, boolean topAttack) {
         this(ModernWarfareCore.GUIDED_MISSILE_ENTITY.get(), level);
         this.setOwner(shooter);
+        if (shooter != null) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(shooter.getUUID()));
+        }
         this.targetEntityUUID = targetEntity != null ? targetEntity.getUUID() : null;
         this.targetPosition = targetPosition;
-        this.launchY = shooter.getY();
+        this.launchY = shooter != null ? shooter.getY() : this.getY();
         this.entityData.set(DATA_TOP_ATTACK, topAttack);
         this.entityData.set(DATA_STAGE, 0);
     }
@@ -61,6 +68,15 @@ public class GuidedMissileEntity extends Projectile {
     protected void defineSynchedData() {
         this.entityData.define(DATA_TOP_ATTACK, true);
         this.entityData.define(DATA_STAGE, 0);
+        this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+    }
+
+    @Nullable
+    public UUID getSyncedOwnerUUID() {
+        UUID synced = this.entityData.get(DATA_OWNER_UUID).orElse(null);
+        if (synced != null) return synced;
+        Entity owner = getOwner();
+        return owner != null ? owner.getUUID() : null;
     }
 
     public boolean isTopAttack() {
@@ -202,6 +218,7 @@ public class GuidedMissileEntity extends Projectile {
     }
 
     private void spawnClientTrail() {
+        boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         int stage = getStage();
         Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
                 ? this.getDeltaMovement().normalize().scale(-0.7D)
@@ -217,12 +234,15 @@ public class GuidedMissileEntity extends Projectile {
                     (this.random.nextDouble() - 0.5D) * 0.04D,
                     (this.random.nextDouble() - 0.5D) * 0.04D,
                     (this.random.nextDouble() - 0.5D) * 0.04D);
-            for (int i = 0; i < 2; i++) {
-                this.level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE,
-                        px + (this.random.nextDouble() - 0.5D) * 0.15D,
-                        py + (this.random.nextDouble() - 0.5D) * 0.15D,
-                        pz + (this.random.nextDouble() - 0.5D) * 0.15D,
-                        0.0D, 0.01D, 0.0D);
+            if (!lowPower || this.tickCount % 2 == 0) {
+                int smokeCount = lowPower ? 1 : 2;
+                for (int i = 0; i < smokeCount; i++) {
+                    this.level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                            px + (this.random.nextDouble() - 0.5D) * 0.15D,
+                            py + (this.random.nextDouble() - 0.5D) * 0.15D,
+                            pz + (this.random.nextDouble() - 0.5D) * 0.15D,
+                            0.0D, 0.01D, 0.0D);
+                }
             }
         }
     }
@@ -272,6 +292,10 @@ public class GuidedMissileEntity extends Projectile {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("TopAttack", isTopAttack());
         tag.putDouble("LaunchY", this.launchY);
+        UUID ownerId = getSyncedOwnerUUID();
+        if (ownerId != null) {
+            tag.putUUID("SyncedOwnerUUID", ownerId);
+        }
         if (this.targetEntityUUID != null) {
             tag.putUUID("TargetUUID", this.targetEntityUUID);
         }
@@ -287,6 +311,9 @@ public class GuidedMissileEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         this.entityData.set(DATA_TOP_ATTACK, tag.getBoolean("TopAttack"));
         this.launchY = tag.getDouble("LaunchY");
+        if (tag.hasUUID("SyncedOwnerUUID")) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));
+        }
         if (tag.hasUUID("TargetUUID")) {
             this.targetEntityUUID = tag.getUUID("TargetUUID");
         }

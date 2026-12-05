@@ -4,6 +4,7 @@ import com.example.modern_warfare_core.item.MissileLauncherItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
@@ -50,10 +51,12 @@ public class MissileHudOverlay implements IGuiOverlay {
         g.fill(cx, cy - 8, cx + 1, cy - 2, color);
         g.fill(cx, cy + 3, cx + 1, cy + 9, color);
 
-        String modeStr = topAttack ? "MODE: TOP-ATTACK" : "MODE: DIRECT";
-        String ammoStr = player.getAbilities().instabuild
-                ? "AMMO: INF"
-                : "AMMO: " + MissileLauncherItem.countAmmo(player);
+        Component modeStr = Component.translatable(topAttack
+                ? "hud.modern_warfare_core.atgm.mode_top"
+                : "hud.modern_warfare_core.atgm.mode_direct");
+        Component ammoStr = player.getAbilities().instabuild
+                ? Component.translatable("hud.modern_warfare_core.atgm.ammo_inf")
+                : Component.translatable("hud.modern_warfare_core.atgm.ammo", MissileLauncherItem.countAmmo(player));
 
         g.drawString(font, modeStr, cx - 120, cy - 70, 0xFF55FFAA, true);
         g.drawString(font, ammoStr, cx + 120 - font.width(ammoStr), cy - 70, 0xFF55FFAA, true);
@@ -65,7 +68,7 @@ public class MissileHudOverlay implements IGuiOverlay {
 
         if (targetPos != null) {
             double dist = Math.sqrt(targetPos.distanceToSqr(player.getEyePosition()));
-            String rangeStr = String.format("RNG: %.0fm", dist);
+            Component rangeStr = Component.translatable("hud.modern_warfare_core.fpv.rng", Math.round(dist));
             g.drawString(font, rangeStr, cx - font.width(rangeStr) / 2, cy + 36, color, true);
         }
 
@@ -75,11 +78,11 @@ public class MissileHudOverlay implements IGuiOverlay {
         g.fill(barX - 1, barY - 1, barX + barW + 1, barY + 5, 0xAA000000);
         g.fill(barX, barY, barX + (int) (barW * progress), barY + 4, color);
 
-        String status = targetPos == null
-                ? "[ AIM AT GROUND OR TARGET ]"
+        Component status = targetPos == null
+                ? Component.translatable("hud.modern_warfare_core.atgm.aim")
                 : (locked
-                    ? "[ LOCKED - RELEASE TO FIRE ]"
-                    : String.format("ACQUIRING... %d%%", Math.round(progress * 100.0F)));
+                    ? Component.translatable("hud.modern_warfare_core.atgm.locked")
+                    : Component.translatable("hud.modern_warfare_core.atgm.acquiring", Math.round(progress * 100.0F)));
         g.drawString(font, status, cx - font.width(status) / 2, barY + 9, color, true);
     }
 }

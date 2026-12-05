@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -41,11 +42,19 @@ public class DroneActionPacket {
             if (msg.action == null || msg.droneId < 0) return;
             Entity entity = player.level().getEntity(msg.droneId);
             if (entity instanceof FpvDroneEntity drone && drone.isOwnedBy(player)) {
+                if (msg.action == Action.DISCONNECT) {
+                    drone.setPiloted(false);
+                    return;
+                }
+                if (!ElectronicWarfareManager.isWithinFpvLink(player.level(), player.position(), drone.position(), drone.isFiberOptic())) {
+                    return;
+                }
                 switch (msg.action) {
-                    case DISCONNECT -> drone.setPiloted(false);
                     case DETONATE -> drone.triggerManualDetonation(player);
                     case TOGGLE_ARM -> drone.toggleArmed(player);
                     case TOGGLE_HOVER -> drone.toggleHoverStabilize(player);
+                    default -> {
+                    }
                 }
             }
         });

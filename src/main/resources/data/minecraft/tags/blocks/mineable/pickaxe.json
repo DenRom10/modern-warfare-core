@@ -4,6 +4,10 @@
     "modern_warfare_core:air_defense_turret",
     "modern_warfare_core:cruise_launcher",
     "modern_warfare_core:ballistic_launcher",
-    "modern_warfare_core:shahed_launcher"
+    "modern_warfare_core:shahed_launcher",
+    "modern_warfare_core:command_center",
+    "modern_warfare_core:missile_depot",
+    "modern_warfare_core:ew_jammer",
+    "modern_warfare_core:fpv_repeater"
   ]
 }

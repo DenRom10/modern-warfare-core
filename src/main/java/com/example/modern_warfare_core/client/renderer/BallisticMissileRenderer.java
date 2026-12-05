@@ -28,7 +28,7 @@ public class BallisticMissileRenderer extends EntityRenderer<BallisticMissileEnt
         poseStack.pushPose();
         poseStack.translate(0.0D, 0.4D, 0.0D);
 
-        float yaw = Mth.lerp(partialTicks, entity.yRotO, entity.getYRot());
+        float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
 
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));

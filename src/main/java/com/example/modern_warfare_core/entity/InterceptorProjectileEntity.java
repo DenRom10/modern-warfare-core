@@ -1,8 +1,9 @@
 package com.example.modern_warfare_core.entity;
 
-import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
+import com.example.modern_warfare_core.combat.TargetClassifier;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -30,7 +31,6 @@ import java.util.List;
 import java.util.UUID;
 
 public class InterceptorProjectileEntity extends Projectile {
-    private static final double INTERCEPT_SPEED = 2.85D;
     private static final double PROXIMITY_FUSE_RADIUS = 2.6D;
 
     @Nullable
@@ -105,15 +105,18 @@ public class InterceptorProjectileEntity extends Projectile {
             }
             updateRotationFromVelocity();
 
+            boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
             Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
                     ? this.getDeltaMovement().normalize().scale(-0.45D)
                     : Vec3.ZERO;
-            this.level().addParticle(ParticleTypes.FLAME,
-                    this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
-                    0.0D, 0.0D, 0.0D);
-            this.level().addParticle(ParticleTypes.CLOUD,
-                    this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
-                    0.0D, 0.01D, 0.0D);
+            if (!lowPower || this.tickCount % 2 == 0) {
+                this.level().addParticle(ParticleTypes.FLAME,
+                        this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
+                        0.0D, 0.0D, 0.0D);
+                this.level().addParticle(ParticleTypes.CLOUD,
+                        this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
+                        0.0D, 0.01D, 0.0D);
+            }
             return;
         }
 
@@ -149,10 +152,7 @@ public class InterceptorProjectileEntity extends Projectile {
             this.setDeltaMovement(newDir.scale(speed));
         } else {
             AABB proximity = this.getBoundingBox().inflate(PROXIMITY_FUSE_RADIUS);
-            List<Entity> nearby = this.level().getEntitiesOfClass(Entity.class, proximity,
-                    e -> e instanceof GuidedMissileEntity || e instanceof CruiseMissileEntity
-                            || e instanceof BallisticMissileEntity || e instanceof ShahedDroneEntity
-                            || e instanceof FpvDroneEntity);
+            List<Entity> nearby = this.level().getEntitiesOfClass(Entity.class, proximity, TargetClassifier::isAirThreat);
             if (!nearby.isEmpty()) {
                 detonateIntercept(nearby.get(0));
                 return;
@@ -203,10 +203,10 @@ public class InterceptorProjectileEntity extends Projectile {
 
         boolean interceptedThreat = false;
         if (hit instanceof FpvDroneEntity drone) {
-            drone.explode(false);
+            // Non-destructive mid-air intercept so base blocks are preserved
+            drone.destroyByIntercept();
             interceptedThreat = true;
-        } else if (hit instanceof GuidedMissileEntity || hit instanceof CruiseMissileEntity
-                || hit instanceof BallisticMissileEntity || hit instanceof ShahedDroneEntity) {
+        } else if (hit != null && TargetClassifier.isAirThreat(hit)) {
             hit.discard();
             interceptedThreat = true;
         } else if (hit instanceof LivingEntity living) {
@@ -214,14 +214,16 @@ public class InterceptorProjectileEntity extends Projectile {
             interceptedThreat = true;
         }
 
-        if (interceptedThreat && this.turretPos != null && this.level().getBlockEntity(this.turretPos) instanceof AirDefenseTurretBlockEntity turret) {
+        if (interceptedThreat && hit != null && this.turretPos != null
+                && this.level().getBlockEntity(this.turretPos) instanceof AirDefenseTurretBlockEntity turret) {
             turret.recordIntercept(hit.getUUID());
         }
 
         if (this.level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 3, 0.3D, 0.3D, 0.3D, 0.0D);
-            sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 18, 0.45D, 0.45D, 0.45D, 0.09D);
-            sl.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY(), this.getZ(), 8, 0.3D, 0.3D, 0.3D, 0.04D);
+            boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
+            sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), lowPower ? 1 : 3, 0.3D, 0.3D, 0.3D, 0.0D);
+            sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), lowPower ? 8 : 18, 0.45D, 0.45D, 0.45D, 0.09D);
+            sl.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY(), this.getZ(), lowPower ? 4 : 8, 0.3D, 0.3D, 0.3D, 0.04D);
         }
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.BLOCKS, 1.3F, 1.2F);

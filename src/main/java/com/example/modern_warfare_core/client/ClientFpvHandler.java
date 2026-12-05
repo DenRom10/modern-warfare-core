@@ -65,7 +65,6 @@ public class ClientFpvHandler {
             activeDroneId = -1;
             zoomActive = false;
             thermalActive = false;
-            thermalActive = false;
             return;
         }
 
@@ -80,7 +79,6 @@ public class ClientFpvHandler {
                 activeDroneId = droneId;
                 controlTicks = 0;
                 zoomActive = false;
-                thermalActive = false;
                 thermalActive = false;
                 drone.clientControlled = true;
                 droneYRot = drone.getYRot();
@@ -105,6 +103,7 @@ public class ClientFpvHandler {
         activeDroneId = -1;
         controlTicks = 0;
         zoomActive = false;
+        thermalActive = false;
         if (mc.player != null) {
             mc.player.setYRot(savedPlayerYRot);
             mc.player.setXRot(savedPlayerXRot);
@@ -127,6 +126,7 @@ public class ClientFpvHandler {
         activeDroneId = -1;
         controlTicks = 0;
         zoomActive = false;
+        thermalActive = false;
     }
 
     @SubscribeEvent
@@ -155,7 +155,7 @@ public class ClientFpvHandler {
         if (player == null || drone == null) return;
 
         drone.clientControlled = true;
-        float deltaYaw = player.getYRot() - savedPlayerYRot;
+        float deltaYaw = Mth.wrapDegrees(player.getYRot() - savedPlayerYRot);
         float deltaPitch = player.getXRot() - savedPlayerXRot;
         if (deltaYaw != 0.0F || deltaPitch != 0.0F) {
             float sens = zoomActive ? 0.55F : 1.0F;

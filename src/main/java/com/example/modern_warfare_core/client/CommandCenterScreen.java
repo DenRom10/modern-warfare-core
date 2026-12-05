@@ -228,8 +228,9 @@ public class CommandCenterScreen extends Screen {
                         ? String.format("TGT %d,%d [%dWP]%s", e.targetX(), e.targetZ(), e.waypointCount(),
                                 e.cooldown() > 0 ? " CD:" + (int) Math.ceil(e.cooldown() / 20.0D) + "s" : "")
                         : Component.translatable("screen.modern_warfare_core.command_center.no_tgt").getString();
-                g.drawString(this.font, line1, colLeft + 5, rowY + 3, e.ammo() > 0 ? 0xFFFFDD77 : 0xFFFF6666, false);
-                g.drawString(this.font, line2, colLeft + 5, rowY + 13, e.hasTarget() ? 0xFF99CCBB : 0xFF888888, false);
+                int maxTextW = Math.max(40, colW - 50);
+                g.drawString(this.font, this.font.plainSubstrByWidth(line1, maxTextW), colLeft + 5, rowY + 3, e.ammo() > 0 ? 0xFFFFDD77 : 0xFFFF6666, false);
+                g.drawString(this.font, this.font.plainSubstrByWidth(line2, maxTextW), colLeft + 5, rowY + 13, e.hasTarget() ? 0xFF99CCBB : 0xFF888888, false);
             }
         }
 
@@ -250,9 +251,10 @@ public class CommandCenterScreen extends Screen {
                 String line1 = String.format("SAM %d/%d K:%d (%d,%d)",
                         e.ammo(), e.maxAmmo(), e.intercepts(), e.pos().getX(), e.pos().getZ());
                 String line2 = Component.translatable(mode.translationKey).getString();
-                g.drawString(this.font, line1, colRight + 5, rowY + 3,
+                int maxTextW = Math.max(40, colW - 50);
+                g.drawString(this.font, this.font.plainSubstrByWidth(line1, maxTextW), colRight + 5, rowY + 3,
                         e.activeTarget() ? 0xFFFF6666 : 0xFF66FFAA, false);
-                g.drawString(this.font, line2, colRight + 5, rowY + 13, 0xFFB0CCD0, false);
+                g.drawString(this.font, this.font.plainSubstrByWidth(line2, maxTextW), colRight + 5, rowY + 13, 0xFFB0CCD0, false);
             }
         }
 

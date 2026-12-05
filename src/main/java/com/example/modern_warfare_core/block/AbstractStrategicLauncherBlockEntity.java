@@ -92,6 +92,16 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         super.onChunkUnloaded();
     }
 
+    public void setOwnerUUID(@Nullable UUID ownerUUID) {
+        this.ownerUUID = ownerUUID;
+        this.setChanged();
+    }
+
+    @Nullable
+    public UUID getOwnerUUID() {
+        return this.ownerUUID;
+    }
+
     public int getAmmo() {
         return this.ammo;
     }
@@ -128,11 +138,6 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         this.warheadType = type;
         this.setChanged();
         return true;
-    }
-
-    @Nullable
-    public UUID getOwnerUUID() {
-        return this.ownerUUID;
     }
 
     public boolean matchesAmmoStack(ItemStack stack) {

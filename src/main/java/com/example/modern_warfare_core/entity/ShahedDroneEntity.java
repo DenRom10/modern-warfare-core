@@ -238,9 +238,16 @@ public class ShahedDroneEntity extends Projectile {
                 Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
                 int lookAheadX = Mth.floor(current.x + hDir.x * 14.0D);
                 int lookAheadZ = Mth.floor(current.z + hDir.z * 14.0D);
-                int groundAhead = this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, lookAheadX, lookAheadZ);
+                int hereY = this.level().hasChunk(this.getBlockX() >> 4, this.getBlockZ() >> 4)
+                        ? this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, this.getBlockX(), this.getBlockZ())
+                        : (int) this.launchY;
+                int aheadY = this.level().hasChunk(lookAheadX >> 4, lookAheadZ >> 4)
+                        ? this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, lookAheadX, lookAheadZ)
+                        : hereY;
+                int groundAhead = Math.max(hereY, aheadY);
+                double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
                 double safeCruiseY = Math.max(Math.max(this.launchY, activeTarget.y) + 20.0D, groundAhead + 18.0D);
-                safeCruiseY = Math.min(safeCruiseY, 290.0D);
+                safeCruiseY = Math.min(safeCruiseY, maxAlt);
 
                 aimPoint = new Vec3(current.x + hDir.x * 20.0D, safeCruiseY, current.z + hDir.z * 20.0D);
                 targetSpeed = CRUISE_SPEED;
@@ -258,7 +265,8 @@ public class ShahedDroneEntity extends Projectile {
                 Vec3 desiredDir = toAim.normalize();
                 Vec3 curVel = this.getDeltaMovement();
                 Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-                Vec3 newDir = curDir.lerp(desiredDir, turnRate).normalize();
+                Vec3 blended = curDir.lerp(desiredDir, turnRate);
+                Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
                 double nextSpeed = Mth.lerp(0.22D, curVel.length(), targetSpeed);
                 this.setDeltaMovement(newDir.scale(nextSpeed));
             }
@@ -325,6 +333,9 @@ public class ShahedDroneEntity extends Projectile {
             if (this.tickCount <= 1) {
                 this.yRotO = yaw;
                 this.xRotO = pitch;
+            } else {
+                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
+                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
             }
         }
     }

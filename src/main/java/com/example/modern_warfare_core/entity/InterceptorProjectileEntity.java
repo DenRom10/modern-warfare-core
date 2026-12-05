@@ -37,6 +37,9 @@ public class InterceptorProjectileEntity extends Projectile {
     private UUID targetUUID;
     @Nullable
     private BlockPos turretPos;
+    @Nullable
+    private UUID ownerUUID;
+    private boolean allAirMode = false;
 
     private int lerpSteps;
     private double lerpX;
@@ -54,10 +57,30 @@ public class InterceptorProjectileEntity extends Projectile {
         this.turretPos = turretPos;
         if (target != null) {
             Vec3 toTarget = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D).subtract(x, y, z);
-            Vec3 initialDir = toTarget.normalize().add(0.0D, 0.2D, 0.0D).normalize();
+            Vec3 baseDir = toTarget.lengthSqr() > 1.0E-6D ? toTarget.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
+            Vec3 pitched = baseDir.add(0.0D, 0.2D, 0.0D);
+            Vec3 initialDir = pitched.lengthSqr() > 1.0E-6D ? pitched.normalize() : baseDir;
             this.setDeltaMovement(initialDir.scale(1.65D));
             updateRotationFromVelocity();
         }
+    }
+
+    public void setOwnerInfo(@Nullable UUID ownerUUID, boolean allAirMode) {
+        this.ownerUUID = ownerUUID;
+        this.allAirMode = allAirMode;
+    }
+
+    private boolean isFriendlyEntity(Entity entity) {
+        if (entity instanceof net.minecraft.world.entity.player.Player player) {
+            if (this.ownerUUID == null) return false;
+            return TargetClassifier.isOwnerFriendly(this.level(), this.ownerUUID, player.getUUID());
+        }
+        if (TargetClassifier.isAirThreat(entity)) {
+            if (this.allAirMode) return false;
+            UUID entityOwner = TargetClassifier.getOwnerUUID(entity);
+            return TargetClassifier.isOwnerFriendly(this.level(), this.ownerUUID, entityOwner);
+        }
+        return false;
     }
 
     @Override
@@ -83,6 +106,9 @@ public class InterceptorProjectileEntity extends Projectile {
             if (this.tickCount <= 1) {
                 this.yRotO = yaw;
                 this.xRotO = pitch;
+            } else {
+                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
+                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
             }
         }
     }
@@ -144,15 +170,18 @@ public class InterceptorProjectileEntity extends Projectile {
             double leadTicks = Math.min(8.0D, dist / interceptSpeed);
             Vec3 predictedPos = targetCenter.add(target.getDeltaMovement().scale(leadTicks));
 
-            Vec3 desiredDir = predictedPos.subtract(currentPos).normalize();
+            Vec3 toPred = predictedPos.subtract(currentPos);
+            Vec3 desiredDir = toPred.lengthSqr() > 1.0E-6D ? toPred.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
             Vec3 curVel = this.getDeltaMovement();
             Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-            Vec3 newDir = curDir.lerp(desiredDir, 0.50D).normalize();
+            Vec3 blended = curDir.lerp(desiredDir, 0.50D);
+            Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
             double speed = Mth.lerp(0.40D, curVel.length(), interceptSpeed);
             this.setDeltaMovement(newDir.scale(speed));
         } else {
             AABB proximity = this.getBoundingBox().inflate(PROXIMITY_FUSE_RADIUS);
-            List<Entity> nearby = this.level().getEntitiesOfClass(Entity.class, proximity, TargetClassifier::isAirThreat);
+            List<Entity> nearby = this.level().getEntitiesOfClass(Entity.class, proximity,
+                    e -> e.isAlive() && TargetClassifier.isAirThreat(e) && !isFriendlyEntity(e));
             if (!nearby.isEmpty()) {
                 detonateIntercept(nearby.get(0));
                 return;
@@ -176,7 +205,14 @@ public class InterceptorProjectileEntity extends Projectile {
 
     @Override
     protected boolean canHitEntity(Entity entity) {
-        return entity.isAlive() && !(entity instanceof InterceptorProjectileEntity);
+        if (!entity.isAlive() || entity instanceof InterceptorProjectileEntity) {
+            return false;
+        }
+        boolean isLockedTarget = this.targetUUID != null && this.targetUUID.equals(entity.getUUID());
+        if (this.tickCount < 3 && !isLockedTarget) {
+            return false;
+        }
+        return isLockedTarget || !isFriendlyEntity(entity);
     }
 
     @Override
@@ -241,6 +277,10 @@ public class InterceptorProjectileEntity extends Projectile {
             tag.putInt("TurretY", this.turretPos.getY());
             tag.putInt("TurretZ", this.turretPos.getZ());
         }
+        if (this.ownerUUID != null) {
+            tag.putUUID("OwnerUUID", this.ownerUUID);
+        }
+        tag.putBoolean("AllAirMode", this.allAirMode);
     }
 
     @Override
@@ -252,6 +292,10 @@ public class InterceptorProjectileEntity extends Projectile {
         if (tag.contains("TurretX")) {
             this.turretPos = new BlockPos(tag.getInt("TurretX"), tag.getInt("TurretY"), tag.getInt("TurretZ"));
         }
+        if (tag.hasUUID("OwnerUUID")) {
+            this.ownerUUID = tag.getUUID("OwnerUUID");
+        }
+        this.allAirMode = tag.getBoolean("AllAirMode");
     }
 
     @Override

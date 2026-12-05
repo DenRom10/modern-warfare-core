@@ -44,8 +44,10 @@ public final class WarheadEffects {
             if (type.armorPiercing && dist <= 5.0D) {
                 // Shaped charge jet partially bypasses heavy armor
                 target.hurt(level.damageSources().explosion(source, owner), damage * 0.65F);
-                target.invulnerableTime = 0;
-                target.hurt(level.damageSources().magic(), damage * 0.45F);
+                if (target.isAlive()) {
+                    target.invulnerableTime = 0;
+                    target.hurt(level.damageSources().magic(), damage * 0.45F);
+                }
             } else {
                 target.hurt(level.damageSources().explosion(source, owner), damage);
             }
@@ -63,7 +65,7 @@ public final class WarheadEffects {
                 if (state.isAir()) continue;
                 float destroySpeed = state.getDestroySpeed(level, pos);
                 if (destroySpeed >= 0.0F && destroySpeed <= 60.0F) {
-                    level.destroyBlock(pos, false, owner);
+                    level.destroyBlock(pos.immutable(), false, owner);
                 }
             }
             level.sendParticles(ParticleTypes.FLAME, x, y, z, lowPower ? 10 : 24, 0.45D, 0.45D, 0.45D, 0.14D);

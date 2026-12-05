@@ -228,8 +228,15 @@ public class CruiseMissileEntity extends Projectile {
                 Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
                 int aheadX = Mth.floor(current.x + hDir.x * 16.0D);
                 int aheadZ = Mth.floor(current.z + hDir.z * 16.0D);
-                int terrainY = this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, aheadX, aheadZ);
-                double cruiseY = Math.min(295.0D, Math.max(Math.max(this.launchY, activeTarget.y) + 20.0D, terrainY + 18.0D));
+                int hereY = this.level().hasChunk(this.getBlockX() >> 4, this.getBlockZ() >> 4)
+                        ? this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, this.getBlockX(), this.getBlockZ())
+                        : (int) this.launchY;
+                int aheadY = this.level().hasChunk(aheadX >> 4, aheadZ >> 4)
+                        ? this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, aheadX, aheadZ)
+                        : hereY;
+                int terrainY = Math.max(hereY, aheadY);
+                double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
+                double cruiseY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 20.0D, terrainY + 18.0D));
 
                 aimPoint = new Vec3(current.x + hDir.x * 22.0D, cruiseY, current.z + hDir.z * 22.0D);
                 desiredSpeed = CRUISE_SPEED;
@@ -247,7 +254,8 @@ public class CruiseMissileEntity extends Projectile {
                 Vec3 dir = toAim.normalize();
                 Vec3 curVel = this.getDeltaMovement();
                 Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : dir;
-                Vec3 newDir = curDir.lerp(dir, turnRate).normalize();
+                Vec3 blended = curDir.lerp(dir, turnRate);
+                Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : dir;
                 double nextSpeed = Mth.lerp(0.25D, curVel.length(), desiredSpeed);
                 this.setDeltaMovement(newDir.scale(nextSpeed));
             }
@@ -314,6 +322,9 @@ public class CruiseMissileEntity extends Projectile {
             if (this.tickCount <= 1) {
                 this.yRotO = yaw;
                 this.xRotO = pitch;
+            } else {
+                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
+                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
             }
         }
     }

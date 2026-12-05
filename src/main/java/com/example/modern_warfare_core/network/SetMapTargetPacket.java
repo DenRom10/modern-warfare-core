@@ -9,6 +9,7 @@ import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraftforge.network.NetworkEvent;
 
 import java.util.ArrayList;
@@ -79,8 +80,16 @@ public class SetMapTargetPacket {
             int minY = player.level().getMinBuildHeight();
             int maxY = player.level().getMaxBuildHeight();
             if (msg.y < minY || msg.y > maxY) return;
+
+            int resolvedY = msg.y;
+            if (resolvedY <= minY && player.level().hasChunk(msg.x >> 4, msg.z >> 4)) {
+                resolvedY = player.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, msg.x, msg.z);
+            } else if (resolvedY <= minY) {
+                resolvedY = Math.max(player.level().getSeaLevel(), player.getBlockY());
+            }
+
             double maxRangeSqr = TargetDesignatorItem.LASER_RANGE * TargetDesignatorItem.LASER_RANGE;
-            double distSqr = player.distanceToSqr(msg.x + 0.5D, msg.y + 0.5D, msg.z + 0.5D);
+            double distSqr = player.distanceToSqr(msg.x + 0.5D, resolvedY + 0.5D, msg.z + 0.5D);
             if (distSqr > maxRangeSqr) return;
 
             ItemStack stack = null;
@@ -94,26 +103,32 @@ public class SetMapTargetPacket {
             ListTag route = new ListTag();
             for (BlockPos waypoint : msg.waypoints) {
                 if (waypoint.getY() < minY || waypoint.getY() > maxY) continue;
-                if (player.distanceToSqr(waypoint.getX() + 0.5D, waypoint.getY() + 0.5D, waypoint.getZ() + 0.5D) > maxRangeSqr) {
+                int wpY = waypoint.getY();
+                if (wpY <= minY && player.level().hasChunk(waypoint.getX() >> 4, waypoint.getZ() >> 4)) {
+                    wpY = player.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, waypoint.getX(), waypoint.getZ());
+                } else if (wpY <= minY) {
+                    wpY = Math.max(player.level().getSeaLevel(), player.getBlockY());
+                }
+                if (player.distanceToSqr(waypoint.getX() + 0.5D, wpY + 0.5D, waypoint.getZ() + 0.5D) > maxRangeSqr) {
                     continue;
                 }
                 CompoundTag point = new CompoundTag();
                 point.putInt("X", waypoint.getX());
-                point.putInt("Y", waypoint.getY());
+                point.putInt("Y", wpY);
                 point.putInt("Z", waypoint.getZ());
                 route.add(point);
             }
 
             CompoundTag tag = stack.getOrCreateTag();
             tag.putInt(TargetDesignatorItem.TAG_TARGET_X, msg.x);
-            tag.putInt(TargetDesignatorItem.TAG_TARGET_Y, msg.y);
+            tag.putInt(TargetDesignatorItem.TAG_TARGET_Y, resolvedY);
             tag.putInt(TargetDesignatorItem.TAG_TARGET_Z, msg.z);
             tag.putBoolean(TargetDesignatorItem.TAG_HAS_TARGET, true);
             tag.put(TargetDesignatorItem.TAG_ROUTE, route);
 
             player.displayClientMessage(
                     Component.translatable("message.modern_warfare_core.target_set_dist",
-                            msg.x, msg.y, msg.z, Math.round(Math.sqrt(distSqr))).withStyle(ChatFormatting.GREEN),
+                            msg.x, resolvedY, msg.z, Math.round(Math.sqrt(distSqr))).withStyle(ChatFormatting.GREEN),
                     true);
         });
         context.setPacketHandled(true);

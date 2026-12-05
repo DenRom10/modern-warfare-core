@@ -439,7 +439,8 @@ public class FpvDroneEntity extends Entity {
 
             float yawRad = (float) Math.toRadians(this.getYRot());
             Vec3 look3D = this.calculateViewVector(this.getXRot(), this.getYRot());
-            Vec3 rightVec = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
+            // Minecraft yaw=0 faces +Z (South); right vector (forward x up) is (-cos, 0, -sin)
+            Vec3 rightVec = new Vec3(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
 
             boolean boosting = this.inputBoost && (this.inputForward || this.inputBackward || this.inputLeft || this.inputRight);
             this.entityData.set(DATA_BOOSTING, boosting);
@@ -599,6 +600,14 @@ public class FpvDroneEntity extends Entity {
                     getWarheadType(), baseRadius, 26.0F);
             this.discard();
         }
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!this.level().isClientSide && isPiloted()) {
+            setPiloted(false);
+        }
+        super.remove(reason);
     }
 
     @Override

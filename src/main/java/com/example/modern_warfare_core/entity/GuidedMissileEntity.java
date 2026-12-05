@@ -13,6 +13,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -41,6 +42,7 @@ public class GuidedMissileEntity extends Projectile {
     private UUID targetEntityUUID;
     private Vec3 targetPosition;
     private double launchY;
+    private float health = 6.0F;
 
     private int lerpSteps;
     private double lerpX;
@@ -93,6 +95,24 @@ public class GuidedMissileEntity extends Projectile {
     }
 
     @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (this.isInvulnerableTo(source) || this.level().isClientSide || this.isRemoved()) {
+            return false;
+        }
+        this.health -= amount;
+        if (this.health <= 0.0F) {
+            if (this.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 1, 0.2D, 0.2D, 0.2D, 0.0D);
+                sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 8, 0.25D, 0.25D, 0.25D, 0.04D);
+            }
+            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 1.0F, 1.4F);
+            this.discard();
+        }
+        return true;
+    }
+
+    @Override
     public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
         this.lerpX = x;
         this.lerpY = y;
@@ -111,6 +131,9 @@ public class GuidedMissileEntity extends Projectile {
             if (this.tickCount <= 1) {
                 this.yRotO = yaw;
                 this.xRotO = pitch;
+            } else {
+                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
+                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
             }
         }
     }
@@ -168,7 +191,8 @@ public class GuidedMissileEntity extends Projectile {
                 double turnRate = 0.30D;
 
                 if (isTopAttack() && stage != 2) {
-                    double apexY = Math.max(this.launchY + 26.0D, this.targetPosition.y + 24.0D);
+                    double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
+                    double apexY = Math.min(maxAlt, Math.max(this.launchY + 26.0D, this.targetPosition.y + 24.0D));
                     if (horizDist > 13.0D && currentPos.y < apexY - 1.5D) {
                         this.entityData.set(DATA_STAGE, 1);
                         aimPoint = new Vec3(this.targetPosition.x, apexY, this.targetPosition.z);
@@ -192,15 +216,18 @@ public class GuidedMissileEntity extends Projectile {
                     Vec3 desiredDir = toAim.normalize();
                     Vec3 curVel = this.getDeltaMovement();
                     Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-                    Vec3 newDir = curDir.lerp(desiredDir, turnRate).normalize();
+                    Vec3 blended = curDir.lerp(desiredDir, turnRate);
+                    Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
                     double nextSpeed = Mth.lerp(0.26D, curVel.length(), targetSpeed);
                     this.setDeltaMovement(newDir.scale(nextSpeed));
                 }
             } else {
                 this.entityData.set(DATA_STAGE, 1);
                 Vec3 vel = this.getDeltaMovement();
-                double spd = Math.min(1.9D, Math.max(0.6D, vel.length() * 1.12D));
-                this.setDeltaMovement(vel.normalize().scale(spd));
+                if (vel.lengthSqr() > 1.0E-6D) {
+                    double spd = Math.min(1.9D, Math.max(0.6D, vel.length() * 1.12D));
+                    this.setDeltaMovement(vel.normalize().scale(spd));
+                }
             }
         }
 

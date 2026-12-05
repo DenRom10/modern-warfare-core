@@ -188,7 +188,8 @@ public class BallisticMissileEntity extends Projectile {
                 double progress = Mth.clamp(1.0D - (remHoriz / Math.max(1.0D, this.totalHorizDist)), 0.0D, 1.0D);
                 double baseLineY = Mth.lerp(progress, this.launchPosition.y + 30.0D, this.targetPosition.y + 32.0D);
                 double arcHeight = Math.max(20.0D, this.apexAltitude - Math.max(this.launchPosition.y, this.targetPosition.y));
-                double desiredY = Math.min(315.0D, baseLineY + Math.sin(progress * Math.PI) * arcHeight);
+                double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
+                double desiredY = Math.min(maxAlt, baseLineY + Math.sin(progress * Math.PI) * arcHeight);
 
                 if (remHoriz <= Math.max(16.0D, this.totalHorizDist * 0.22D) || progress >= 0.78D) {
                     this.entityData.set(DATA_PHASE, 2);
@@ -198,10 +199,16 @@ public class BallisticMissileEntity extends Projectile {
                             desiredY,
                             current.z + (dz / Math.max(0.01D, remHoriz)) * 24.0D
                     );
-                    Vec3 desiredDir = aimPoint.subtract(current).normalize();
-                    Vec3 newDir = this.getDeltaMovement().normalize().lerp(desiredDir, 0.20D).normalize();
-                    double speed = Mth.lerp(0.20D, this.getDeltaMovement().length(), 2.15D);
-                    this.setDeltaMovement(newDir.scale(speed));
+                    Vec3 toAim = aimPoint.subtract(current);
+                    if (toAim.lengthSqr() > 1.0E-6D) {
+                        Vec3 desiredDir = toAim.normalize();
+                        Vec3 curVel = this.getDeltaMovement();
+                        Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
+                        Vec3 blended = curDir.lerp(desiredDir, 0.20D);
+                        Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
+                        double speed = Mth.lerp(0.20D, curVel.length(), 2.15D);
+                        this.setDeltaMovement(newDir.scale(speed));
+                    }
                 }
             } else {
                 // Phase 2: Supersonic terminal re-entry
@@ -214,8 +221,11 @@ public class BallisticMissileEntity extends Projectile {
                 Vec3 toTarget = this.targetPosition.subtract(current);
                 if (toTarget.lengthSqr() > 1.0E-5D) {
                     Vec3 desiredDir = toTarget.normalize();
-                    Vec3 newDir = this.getDeltaMovement().normalize().lerp(desiredDir, 0.38D).normalize();
-                    double speed = Mth.lerp(0.25D, this.getDeltaMovement().length(), 2.75D);
+                    Vec3 curVel = this.getDeltaMovement();
+                    Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
+                    Vec3 blended = curDir.lerp(desiredDir, 0.38D);
+                    Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
+                    double speed = Mth.lerp(0.25D, curVel.length(), 2.75D);
                     this.setDeltaMovement(newDir.scale(speed));
                 }
             }
@@ -287,6 +297,9 @@ public class BallisticMissileEntity extends Projectile {
             if (this.tickCount <= 1) {
                 this.yRotO = yaw;
                 this.xRotO = pitch;
+            } else {
+                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
+                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
             }
         }
     }

@@ -108,10 +108,10 @@ public class TacticalRadarOverlay implements IGuiOverlay {
             graphics.fill(bx - 2, bz - 2, bx + 3, bz + 3, color);
             if (Math.abs(dx) < 128.0D && Math.abs(dz) < 128.0D) {
                 String label = TargetClassifier.getContactLabel(contact);
-                int altitude = (int) (contact.getY() - minecraft.level.getMinBuildHeight());
+                int altitude = (int) Math.round(contact.getY());
                 int speed = (int) (contact.getDeltaMovement().length() * 20.0D);
                 graphics.drawString(minecraft.font,
-                        label + " " + altitude + "m " + speed + "m/s",
+                        label + " Y" + altitude + " " + speed + "m/s",
                         bx + 4, bz - 4, color, true);
             }
         }

@@ -24,6 +24,8 @@ import javax.annotation.Nullable;
 @Mod.EventBusSubscriber(modid = ModernWarfareCore.MOD_ID, value = Dist.CLIENT)
 public class ClientFpvHandler {
     private static int activeDroneId = -1;
+    private static int pendingDroneId = -1;
+    private static int pendingTicks = 0;
     private static float droneYRot;
     private static float droneXRot;
     private static float savedPlayerYRot;
@@ -63,6 +65,8 @@ public class ClientFpvHandler {
         Player player = mc.player;
         if (player == null || mc.level == null) {
             activeDroneId = -1;
+            pendingDroneId = -1;
+            pendingTicks = 0;
             zoomActive = false;
             thermalActive = false;
             return;
@@ -71,27 +75,46 @@ public class ClientFpvHandler {
         if (active) {
             Entity entity = mc.level.getEntity(droneId);
             if (entity instanceof FpvDroneEntity drone) {
-                if (activeDroneId == -1) {
-                    savedPlayerYRot = player.getYRot();
-                    savedPlayerXRot = player.getXRot();
-                    savedCameraType = mc.options.getCameraType();
-                }
-                activeDroneId = droneId;
-                controlTicks = 0;
-                zoomActive = false;
-                thermalActive = false;
-                drone.clientControlled = true;
-                droneYRot = drone.getYRot();
-                droneXRot = drone.getXRot();
-                mc.options.setCameraType(CameraType.FIRST_PERSON);
-                mc.setCameraEntity(drone);
+                attachToDrone(mc, player, drone);
+            } else {
+                // Spawn packet may arrive 1-2 ticks after StartFpvControlPacket
+                pendingDroneId = droneId;
+                pendingTicks = 40;
             }
         } else {
+            pendingDroneId = -1;
+            pendingTicks = 0;
             exitControlLocal();
         }
     }
 
+    private static void attachToDrone(Minecraft mc, Player player, FpvDroneEntity drone) {
+        if (activeDroneId == -1) {
+            savedPlayerYRot = player.getYRot();
+            savedPlayerXRot = player.getXRot();
+            savedCameraType = mc.options.getCameraType();
+        }
+        pendingDroneId = -1;
+        pendingTicks = 0;
+        activeDroneId = drone.getId();
+        controlTicks = 0;
+        zoomActive = false;
+        thermalActive = false;
+        drone.clientControlled = true;
+        droneYRot = drone.getYRot();
+        droneXRot = drone.getXRot();
+        // Anchor player pitch to 0 while piloting so looking at +/-90 never blocks drone pitch
+        player.setYRot(savedPlayerYRot);
+        player.setXRot(0.0F);
+        player.yRotO = savedPlayerYRot;
+        player.xRotO = 0.0F;
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        mc.setCameraEntity(drone);
+    }
+
     private static void exitControlLocal() {
+        pendingDroneId = -1;
+        pendingTicks = 0;
         if (activeDroneId == -1) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level != null) {
@@ -124,6 +147,8 @@ public class ClientFpvHandler {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         activeDroneId = -1;
+        pendingDroneId = -1;
+        pendingTicks = 0;
         controlTicks = 0;
         zoomActive = false;
         thermalActive = false;
@@ -156,15 +181,15 @@ public class ClientFpvHandler {
 
         drone.clientControlled = true;
         float deltaYaw = Mth.wrapDegrees(player.getYRot() - savedPlayerYRot);
-        float deltaPitch = player.getXRot() - savedPlayerXRot;
+        float deltaPitch = player.getXRot();
         if (deltaYaw != 0.0F || deltaPitch != 0.0F) {
             float sens = zoomActive ? 0.55F : 1.0F;
             droneYRot = Mth.wrapDegrees(droneYRot + deltaYaw * sens);
             droneXRot = Mth.clamp(droneXRot + deltaPitch * sens, -85.0F, 85.0F);
             player.setYRot(savedPlayerYRot);
-            player.setXRot(savedPlayerXRot);
+            player.setXRot(0.0F);
             player.yRotO = savedPlayerYRot;
-            player.xRotO = savedPlayerXRot;
+            player.xRotO = 0.0F;
         }
 
         drone.setYRot(droneYRot);
@@ -206,9 +231,23 @@ public class ClientFpvHandler {
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || activeDroneId == -1) return;
+        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
+
+        if (pendingDroneId != -1) {
+            if (player == null || mc.level == null || !player.isAlive() || --pendingTicks <= 0) {
+                pendingDroneId = -1;
+                pendingTicks = 0;
+            } else {
+                Entity spawned = mc.level.getEntity(pendingDroneId);
+                if (spawned instanceof FpvDroneEntity drone && drone.isAlive()) {
+                    attachToDrone(mc, player, drone);
+                }
+            }
+        }
+
+        if (activeDroneId == -1) return;
         if (player == null || mc.level == null || !player.isAlive()) {
             exitControlLocal();
             return;

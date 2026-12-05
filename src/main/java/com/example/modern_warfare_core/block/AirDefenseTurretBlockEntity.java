@@ -278,10 +278,12 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             be.ammoInPod--;
             be.engagedTargets.put(target.getUUID(), now + 24L);
 
-            Vec3 spawnPos = turretEye.add(dir.normalize().scale(0.65D)).add(0.0D, 0.3D, 0.0D);
+            Vec3 launchDir = dir.lengthSqr() > 1.0E-6D ? dir.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
+            Vec3 spawnPos = turretEye.add(launchDir.scale(0.65D)).add(0.0D, 0.3D, 0.0D);
             InterceptorProjectileEntity interceptor = new InterceptorProjectileEntity(
                     level, spawnPos.x, spawnPos.y, spawnPos.z, target, pos
             );
+            interceptor.setOwnerInfo(be.ownerUUID, be.mode == TurretMode.ALL_AIR);
             level.addFreshEntity(interceptor);
 
             level.playSound(null, pos, SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.BLOCKS, 1.2F, 1.55F);
@@ -313,7 +315,7 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         if (!validType) return false;
 
         Vec3 targetCenter = entity.position().add(0.0D, entity.getBbHeight() * 0.5D, 0.0D);
-        HitResult hit = level.clip(new ClipContext(turretEye, targetCenter, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, null));
+        HitResult hit = level.clip(new ClipContext(turretEye, targetCenter, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));
         return hit.getType() == HitResult.Type.MISS || hit.getLocation().distanceToSqr(targetCenter) < 6.0D;
     }
 

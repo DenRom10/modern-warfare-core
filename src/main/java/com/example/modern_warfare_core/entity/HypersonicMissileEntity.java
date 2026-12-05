@@ -1,0 +1,356 @@
+package com.example.modern_warfare_core.entity;
+
+import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.WarheadEffects;
+import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.MissileChunkLoader;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.NetworkHooks;
+
+import javax.annotation.Nullable;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Hypersonic aero-ballistic waverider missile (Kinzhal / Zircon class).
+ * Travels at Mach-equivalent 3.45-4.15 blocks/tick, completely immune to GPS EW jamming,
+ * leaves a blue-white plasma wake, and hits with extreme kinetic + blast damage.
+ */
+public class HypersonicMissileEntity extends Projectile {
+    private static final double BOOST_SPEED = 2.65D;
+    private static final double CRUISE_SPEED = 3.45D;
+    private static final double DIVE_SPEED = 4.15D;
+
+    private static final EntityDataAccessor<Integer> DATA_PHASE =
+            SynchedEntityData.defineId(HypersonicMissileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
+            SynchedEntityData.defineId(HypersonicMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+
+    @Nullable
+    private Vec3 targetPos;
+    private double launchY;
+    private boolean airLaunched = false;
+    private float health = 20.0F;
+    private WarheadType warheadType = WarheadType.HIGH_EXPLOSIVE;
+    private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
+
+    private int lerpSteps;
+    private double lerpX;
+    private double lerpY;
+    private double lerpZ;
+
+    public HypersonicMissileEntity(EntityType<? extends HypersonicMissileEntity> type, Level level) {
+        super(type, level);
+    }
+
+    public HypersonicMissileEntity(Level level, @Nullable Entity owner, Vec3 spawnPos, Vec3 targetPos, boolean airLaunched) {
+        this(ModernWarfareCore.HYPERSONIC_MISSILE_ENTITY.get(), level);
+        this.setOwner(owner);
+        if (owner != null) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(owner.getUUID()));
+        }
+        this.targetPos = targetPos;
+        this.launchY = spawnPos.y;
+        this.airLaunched = airLaunched;
+        this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
+
+        if (airLaunched) {
+            Vec3 toTgt = new Vec3(targetPos.x - spawnPos.x, -0.35D, targetPos.z - spawnPos.z);
+            Vec3 dir = toTgt.lengthSqr() > 1.0E-4D ? toTgt.normalize() : new Vec3(0.0D, -1.0D, 0.0D);
+            this.setDeltaMovement(dir.scale(CRUISE_SPEED));
+            this.entityData.set(DATA_PHASE, 1);
+        } else {
+            this.setDeltaMovement(new Vec3(0.0D, 1.45D, 0.0D));
+            this.entityData.set(DATA_PHASE, 0);
+        }
+        updateRotation();
+    }
+
+    public void setSyncedOwnerUUID(@Nullable UUID ownerId) {
+        this.entityData.set(DATA_OWNER_UUID, Optional.ofNullable(ownerId));
+    }
+
+    @Nullable
+    public UUID getSyncedOwnerUUID() {
+        UUID synced = this.entityData.get(DATA_OWNER_UUID).orElse(null);
+        if (synced != null) return synced;
+        Entity owner = getOwner();
+        return owner != null ? owner.getUUID() : null;
+    }
+
+    public void setWarheadType(WarheadType warheadType) {
+        this.warheadType = warheadType != null ? warheadType : WarheadType.HIGH_EXPLOSIVE;
+    }
+
+    public int getPhase() {
+        return this.entityData.get(DATA_PHASE);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        this.entityData.define(DATA_PHASE, 0);
+        this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+    }
+
+    @Override
+    public boolean isPickable() {
+        return true;
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        this.chunkLoader.release(this);
+        super.remove(reason);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) {
+            return false;
+        }
+        this.health -= amount;
+        this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.65F, 1.8F);
+        if (this.health <= 0.0F) {
+            if (this.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY(), this.getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, this.getX(), this.getY(), this.getZ(), 24, 0.8D, 0.8D, 0.8D, 0.14D);
+            }
+            this.discard();
+        }
+        return true;
+    }
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
+        this.lerpX = x;
+        this.lerpY = y;
+        this.lerpZ = z;
+        this.lerpSteps = 2;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+
+        if (this.level().isClientSide) {
+            if (this.lerpSteps > 0) {
+                this.setPos(
+                        this.getX() + (this.lerpX - this.getX()) / (double) this.lerpSteps,
+                        this.getY() + (this.lerpY - this.getY()) / (double) this.lerpSteps,
+                        this.getZ() + (this.lerpZ - this.getZ()) / (double) this.lerpSteps
+                );
+                this.lerpSteps--;
+            } else {
+                Vec3 m = this.getDeltaMovement();
+                this.setPos(this.getX() + m.x, this.getY() + m.y, this.getZ() + m.z);
+            }
+            updateRotation();
+            spawnClientEffects();
+            return;
+        }
+
+        this.chunkLoader.update(this);
+
+        if (this.tickCount > 600) {
+            explode();
+            return;
+        }
+
+        if (this.tickCount % 10 == 0) {
+            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                    ModSounds.MISSILE_LAUNCH.get(), SoundSource.HOSTILE, 1.4F, 1.45F);
+        }
+
+        if (this.targetPos != null) {
+            Vec3 current = this.position();
+            double dx = this.targetPos.x - current.x;
+            double dz = this.targetPos.z - current.z;
+            double horizDist = Math.sqrt(dx * dx + dz * dz);
+            double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
+            double apexY = Math.min(maxAlt, Math.max(this.launchY, this.targetPos.y) + 95.0D);
+
+            if (current.distanceToSqr(this.targetPos) < 16.0D) {
+                this.setPos(this.targetPos.x, this.targetPos.y, this.targetPos.z);
+                explode();
+                return;
+            }
+
+            Vec3 aimPoint;
+            double targetSpeed;
+            double turnRate;
+
+            if (!this.airLaunched && current.y < apexY - 8.0D && horizDist > 42.0D && getPhase() == 0) {
+                // Phase 0: Vertical aero-ballistic climb into upper atmosphere
+                Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
+                aimPoint = new Vec3(current.x + hDir.x * 16.0D, apexY + 14.0D, current.z + hDir.z * 16.0D);
+                targetSpeed = BOOST_SPEED;
+                turnRate = 0.22D;
+            } else if (horizDist > 48.0D) {
+                // Phase 1: Stratospheric waverider hypersonic glide
+                this.entityData.set(DATA_PHASE, 1);
+                Vec3 hDir = new Vec3(dx / horizDist, 0.0D, dz / horizDist);
+                double glideY = this.airLaunched
+                        ? Math.min(maxAlt, Math.max(this.targetPos.y + 42.0D, current.y - 0.55D))
+                        : apexY;
+                aimPoint = new Vec3(current.x + hDir.x * 36.0D, glideY, current.z + hDir.z * 36.0D);
+                targetSpeed = CRUISE_SPEED;
+                turnRate = 0.26D;
+            } else {
+                // Phase 2: Near-vertical hypersonic plasma dive (EW immune)
+                this.entityData.set(DATA_PHASE, 2);
+                aimPoint = this.targetPos;
+                targetSpeed = DIVE_SPEED;
+                turnRate = 0.42D;
+            }
+
+            Vec3 toAim = aimPoint.subtract(current);
+            if (toAim.lengthSqr() > 1.0E-5D) {
+                Vec3 desiredDir = toAim.normalize();
+                Vec3 curVel = this.getDeltaMovement();
+                Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
+                Vec3 blended = curDir.lerp(desiredDir, turnRate);
+                Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
+                double nextSpeed = Mth.lerp(0.32D, curVel.length(), targetSpeed);
+                this.setDeltaMovement(newDir.scale(nextSpeed));
+            }
+        }
+
+        if (this.tickCount > 4) {
+            HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
+            if (hitResult.getType() != HitResult.Type.MISS) {
+                this.onHit(hitResult);
+                if (this.isRemoved()) return;
+            }
+        }
+
+        Vec3 motion = this.getDeltaMovement();
+        this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
+        updateRotation();
+    }
+
+    private void spawnClientEffects() {
+        boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
+        Vec3 vel = this.getDeltaMovement();
+        Vec3 back = vel.lengthSqr() > 1.0E-5D ? vel.normalize().scale(-1.1D) : Vec3.ZERO;
+        double px = this.getX() + back.x;
+        double py = this.getY() + 0.3D + back.y;
+        double pz = this.getZ() + back.z;
+
+        this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
+        if (!lowPower || (this.tickCount & 1) == 0) {
+            this.level().addParticle(ParticleTypes.FLAME, px + back.x * 0.4D, py + back.y * 0.4D, pz + back.z * 0.4D, 0.0D, 0.0D, 0.0D);
+            this.level().addParticle(ParticleTypes.CLOUD, px + back.x * 1.1D, py + back.y * 1.1D, pz + back.z * 1.1D, 0.0D, 0.01D, 0.0D);
+        }
+    }
+
+    @Override
+    protected boolean canHitEntity(Entity entity) {
+        if (entity == this.getOwner() && this.tickCount < 14) {
+            return false;
+        }
+        return super.canHitEntity(entity) && !(entity instanceof InterceptorProjectileEntity);
+    }
+
+    @Override
+    protected void onHitEntity(EntityHitResult result) {
+        super.onHitEntity(result);
+        explode();
+    }
+
+    @Override
+    protected void onHitBlock(BlockHitResult result) {
+        super.onHitBlock(result);
+        explode();
+    }
+
+    protected void updateRotation() {
+        Vec3 vel = this.getDeltaMovement();
+        if (vel.lengthSqr() > 1.0E-6D) {
+            double horiz = vel.horizontalDistance();
+            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
+            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
+            this.setYRot(yaw);
+            this.setXRot(pitch);
+            if (this.tickCount <= 1) {
+                this.yRotO = yaw;
+                this.xRotO = pitch;
+            } else {
+                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
+                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
+            }
+        }
+    }
+
+    private void explode() {
+        if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
+            float baseRadius = ModConfig.COMMON.hypersonicBlastRadius.get().floatValue();
+            sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, this.getX(), this.getY() + 1.0D, this.getZ(), 48, 2.2D, 1.8D, 2.2D, 0.25D);
+            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 3.5F, 0.7F);
+            WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                    this.warheadType, baseRadius, 64.0F);
+            this.discard();
+        }
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putDouble("LaunchY", this.launchY);
+        tag.putBoolean("AirLaunched", this.airLaunched);
+        tag.putFloat("Health", this.health);
+        tag.putInt("Phase", getPhase());
+        tag.putString("WarheadType", this.warheadType.name());
+        UUID ownerId = getSyncedOwnerUUID();
+        if (ownerId != null) tag.putUUID("SyncedOwnerUUID", ownerId);
+        if (this.targetPos != null) {
+            tag.putDouble("TargetX", this.targetPos.x);
+            tag.putDouble("TargetY", this.targetPos.y);
+            tag.putDouble("TargetZ", this.targetPos.z);
+        }
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.launchY = tag.getDouble("LaunchY");
+        this.airLaunched = tag.getBoolean("AirLaunched");
+        if (tag.contains("Health")) this.health = tag.getFloat("Health");
+        this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
+        this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.HIGH_EXPLOSIVE);
+        if (tag.hasUUID("SyncedOwnerUUID")) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));
+        }
+        if (tag.contains("TargetX")) {
+            this.targetPos = new Vec3(tag.getDouble("TargetX"), tag.getDouble("TargetY"), tag.getDouble("TargetZ"));
+        }
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getAddEntityPacket() {
+        return NetworkHooks.getEntitySpawningPacket(this);
+    }
+}

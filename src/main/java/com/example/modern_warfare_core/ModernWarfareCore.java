@@ -66,6 +66,14 @@ public class ModernWarfareCore {
             () -> new BallisticMissileItem(new Item.Properties().stacksTo(2)));
     public static final RegistryObject<Item> SHAHED_ITEM = ITEMS.register("shahed_drone",
             () -> new ShahedItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> LANCET_ITEM = ITEMS.register("lancet_drone",
+            () -> new LancetItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> GLIDE_BOMB_ITEM = ITEMS.register("glide_bomb",
+            () -> new GlideBombItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> HYPERSONIC_MISSILE_ITEM = ITEMS.register("hypersonic_missile",
+            () -> new HypersonicMissileItem(new Item.Properties().stacksTo(2)));
+    public static final RegistryObject<Item> AIRSTRIKE_MARKER_ITEM = ITEMS.register("airstrike_marker",
+            () -> new AirstrikeMarkerItem(new Item.Properties().stacksTo(2)));
     public static final RegistryObject<Item> HIGH_EXPLOSIVE_WARHEAD = ITEMS.register("high_explosive_warhead",
             () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.HIGH_EXPLOSIVE));
     public static final RegistryObject<Item> FRAGMENTATION_WARHEAD = ITEMS.register("fragmentation_warhead",
@@ -214,6 +222,27 @@ public class ModernWarfareCore {
                     .updateInterval(1)
                     .build("shahed_drone"));
 
+    public static final RegistryObject<EntityType<LancetDroneEntity>> LANCET_ENTITY = ENTITIES.register("lancet_drone", () ->
+            EntityType.Builder.<LancetDroneEntity>of(LancetDroneEntity::new, MobCategory.MISC)
+                    .sized(0.85F, 0.55F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("lancet_drone"));
+
+    public static final RegistryObject<EntityType<GlideBombEntity>> GLIDE_BOMB_ENTITY = ENTITIES.register("glide_bomb", () ->
+            EntityType.Builder.<GlideBombEntity>of(GlideBombEntity::new, MobCategory.MISC)
+                    .sized(0.9F, 0.55F)
+                    .clientTrackingRange(20)
+                    .updateInterval(1)
+                    .build("glide_bomb"));
+
+    public static final RegistryObject<EntityType<HypersonicMissileEntity>> HYPERSONIC_MISSILE_ENTITY = ENTITIES.register("hypersonic_missile", () ->
+            EntityType.Builder.<HypersonicMissileEntity>of(HypersonicMissileEntity::new, MobCategory.MISC)
+                    .sized(0.8F, 0.65F)
+                    .clientTrackingRange(20)
+                    .updateInterval(1)
+                    .build("hypersonic_missile"));
+
     // Creative Mode Tab
     public static final RegistryObject<CreativeModeTab> MODERN_WARFARE_TAB = CREATIVE_MODE_TABS.register("modern_warfare_tab",
             () -> CreativeModeTab.builder()
@@ -233,6 +262,10 @@ public class ModernWarfareCore {
                         output.accept(BALLISTIC_LAUNCHER_ITEM.get());
                         output.accept(SHAHED_ITEM.get());
                         output.accept(SHAHED_LAUNCHER_ITEM.get());
+                        output.accept(LANCET_ITEM.get());
+                        output.accept(GLIDE_BOMB_ITEM.get());
+                        output.accept(HYPERSONIC_MISSILE_ITEM.get());
+                        output.accept(AIRSTRIKE_MARKER_ITEM.get());
                         output.accept(HIGH_EXPLOSIVE_WARHEAD.get());
                         output.accept(FRAGMENTATION_WARHEAD.get());
                         output.accept(SHAPED_CHARGE_WARHEAD.get());
@@ -285,6 +318,10 @@ public class ModernWarfareCore {
                 event.accept(BALLISTIC_LAUNCHER_ITEM.get());
                 event.accept(SHAHED_ITEM.get());
                 event.accept(SHAHED_LAUNCHER_ITEM.get());
+                event.accept(LANCET_ITEM.get());
+                event.accept(GLIDE_BOMB_ITEM.get());
+                event.accept(HYPERSONIC_MISSILE_ITEM.get());
+                event.accept(AIRSTRIKE_MARKER_ITEM.get());
                 event.accept(HIGH_EXPLOSIVE_WARHEAD.get());
                 event.accept(FRAGMENTATION_WARHEAD.get());
                 event.accept(SHAPED_CHARGE_WARHEAD.get());

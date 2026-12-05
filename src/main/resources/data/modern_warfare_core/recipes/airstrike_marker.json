@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " D ",
+    "RGR",
+    "GGG"
+  ],
+  "key": {
+    "D": { "item": "minecraft:red_dye" },
+    "R": { "item": "minecraft:redstone" },
+    "G": { "item": "modern_warfare_core:glide_bomb" }
+  },
+  "result": {
+    "item": "modern_warfare_core:airstrike_marker",
+    "count": 1
+  }
+}

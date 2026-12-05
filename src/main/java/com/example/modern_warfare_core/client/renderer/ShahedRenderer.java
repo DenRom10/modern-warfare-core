@@ -26,14 +26,17 @@ public class ShahedRenderer extends EntityRenderer<ShahedDroneEntity> {
     public void render(ShahedDroneEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight) {
         poseStack.pushPose();
-        poseStack.translate(0.0D, 0.25D, 0.0D);
+        poseStack.translate(0.0D, 0.28D, 0.0D);
 
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
+        float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
+        float bankRoll = Mth.clamp(yawDelta * 3.8F, -32.0F, 32.0F);
 
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
-        poseStack.scale(-1.15F, -1.15F, 1.15F);
+        poseStack.mulPose(Axis.ZP.rotationDegrees(bankRoll));
+        poseStack.scale(-1.22F, -1.22F, 1.22F);
 
         this.model.setupAnim(entity, 0.0F, 0.0F, entity.tickCount + partialTicks, 0.0F, 0.0F);
         this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),

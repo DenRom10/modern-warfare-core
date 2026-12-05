@@ -56,6 +56,7 @@ public class ShahedDroneEntity extends Projectile {
     private final List<BlockPos> routePoints = new ArrayList<>(8);
     private int routeIndex;
     private WarheadType warheadType = WarheadType.HIGH_EXPLOSIVE;
+    private boolean handLaunched = false;
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
@@ -102,6 +103,10 @@ public class ShahedDroneEntity extends Projectile {
 
     public void setWarheadType(WarheadType warheadType) {
         this.warheadType = warheadType != null ? warheadType : WarheadType.HIGH_EXPLOSIVE;
+    }
+
+    public void setHandLaunched(boolean handLaunched) {
+        this.handLaunched = handLaunched;
     }
 
     @Override
@@ -225,13 +230,16 @@ public class ShahedDroneEntity extends Projectile {
             double targetSpeed;
             double turnRate;
 
-            if (this.tickCount < 14 && (followingWaypoint || horizDist > 26.0D)) {
-                // Phase 0: Launch ramp climb
+            int climbTicks = this.handLaunched ? 18 : 14;
+            double climbMinDist = this.handLaunched ? 20.0D : 26.0D;
+            if (this.tickCount < climbTicks && (followingWaypoint || horizDist > climbMinDist)) {
+                // Phase 0: Launch ramp / catapult climb-out clear of trees and roofs
                 this.entityData.set(DATA_PHASE, 0);
                 Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
-                aimPoint = current.add(hDir.scale(14.0D)).add(0.0D, 14.0D, 0.0D);
-                targetSpeed = 0.88D;
-                turnRate = 0.14D;
+                double climbGain = this.handLaunched ? 18.0D : 14.0D;
+                aimPoint = current.add(hDir.scale(14.0D)).add(0.0D, climbGain, 0.0D);
+                targetSpeed = this.handLaunched ? 0.94D : 0.88D;
+                turnRate = this.handLaunched ? 0.18D : 0.14D;
             } else if (followingWaypoint || horizDist > 24.0D) {
                 // Phase 1: Terrain-aware loitering cruise
                 this.entityData.set(DATA_PHASE, 1);
@@ -272,7 +280,8 @@ public class ShahedDroneEntity extends Projectile {
             }
         }
 
-        if (this.tickCount > 5) {
+        int armingTicks = this.handLaunched ? 12 : 5;
+        if (this.tickCount > armingTicks) {
             HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
             if (hitResult.getType() != HitResult.Type.MISS) {
                 this.onHit(hitResult);
@@ -304,7 +313,8 @@ public class ShahedDroneEntity extends Projectile {
 
     @Override
     protected boolean canHitEntity(Entity entity) {
-        if (entity == this.getOwner() && this.tickCount < 10) {
+        int ownerGrace = this.handLaunched ? 22 : 10;
+        if (entity == this.getOwner() && this.tickCount < ownerGrace) {
             return false;
         }
         return super.canHitEntity(entity) && !(entity instanceof InterceptorProjectileEntity);
@@ -358,6 +368,7 @@ public class ShahedDroneEntity extends Projectile {
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
         tag.putInt("RouteIndex", this.routeIndex);
         tag.putString("WarheadType", this.warheadType.name());
+        tag.putBoolean("HandLaunched", this.handLaunched);
         UUID ownerId = getSyncedOwnerUUID();
         if (ownerId != null) {
             tag.putUUID("SyncedOwnerUUID", ownerId);
@@ -387,6 +398,7 @@ public class ShahedDroneEntity extends Projectile {
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
         this.routeIndex = tag.getInt("RouteIndex");
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.HIGH_EXPLOSIVE);
+        this.handLaunched = tag.getBoolean("HandLaunched");
         if (tag.hasUUID("SyncedOwnerUUID")) {
             this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));
         }

@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " O ",
+    "ISI",
+    " R "
+  ],
+  "key": {
+    "O": { "item": "minecraft:spyglass" },
+    "I": { "item": "minecraft:iron_ingot" },
+    "S": { "item": "modern_warfare_core:shaped_charge_warhead" },
+    "R": { "item": "minecraft:redstone" }
+  },
+  "result": {
+    "item": "modern_warfare_core:lancet_drone",
+    "count": 2
+  }
+}

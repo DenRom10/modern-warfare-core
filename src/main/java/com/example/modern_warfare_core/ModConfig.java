@@ -26,6 +26,9 @@ public class ModConfig {
         public final ForgeConfigSpec.DoubleValue ballisticBlastRadius;
         public final ForgeConfigSpec.DoubleValue cruiseBlastRadius;
         public final ForgeConfigSpec.DoubleValue shahedBlastRadius;
+        public final ForgeConfigSpec.DoubleValue lancetBlastRadius;
+        public final ForgeConfigSpec.DoubleValue glideBombBlastRadius;
+        public final ForgeConfigSpec.DoubleValue hypersonicBlastRadius;
         public final ForgeConfigSpec.DoubleValue interceptorSpeed;
         public final ForgeConfigSpec.BooleanValue enableMissileChunkLoading;
         public final ForgeConfigSpec.DoubleValue ewJammerRadius;
@@ -54,6 +57,9 @@ public class ModConfig {
             ballisticBlastRadius = builder.defineInRange("ballisticBlastRadius", 11.5D, 0.5D, 64.0D);
             cruiseBlastRadius = builder.defineInRange("cruiseBlastRadius", 7.5D, 0.5D, 64.0D);
             shahedBlastRadius = builder.defineInRange("shahedBlastRadius", 5.5D, 0.5D, 64.0D);
+            lancetBlastRadius = builder.defineInRange("lancetBlastRadius", 3.8D, 0.5D, 64.0D);
+            glideBombBlastRadius = builder.defineInRange("glideBombBlastRadius", 9.5D, 0.5D, 64.0D);
+            hypersonicBlastRadius = builder.defineInRange("hypersonicBlastRadius", 13.0D, 0.5D, 64.0D);
             interceptorSpeed = builder.defineInRange("interceptorSpeed", 2.85D, 0.1D, 16.0D);
             enableMissileChunkLoading = builder.comment("Temporarily force-loads chunks around active long-range missiles and drones.")
                     .define("enableMissileChunkLoading", true);

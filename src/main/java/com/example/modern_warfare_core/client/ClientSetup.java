@@ -5,15 +5,21 @@ import com.example.modern_warfare_core.client.model.AirDefenseTurretModel;
 import com.example.modern_warfare_core.client.model.BallisticMissileModel;
 import com.example.modern_warfare_core.client.model.CruiseMissileModel;
 import com.example.modern_warfare_core.client.model.FpvDroneModel;
+import com.example.modern_warfare_core.client.model.GlideBombModel;
 import com.example.modern_warfare_core.client.model.GuidedMissileModel;
+import com.example.modern_warfare_core.client.model.HypersonicMissileModel;
 import com.example.modern_warfare_core.client.model.InterceptorMissileModel;
+import com.example.modern_warfare_core.client.model.LancetModel;
 import com.example.modern_warfare_core.client.model.ShahedModel;
 import com.example.modern_warfare_core.client.renderer.AirDefenseTurretRenderer;
 import com.example.modern_warfare_core.client.renderer.BallisticMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.CruiseMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.FpvDroneRenderer;
+import com.example.modern_warfare_core.client.renderer.GlideBombRenderer;
 import com.example.modern_warfare_core.client.renderer.GuidedMissileRenderer;
+import com.example.modern_warfare_core.client.renderer.HypersonicMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.InterceptorMissileRenderer;
+import com.example.modern_warfare_core.client.renderer.LancetRenderer;
 import com.example.modern_warfare_core.client.renderer.ShahedRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.entity.EntityRenderers;
@@ -35,6 +41,9 @@ public class ClientSetup {
             EntityRenderers.register(ModernWarfareCore.CRUISE_MISSILE_ENTITY.get(), CruiseMissileRenderer::new);
             EntityRenderers.register(ModernWarfareCore.BALLISTIC_MISSILE_ENTITY.get(), BallisticMissileRenderer::new);
             EntityRenderers.register(ModernWarfareCore.SHAHED_ENTITY.get(), ShahedRenderer::new);
+            EntityRenderers.register(ModernWarfareCore.LANCET_ENTITY.get(), LancetRenderer::new);
+            EntityRenderers.register(ModernWarfareCore.GLIDE_BOMB_ENTITY.get(), GlideBombRenderer::new);
+            EntityRenderers.register(ModernWarfareCore.HYPERSONIC_MISSILE_ENTITY.get(), HypersonicMissileRenderer::new);
 
             BlockEntityRenderers.register(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), AirDefenseTurretRenderer::new);
             net.minecraft.client.gui.screens.MenuScreens.register(ModernWarfareCore.MISSILE_DEPOT_MENU.get(), MissileDepotScreen::new);
@@ -50,6 +59,9 @@ public class ClientSetup {
         event.registerLayerDefinition(ShahedModel.LAYER_LOCATION, ShahedModel::createBodyLayer);
         event.registerLayerDefinition(CruiseMissileModel.LAYER_LOCATION, CruiseMissileModel::createBodyLayer);
         event.registerLayerDefinition(BallisticMissileModel.LAYER_LOCATION, BallisticMissileModel::createBodyLayer);
+        event.registerLayerDefinition(LancetModel.LAYER_LOCATION, LancetModel::createBodyLayer);
+        event.registerLayerDefinition(GlideBombModel.LAYER_LOCATION, GlideBombModel::createBodyLayer);
+        event.registerLayerDefinition(HypersonicMissileModel.LAYER_LOCATION, HypersonicMissileModel::createBodyLayer);
     }
 
     @SubscribeEvent

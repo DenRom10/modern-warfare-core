@@ -35,7 +35,8 @@ import java.util.List;
 
 @OnlyIn(Dist.CLIENT)
 public class TargetMapScreen extends Screen {
-    private static final int[] ZOOM_RADII = {64, 128, 256, 512};
+    private static final int[] ZOOM_RADII = {64, 128, 256, 512, 1024};
+    private static final int MAX_PAN_OFFSET = 2048;
     private static final int TEX_RES = 192;
     private static final int GRID_RES = TEX_RES + 2;
 
@@ -145,6 +146,7 @@ public class TargetMapScreen extends Screen {
 
     @Override
     public void removed() {
+        TacticalTerrainCache.flushAsync();
         Minecraft minecraft = Minecraft.getInstance();
         if (terrainTextureId != null) {
             minecraft.getTextureManager().release(terrainTextureId);
@@ -303,6 +305,7 @@ public class TargetMapScreen extends Screen {
 
         ResourceLocation dim = level.dimension().location();
         int radius = getMapRadius();
+        TacticalTerrainCache.ensureRegionsLoaded(dim, centerX, centerZ, radius);
         double span = radius * 2.0D;
         double stepBlocks = span / TEX_RES;
 
@@ -711,6 +714,13 @@ public class TargetMapScreen extends Screen {
         graphics.drawString(this.font, "RPT", lx + 28, mapY + 18, 0xFF55EEFF, false);
         graphics.drawString(this.font, "DPT", lx, mapY + 29, 0xFFCCCCCC, false);
 
+        // Saved explored chunk count chip (bottom-right inside map)
+        int savedChunks = TacticalTerrainCache.getCachedChunkCount(minecraft.level.dimension().location());
+        Component savedComp = Component.translatable("screen.modern_warfare_core.target_map.saved_chunks", savedChunks);
+        int sw = this.font.width(savedComp);
+        graphics.fill(mapX + mapSize - sw - 10, mapY + mapSize - 16, mapX + mapSize - 4, mapY + mapSize - 4, 0xAA060B0D);
+        graphics.drawString(this.font, savedComp, mapX + mapSize - sw - 7, mapY + mapSize - 14, 0xFF88E5B8, true);
+
         graphics.drawCenteredString(this.font,
                 Component.translatable("screen.modern_warfare_core.target_map.hint_bottom"),
                 this.width / 2, mapY + mapSize + 28, 0xFFB8C6CA);
@@ -1004,8 +1014,8 @@ public class TargetMapScreen extends Screen {
             if (dx != 0 || dz != 0) {
                 panAccumX -= dx;
                 panAccumZ -= dz;
-                panOffsetX = Mth.clamp(panOffsetX + dx, -1024, 1024);
-                panOffsetZ = Mth.clamp(panOffsetZ + dz, -1024, 1024);
+                panOffsetX = Mth.clamp(panOffsetX + dx, -MAX_PAN_OFFSET, MAX_PAN_OFFSET);
+                panOffsetZ = Mth.clamp(panOffsetZ + dz, -MAX_PAN_OFFSET, MAX_PAN_OFFSET);
                 rebuildTerrainTexture(minecraft.level,
                         minecraft.player.getBlockX() + panOffsetX,
                         minecraft.player.getBlockZ() + panOffsetZ);
@@ -1090,19 +1100,19 @@ public class TargetMapScreen extends Screen {
 
         int panStep = Math.max(16, getMapRadius() / 4);
         if (keyCode == GLFW.GLFW_KEY_W) {
-            panOffsetZ = Mth.clamp(panOffsetZ - panStep, -1024, 1024);
+            panOffsetZ = Mth.clamp(panOffsetZ - panStep, -MAX_PAN_OFFSET, MAX_PAN_OFFSET);
             forceRebuildTexture();
             return true;
         } else if (keyCode == GLFW.GLFW_KEY_S) {
-            panOffsetZ = Mth.clamp(panOffsetZ + panStep, -1024, 1024);
+            panOffsetZ = Mth.clamp(panOffsetZ + panStep, -MAX_PAN_OFFSET, MAX_PAN_OFFSET);
             forceRebuildTexture();
             return true;
         } else if (keyCode == GLFW.GLFW_KEY_A) {
-            panOffsetX = Mth.clamp(panOffsetX - panStep, -1024, 1024);
+            panOffsetX = Mth.clamp(panOffsetX - panStep, -MAX_PAN_OFFSET, MAX_PAN_OFFSET);
             forceRebuildTexture();
             return true;
         } else if (keyCode == GLFW.GLFW_KEY_D) {
-            panOffsetX = Mth.clamp(panOffsetX + panStep, -1024, 1024);
+            panOffsetX = Mth.clamp(panOffsetX + panStep, -MAX_PAN_OFFSET, MAX_PAN_OFFSET);
             forceRebuildTexture();
             return true;
         }

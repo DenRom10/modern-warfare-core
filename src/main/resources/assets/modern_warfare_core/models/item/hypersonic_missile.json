@@ -1,0 +1,95 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "shell": "modern_warfare_core:item/hypersonic_missile",
+    "particle": "modern_warfare_core:item/hypersonic_missile"
+  },
+  "display": {
+    "gui": { "rotation": [32, 224, 0], "translation": [0, 0.5, 0], "scale": [0.68, 0.68, 0.68] },
+    "ground": { "rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.5, 0.5, 0.5] },
+    "thirdperson_righthand": { "rotation": [18, 0, 0], "translation": [0, 2.5, 1], "scale": [0.5, 0.5, 0.5] },
+    "firstperson_righthand": { "rotation": [14, -14, 0], "translation": [2, 2, -1], "scale": [0.45, 0.45, 0.45] }
+  },
+  "elements": [
+    {
+      "name": "hull",
+      "from": [6.5, 6.8, 2.0],
+      "to": [9.5, 9.2, 14.8],
+      "faces": {
+        "north": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "south": { "uv": [0, 5, 16, 8], "texture": "#shell" },
+        "west": { "uv": [0, 8, 16, 16], "texture": "#shell" },
+        "east": { "uv": [0, 8, 16, 16], "texture": "#shell" },
+        "up": { "uv": [0, 5, 16, 14], "texture": "#shell" },
+        "down": { "uv": [12, 12, 16, 16], "texture": "#shell" }
+      }
+    },
+    {
+      "name": "nose_mid",
+      "from": [7.1, 7.2, -1.2],
+      "to": [8.9, 8.8, 2.0],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "south": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "west": { "uv": [0, 8, 8, 12], "texture": "#shell" },
+        "east": { "uv": [0, 8, 8, 12], "texture": "#shell" },
+        "up": { "uv": [0, 8, 8, 12], "texture": "#shell" },
+        "down": { "uv": [0, 8, 8, 12], "texture": "#shell" }
+      }
+    },
+    {
+      "name": "plasma_tip",
+      "from": [7.55, 7.55, -3.6],
+      "to": [8.45, 8.45, -1.2],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "south": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "west": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "east": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "up": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "down": { "uv": [0, 0, 4, 4], "texture": "#shell" }
+      }
+    },
+    {
+      "name": "strakes",
+      "from": [3.8, 7.65, 6.2],
+      "to": [12.2, 8.2, 14.4],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "south": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "west": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "east": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "up": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "down": { "uv": [12, 12, 16, 16], "texture": "#shell" }
+      }
+    },
+    {
+      "name": "vtail_l",
+      "from": [8.4, 8.8, 11.2],
+      "to": [9.0, 12.2, 14.6],
+      "rotation": { "angle": -22.5, "axis": "z", "origin": [8.7, 9.0, 13.0] },
+      "faces": {
+        "north": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "south": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "west": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "east": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "up": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "down": { "uv": [12, 12, 16, 16], "texture": "#shell" }
+      }
+    },
+    {
+      "name": "vtail_r",
+      "from": [7.0, 8.8, 11.2],
+      "to": [7.6, 12.2, 14.6],
+      "rotation": { "angle": 22.5, "axis": "z", "origin": [7.3, 9.0, 13.0] },
+      "faces": {
+        "north": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "south": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "west": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "east": { "uv": [12, 12, 16, 16], "texture": "#shell" },
+        "up": { "uv": [0, 0, 4, 4], "texture": "#shell" },
+        "down": { "uv": [12, 12, 16, 16], "texture": "#shell" }
+      }
+    }
+  ]
+}

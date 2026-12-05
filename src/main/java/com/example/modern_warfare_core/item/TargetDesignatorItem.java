@@ -21,6 +21,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -29,6 +30,7 @@ import net.minecraftforge.fml.DistExecutor;
 import org.joml.Vector3f;
 
 import javax.annotation.Nullable;
+import java.util.ArrayList;
 import java.util.List;
 
 public class TargetDesignatorItem extends Item {
@@ -107,6 +109,137 @@ public class TargetDesignatorItem extends Item {
         stack.removeTagKey(TAG_TARGET_Y);
         stack.removeTagKey(TAG_TARGET_Z);
         stack.removeTagKey(TAG_ROUTE);
+    }
+
+    public record GpsMission(Vec3 target, List<BlockPos> route) {
+    }
+
+    @Nullable
+    public static GpsMission readMission(ItemStack stack) {
+        if (stack.isEmpty() || !(stack.getItem() instanceof TargetDesignatorItem)) return null;
+        CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.getBoolean(TAG_HAS_TARGET)) return null;
+        Vec3 target = new Vec3(
+                tag.getInt(TAG_TARGET_X) + 0.5D,
+                tag.getInt(TAG_TARGET_Y) + 0.5D,
+                tag.getInt(TAG_TARGET_Z) + 0.5D
+        );
+        List<BlockPos> route = new ArrayList<>(8);
+        if (tag.contains(TAG_ROUTE, 9)) {
+            ListTag list = tag.getList(TAG_ROUTE, 10);
+            for (int i = 0; i < list.size() && i < 8; i++) {
+                CompoundTag pt = list.getCompound(i);
+                route.add(new BlockPos(pt.getInt("X"), pt.getInt("Y"), pt.getInt("Z")));
+            }
+        }
+        return new GpsMission(target, route);
+    }
+
+    /**
+     * Searches offhand, mainhand, then the player's inventory for a Target Designator carrying a saved GPS target.
+     */
+    @Nullable
+    public static GpsMission findSavedMission(Player player) {
+        GpsMission off = readMission(player.getOffhandItem());
+        if (off != null) return off;
+        GpsMission main = readMission(player.getMainHandItem());
+        if (main != null) return main;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            GpsMission found = readMission(player.getInventory().getItem(i));
+            if (found != null) return found;
+        }
+        return null;
+    }
+
+    /**
+     * Computes a collision-free launch position ahead of and slightly above the player's eyes.
+     * Returns null if immediately blocked by a solid wall, ceiling, or floor so the munition never detonates in the player's face.
+     */
+    @Nullable
+    public static Vec3 computeSafeSpawnPos(Level level, Player player, double forwardDist, double upOffset) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        Vec3 flatLook = new Vec3(look.x, 0.0D, look.z);
+        Vec3 horizDir = flatLook.lengthSqr() > 1.0E-4D ? flatLook.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+
+        // Try preferred horizontal-forward + up offset first, then elevated fallback for crouching/foxholes
+        Vec3[] candidates = new Vec3[] {
+                eye.add(horizDir.scale(forwardDist)).add(0.0D, upOffset, 0.0D),
+                eye.add(horizDir.scale(Math.max(1.25D, forwardDist * 0.65D))).add(0.0D, upOffset + 0.75D, 0.0D),
+                eye.add(0.0D, 1.35D, 0.0D).add(horizDir.scale(1.1D))
+        };
+
+        for (Vec3 candidate : candidates) {
+            if (candidate.y >= level.getMaxBuildHeight() - 2) continue;
+            BlockHitResult pathHit = level.clip(new ClipContext(
+                    eye, candidate, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            if (pathHit.getType() != HitResult.Type.MISS) {
+                double clearDist = pathHit.getLocation().distanceTo(eye);
+                if (clearDist < 0.85D) continue;
+                Vec3 trimmed = eye.lerp(pathHit.getLocation(), 0.72D);
+                BlockPos bp = BlockPos.containing(trimmed);
+                if (!level.getBlockState(bp).getCollisionShape(level, bp).isEmpty()) continue;
+                return trimmed;
+            }
+            BlockPos bp = BlockPos.containing(candidate);
+            if (!level.getBlockState(bp).getCollisionShape(level, bp).isEmpty()) continue;
+            // Verify short upward-forward clearance so ramp climb does not immediately clip a roof
+            Vec3 climbCheck = candidate.add(horizDir.scale(0.9D)).add(0.0D, 0.65D, 0.0D);
+            BlockHitResult climbHit = level.clip(new ClipContext(
+                    candidate, climbCheck, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            if (climbHit.getType() == HitResult.Type.MISS) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Resolves a safe ground target along the player's gaze, enforcing minimum safe distance
+     * and projecting sky-aim onto real surface elevation instead of exploding in empty air.
+     */
+    public static Vec3 resolveManualGroundTarget(Level level, Player player, double maxRange, double minDist) {
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle();
+        Vec3 flatLook = new Vec3(look.x, 0.0D, look.z);
+        Vec3 horizDir = flatLook.lengthSqr() > 1.0E-4D ? flatLook.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+
+        Vec3 end = eye.add(look.scale(maxRange));
+        BlockHitResult hit = level.clip(new ClipContext(
+                eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+
+        double tx;
+        double tz;
+        double ty;
+
+        if (hit.getType() == HitResult.Type.BLOCK) {
+            Vec3 loc = hit.getLocation();
+            double dx = loc.x - player.getX();
+            double dz = loc.z - player.getZ();
+            double hDist = Math.sqrt(dx * dx + dz * dz);
+            if (hDist >= minDist) {
+                return loc;
+            }
+            Vec3 dir = hDist > 0.1D ? new Vec3(dx / hDist, 0.0D, dz / hDist) : horizDir;
+            tx = player.getX() + dir.x * minDist;
+            tz = player.getZ() + dir.z * minDist;
+            ty = resolveSurfaceY(level, tx, tz, player.getBlockY());
+        } else {
+            double cruiseRange = Math.max(minDist, Math.min(maxRange * 0.72D, 160.0D));
+            tx = player.getX() + horizDir.x * cruiseRange;
+            tz = player.getZ() + horizDir.z * cruiseRange;
+            ty = resolveSurfaceY(level, tx, tz, player.getBlockY());
+        }
+        return new Vec3(tx, ty, tz);
+    }
+
+    public static double resolveSurfaceY(Level level, double wx, double wz, int fallbackY) {
+        int bx = (int) Math.floor(wx);
+        int bz = (int) Math.floor(wz);
+        if (level.hasChunk(bx >> 4, bz >> 4)) {
+            return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz) + 0.5D;
+        }
+        return Math.max(level.getSeaLevel(), fallbackY) + 0.5D;
     }
 
     @Override

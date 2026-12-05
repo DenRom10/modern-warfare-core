@@ -1,0 +1,54 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "flare": "modern_warfare_core:item/airstrike_marker",
+    "particle": "modern_warfare_core:item/airstrike_marker"
+  },
+  "display": {
+    "gui": { "rotation": [28, 220, -18], "translation": [0, 0.5, 0], "scale": [0.95, 0.95, 0.95] },
+    "ground": { "rotation": [0, 0, 0], "translation": [0, 2, 0], "scale": [0.65, 0.65, 0.65] },
+    "thirdperson_righthand": { "rotation": [0, 0, 0], "translation": [0, 2, 0.5], "scale": [0.62, 0.62, 0.62] },
+    "firstperson_righthand": { "rotation": [12, -10, 0], "translation": [2, 2.5, 0], "scale": [0.58, 0.58, 0.58] }
+  },
+  "elements": [
+    {
+      "name": "canister",
+      "from": [5.8, 2.5, 5.8],
+      "to": [10.2, 12.5, 10.2],
+      "faces": {
+        "north": { "uv": [0, 0, 16, 16], "texture": "#flare" },
+        "south": { "uv": [0, 0, 16, 16], "texture": "#flare" },
+        "west": { "uv": [0, 0, 16, 16], "texture": "#flare" },
+        "east": { "uv": [0, 0, 16, 16], "texture": "#flare" },
+        "up": { "uv": [0, 13, 16, 16], "texture": "#flare" },
+        "down": { "uv": [0, 13, 16, 16], "texture": "#flare" }
+      }
+    },
+    {
+      "name": "cap",
+      "from": [6.4, 12.5, 6.4],
+      "to": [9.6, 13.8, 9.6],
+      "faces": {
+        "north": { "uv": [0, 13, 16, 16], "texture": "#flare" },
+        "south": { "uv": [0, 13, 16, 16], "texture": "#flare" },
+        "west": { "uv": [0, 13, 16, 16], "texture": "#flare" },
+        "east": { "uv": [0, 13, 16, 16], "texture": "#flare" },
+        "up": { "uv": [0, 0, 16, 3], "texture": "#flare" },
+        "down": { "uv": [0, 13, 16, 16], "texture": "#flare" }
+      }
+    },
+    {
+      "name": "pin_ring",
+      "from": [9.4, 12.9, 7.6],
+      "to": [11.2, 14.3, 8.4],
+      "faces": {
+        "north": { "uv": [0, 4, 16, 5], "texture": "#flare" },
+        "south": { "uv": [0, 4, 16, 5], "texture": "#flare" },
+        "west": { "uv": [0, 4, 16, 5], "texture": "#flare" },
+        "east": { "uv": [0, 4, 16, 5], "texture": "#flare" },
+        "up": { "uv": [0, 4, 16, 5], "texture": "#flare" },
+        "down": { "uv": [0, 4, 16, 5], "texture": "#flare" }
+      }
+    }
+  ]
+}

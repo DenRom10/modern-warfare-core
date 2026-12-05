@@ -3,12 +3,7 @@ package com.example.modern_warfare_core.block;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
-import com.example.modern_warfare_core.entity.BallisticMissileEntity;
-import com.example.modern_warfare_core.entity.CruiseMissileEntity;
-import com.example.modern_warfare_core.entity.FpvDroneEntity;
-import com.example.modern_warfare_core.entity.GuidedMissileEntity;
 import com.example.modern_warfare_core.entity.InterceptorProjectileEntity;
-import com.example.modern_warfare_core.entity.ShahedDroneEntity;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -254,12 +249,12 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             return;
         }
 
-        // Prioritize unengaged missiles first, then drones, then hostile flying mobs
+        // Prioritize unengaged missiles/glide bombs first, then drones/loitering munitions, then hostile flying mobs
         Entity target = candidates.stream()
                 .min(Comparator
                         .<Entity>comparingInt(e -> be.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
-                        .thenComparingInt(e -> (e instanceof BallisticMissileEntity || e instanceof CruiseMissileEntity || e instanceof GuidedMissileEntity)
-                                ? 0 : ((e instanceof ShahedDroneEntity || e instanceof FpvDroneEntity) ? 1 : 2))
+                        .thenComparingInt(e -> TargetClassifier.isMissile(e)
+                                ? 0 : (TargetClassifier.getContactType(e) == TargetClassifier.ContactType.DRONE ? 1 : 2))
                         .thenComparingDouble(e -> e.distanceToSqr(turretEye)))
                 .orElse(null);
 

@@ -1,10 +1,14 @@
 package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.item.AirstrikeMarkerItem;
 import com.example.modern_warfare_core.item.AtgmMissileItem;
 import com.example.modern_warfare_core.item.BallisticMissileItem;
 import com.example.modern_warfare_core.item.CruiseMissileItem;
 import com.example.modern_warfare_core.item.FpvDroneItem;
+import com.example.modern_warfare_core.item.GlideBombItem;
+import com.example.modern_warfare_core.item.HypersonicMissileItem;
+import com.example.modern_warfare_core.item.LancetItem;
 import com.example.modern_warfare_core.item.ShahedItem;
 import com.example.modern_warfare_core.item.WarheadItem;
 import com.example.modern_warfare_core.menu.MissileDepotMenu;
@@ -67,7 +71,11 @@ public class MissileDepotBlockEntity extends BlockEntity implements MenuProvider
         Item item = stack.getItem();
         return item instanceof CruiseMissileItem
                 || item instanceof BallisticMissileItem
+                || item instanceof HypersonicMissileItem
                 || item instanceof ShahedItem
+                || item instanceof LancetItem
+                || item instanceof GlideBombItem
+                || item instanceof AirstrikeMarkerItem
                 || item instanceof AtgmMissileItem
                 || item instanceof FpvDroneItem
                 || item instanceof WarheadItem;
@@ -162,12 +170,15 @@ public class MissileDepotBlockEntity extends BlockEntity implements MenuProvider
             // 1. Transfer matching missile/drone ammo
             if (launcher.getAmmo() < launcher.getMaxAmmoPublic()) {
                 int slot = findMatchingAmmoSlot(launcher);
-                if (slot >= 0 && launcher.reloadFromDepot(1)) {
-                    this.inventory.extractItem(slot, 1, false);
-                    transferred++;
-                    serverLevel.sendParticles(ParticleTypes.SMOKE,
-                            check.getX() + 0.5D, check.getY() + 1.1D, check.getZ() + 0.5D,
-                            4, 0.15D, 0.15D, 0.15D, 0.01D);
+                if (slot >= 0) {
+                    ItemStack ammoStack = this.inventory.getStackInSlot(slot);
+                    if (launcher.reloadFromDepot(ammoStack)) {
+                        this.inventory.extractItem(slot, 1, false);
+                        transferred++;
+                        serverLevel.sendParticles(ParticleTypes.SMOKE,
+                                check.getX() + 0.5D, check.getY() + 1.1D, check.getZ() + 0.5D,
+                                4, 0.15D, 0.15D, 0.15D, 0.01D);
+                    }
                 }
             }
 

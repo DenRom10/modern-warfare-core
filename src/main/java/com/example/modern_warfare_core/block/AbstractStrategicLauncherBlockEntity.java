@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
 import com.example.modern_warfare_core.entity.CruiseMissileEntity;
+import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
 import com.example.modern_warfare_core.entity.ShahedDroneEntity;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
 import com.example.modern_warfare_core.item.WarheadItem;
@@ -144,6 +145,9 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         return !stack.isEmpty() && isMatchingAmmo(stack);
     }
 
+    protected void onAmmoLoaded(ItemStack stack) {
+    }
+
     public boolean setTargetFromNetwork(int x, int y, int z, List<BlockPos> route, @Nullable UUID ownerId) {
         if (this.level == null || this.level.isClientSide) return false;
         if (y < this.level.getMinBuildHeight() || y > this.level.getMaxBuildHeight()) return false;
@@ -260,6 +264,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         // 2. Load matching missile/drone ammo
         if (isMatchingAmmo(held)) {
             if (this.ammo < getMaxAmmo()) {
+                onAmmoLoaded(held);
                 if (!player.getAbilities().instabuild) {
                     held.shrink(1);
                 }
@@ -317,6 +322,14 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         return added > 0;
     }
 
+    public boolean reloadFromDepot(ItemStack sourceStack) {
+        if (sourceStack.isEmpty() || !isMatchingAmmo(sourceStack)) return false;
+        if (!reloadFromDepot(1)) return false;
+        onAmmoLoaded(sourceStack);
+        this.setChanged();
+        return true;
+    }
+
     protected void launch(@Nullable Player player) {
         if (!(this.level instanceof ServerLevel serverLevel)) return;
 
@@ -363,6 +376,11 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
             ballisticMissile.setWarheadType(this.warheadType);
             if (effectiveOwner != null) {
                 ballisticMissile.setSyncedOwnerUUID(effectiveOwner);
+            }
+        } else if (projectile instanceof HypersonicMissileEntity hypersonicMissile) {
+            hypersonicMissile.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) {
+                hypersonicMissile.setSyncedOwnerUUID(effectiveOwner);
             }
         } else if (projectile instanceof ShahedDroneEntity shahedDrone) {
             shahedDrone.setRoute(this.routePoints);

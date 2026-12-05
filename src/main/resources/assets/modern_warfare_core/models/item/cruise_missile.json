@@ -1,0 +1,18 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "shell":"modern_warfare_core:item/cruise_missile",
+    "particle":"modern_warfare_core:item/cruise_missile"
+  },
+  "display":{
+    "gui":{"rotation":[30,225,0],"translation":[0,2,0],"scale":[0.62,0.62,0.62]},
+    "ground":{"rotation":[90,0,0],"translation":[0,3,0],"scale":[0.5,0.5,0.5]},
+    "thirdperson_righthand":{"rotation":[90,0,0],"translation":[0,4,1],"scale":[0.5,0.5,0.5]}
+  },
+  "elements":[
+    {"name":"body","from":[7,7,1],"to":[9,9,15],"faces":{"down":{"texture":"#shell"},"up":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"},"west":{"texture":"#shell"},"east":{"texture":"#shell"}}},
+    {"name":"nose","from":[7.2,7.2,-2],"to":[8.8,8.8,1],"faces":{"down":{"texture":"#shell"},"up":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"},"west":{"texture":"#shell"},"east":{"texture":"#shell"}}},
+    {"name":"wing_left","from":[9,7.5,5],"to":[14,8.5,10],"faces":{"up":{"texture":"#shell"},"down":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"}}},
+    {"name":"wing_right","from":[2,7.5,5],"to":[7,8.5,10],"faces":{"up":{"texture":"#shell"},"down":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"}}}
+  ]
+}

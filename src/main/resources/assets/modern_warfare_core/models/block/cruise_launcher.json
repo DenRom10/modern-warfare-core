@@ -1,0 +1,149 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "metal": "modern_warfare_core:block/launcher_metal",
+    "olive": "modern_warfare_core:block/launcher_olive",
+    "hazard": "modern_warfare_core:block/launcher_hazard",
+    "warhead": "modern_warfare_core:block/launcher_warhead",
+    "particle": "modern_warfare_core:block/launcher_olive"
+  },
+  "display": {
+    "gui": {"rotation":[30,225,0],"translation":[0,1,0],"scale":[0.58,0.58,0.58]},
+    "ground":{"translation":[0,3,0],"scale":[0.45,0.45,0.45]},
+    "thirdperson_righthand":{"rotation":[75,45,0],"translation":[0,3,1],"scale":[0.45,0.45,0.45]}
+  },
+  "elements": [
+    {
+      "name": "base",
+      "from": [
+        0,
+        0,
+        0
+      ],
+      "to": [
+        16,
+        4,
+        16
+      ],
+      "faces": {
+        "north": {
+          "texture": "#metal"
+        },
+        "south": {
+          "texture": "#metal"
+        },
+        "east": {
+          "texture": "#metal"
+        },
+        "west": {
+          "texture": "#metal"
+        },
+        "up": {
+          "texture": "#metal"
+        },
+        "down": {
+          "texture": "#metal"
+        }
+      }
+    },
+    {
+      "name": "pod_left",
+      "from": [
+        1.5,
+        4,
+        2
+      ],
+      "to": [
+        7.5,
+        13,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#olive"
+        },
+        "south": {
+          "texture": "#olive"
+        },
+        "east": {
+          "texture": "#olive"
+        },
+        "west": {
+          "texture": "#olive"
+        },
+        "up": {
+          "texture": "#olive"
+        },
+        "down": {
+          "texture": "#olive"
+        }
+      }
+    },
+    {
+      "name": "pod_right",
+      "from": [
+        8.5,
+        4,
+        2
+      ],
+      "to": [
+        14.5,
+        13,
+        14
+      ],
+      "faces": {
+        "north": {
+          "texture": "#olive"
+        },
+        "south": {
+          "texture": "#olive"
+        },
+        "east": {
+          "texture": "#olive"
+        },
+        "west": {
+          "texture": "#olive"
+        },
+        "up": {
+          "texture": "#olive"
+        },
+        "down": {
+          "texture": "#olive"
+        }
+      }
+    },
+    {
+      "name": "collar",
+      "from": [
+        1,
+        4,
+        13
+      ],
+      "to": [
+        15,
+        7,
+        15
+      ],
+      "faces": {
+        "north": {
+          "texture": "#hazard"
+        },
+        "south": {
+          "texture": "#hazard"
+        },
+        "east": {
+          "texture": "#hazard"
+        },
+        "west": {
+          "texture": "#hazard"
+        },
+        "up": {
+          "texture": "#hazard"
+        },
+        "down": {
+          "texture": "#hazard"
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,530 @@
+package com.example.modern_warfare_core.entity;
+
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.network.NetworkHandler;
+import com.example.modern_warfare_core.network.StartFpvControlPacket;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.NetworkHooks;
+import net.minecraftforge.network.PacketDistributor;
+
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public class FpvDroneEntity extends Entity {
+    public static final double MAX_RANGE = 220.0D;
+    public static final int MAX_BATTERY = 2800; // 140 seconds
+    public static double getMaxRange() {
+        return ModConfig.COMMON.fpvMaxRange.get();
+    }
+    public static int getMaxBattery() {
+        return ModConfig.COMMON.fpvMaxBattery.get();
+    }
+    private static final double IMPACT_DETONATE_SPEED = 0.34D;
+    private static final float EXPLOSION_RADIUS = 4.4F;
+
+    private static final EntityDataAccessor<Boolean> DATA_ARMED =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_HOVER =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_PILOTED =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Boolean> DATA_BOOSTING =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_BATTERY =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Float> DATA_BANK_ROLL =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Float> DATA_BANK_PITCH =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+
+    // Client-only transient flag set by ClientFpvHandler (avoids referencing client classes here)
+    public transient boolean clientControlled = false;
+
+    private float health = 6.0F;
+    private int lastControlTick = -100;
+    private UUID pilotUUID;
+
+    private boolean inputForward;
+    private boolean inputBackward;
+    private boolean inputLeft;
+    private boolean inputRight;
+    private boolean inputUp;
+    private boolean inputDown;
+    private boolean inputBoost;
+    private float targetYRot;
+    private float targetXRot;
+
+    private int lerpSteps;
+    private double lerpX;
+    private double lerpY;
+    private double lerpZ;
+    private double lerpYRot;
+    private double lerpXRot;
+
+    public FpvDroneEntity(EntityType<? extends FpvDroneEntity> type, Level level) {
+        super(type, level);
+        this.blocksBuilding = true;
+    }
+
+    public FpvDroneEntity(Level level, double x, double y, double z, @Nullable Player owner) {
+        this(ModernWarfareCore.FPV_DRONE_ENTITY.get(), level);
+        this.setPos(x, y, z);
+        if (owner != null) {
+            this.setOwnerUUID(owner.getUUID());
+            this.setYRot(owner.getYRot());
+            this.setXRot(Mth.clamp(owner.getXRot(), -45.0F, 45.0F));
+            this.targetYRot = this.getYRot();
+            this.targetXRot = this.getXRot();
+        }
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        this.entityData.define(DATA_ARMED, true);
+        this.entityData.define(DATA_HOVER, true);
+        this.entityData.define(DATA_PILOTED, false);
+        this.entityData.define(DATA_BOOSTING, false);
+        this.entityData.define(DATA_BATTERY, getMaxBattery());
+        this.entityData.define(DATA_BANK_ROLL, 0.0F);
+        this.entityData.define(DATA_BANK_PITCH, 0.0F);
+        this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+    }
+
+    @Override
+    protected float getEyeHeight(Pose pose, EntityDimensions dimensions) {
+        return 0.22F;
+    }
+
+    @Override
+    public boolean isPickable() {
+        return true;
+    }
+
+    @Override
+    public boolean canBeCollidedWith() {
+        return true;
+    }
+
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
+    public void setOwnerUUID(@Nullable UUID ownerUUID) {
+        this.entityData.set(DATA_OWNER_UUID, Optional.ofNullable(ownerUUID));
+    }
+
+    @Nullable
+    public UUID getOwnerUUID() {
+        return this.entityData.get(DATA_OWNER_UUID).orElse(null);
+    }
+
+    public boolean isOwnedBy(Player player) {
+        UUID owner = getOwnerUUID();
+        return owner != null && owner.equals(player.getUUID());
+    }
+
+    public boolean isArmed() {
+        return this.entityData.get(DATA_ARMED);
+    }
+
+    public void setArmed(boolean armed) {
+        this.entityData.set(DATA_ARMED, armed);
+    }
+
+    public boolean isHoverStabilize() {
+        return this.entityData.get(DATA_HOVER);
+    }
+
+    public void setHoverStabilize(boolean hover) {
+        this.entityData.set(DATA_HOVER, hover);
+    }
+
+    public boolean isPiloted() {
+        return this.entityData.get(DATA_PILOTED);
+    }
+
+    public boolean isBoosting() {
+        return this.entityData.get(DATA_BOOSTING);
+    }
+
+    public int getBattery() {
+        return this.entityData.get(DATA_BATTERY);
+    }
+
+    public float getBatteryPercent() {
+        return (float) getBattery() / (float) getMaxBattery();
+    }
+
+    public float getBankRoll() {
+        return this.entityData.get(DATA_BANK_ROLL);
+    }
+
+    public float getBankPitch() {
+        return this.entityData.get(DATA_BANK_PITCH);
+    }
+
+    public void setPiloted(boolean piloted) {
+        this.entityData.set(DATA_PILOTED, piloted);
+        if (!piloted) {
+            this.inputForward = false;
+            this.inputBackward = false;
+            this.inputLeft = false;
+            this.inputRight = false;
+            this.inputUp = false;
+            this.inputDown = false;
+            this.inputBoost = false;
+            this.entityData.set(DATA_BOOSTING, false);
+            if (!this.level().isClientSide && this.pilotUUID != null && this.level() instanceof ServerLevel serverLevel) {
+                Player pilot = serverLevel.getPlayerByUUID(this.pilotUUID);
+                if (pilot instanceof ServerPlayer serverPlayer) {
+                    NetworkHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
+                            new StartFpvControlPacket(this.getId(), false));
+                }
+            }
+            this.pilotUUID = null;
+        }
+    }
+
+    public void startPiloting(ServerPlayer player) {
+        this.pilotUUID = player.getUUID();
+        this.lastControlTick = this.tickCount;
+        this.targetYRot = this.getYRot();
+        this.targetXRot = this.getXRot();
+        this.entityData.set(DATA_PILOTED, true);
+        NetworkHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> player),
+                new StartFpvControlPacket(this.getId(), true));
+    }
+
+    public void applyControlInputs(ServerPlayer player, boolean forward, boolean backward, boolean left, boolean right,
+                                   boolean up, boolean down, boolean boost, float yRot, float xRot) {
+        this.pilotUUID = player.getUUID();
+        this.lastControlTick = this.tickCount;
+        this.inputForward = forward;
+        this.inputBackward = backward;
+        this.inputLeft = left;
+        this.inputRight = right;
+        this.inputUp = up;
+        this.inputDown = down;
+        this.inputBoost = boost;
+        this.targetYRot = yRot;
+        this.targetXRot = Mth.clamp(xRot, -85.0F, 85.0F);
+        this.entityData.set(DATA_PILOTED, true);
+    }
+
+    public void toggleArmed(ServerPlayer player) {
+        boolean next = !isArmed();
+        setArmed(next);
+        player.displayClientMessage(Component.translatable(
+                next ? "message.modern_warfare_core.drone_armed" : "message.modern_warfare_core.drone_disarmed"), true);
+    }
+
+    public void toggleHoverStabilize(ServerPlayer player) {
+        boolean next = !isHoverStabilize();
+        setHoverStabilize(next);
+        player.displayClientMessage(Component.translatable(
+                next ? "message.modern_warfare_core.drone_hover_on" : "message.modern_warfare_core.drone_hover_off"), true);
+    }
+
+    public void triggerManualDetonation(@Nullable Player trigger) {
+        if (!this.level().isClientSide) {
+            if (isArmed()) {
+                explode(true);
+            } else if (trigger != null) {
+                trigger.displayClientMessage(Component.translatable("message.modern_warfare_core.drone_safety_on"), true);
+            }
+        }
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) {
+            return false;
+        }
+        this.health -= amount;
+        this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.35F, 1.8F);
+        if (this.health <= 0.0F) {
+            if (isArmed()) {
+                explode(true);
+            } else {
+                disconnectPilot("message.modern_warfare_core.drone_destroyed");
+                this.discard();
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
+        this.lerpX = x;
+        this.lerpY = y;
+        this.lerpZ = z;
+        this.lerpYRot = yRot;
+        this.lerpXRot = xRot;
+        this.lerpSteps = 3;
+    }
+
+    private void tickLerp() {
+        if (this.lerpSteps > 0) {
+            double d0 = this.getX() + (this.lerpX - this.getX()) / (double) this.lerpSteps;
+            double d1 = this.getY() + (this.lerpY - this.getY()) / (double) this.lerpSteps;
+            double d2 = this.getZ() + (this.lerpZ - this.getZ()) / (double) this.lerpSteps;
+            this.setPos(d0, d1, d2);
+            if (!this.clientControlled) {
+                double dYaw = Mth.wrapDegrees(this.lerpYRot - (double) this.getYRot());
+                this.setYRot((float) ((double) this.getYRot() + dYaw / (double) this.lerpSteps));
+                this.setXRot((float) ((double) this.getXRot() + (this.lerpXRot - (double) this.getXRot()) / (double) this.lerpSteps));
+            }
+            this.lerpSteps--;
+        }
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+
+        if (this.level().isClientSide) {
+            tickLerp();
+            spawnClientEffects();
+            return;
+        }
+
+        // Server-side pilot validation & telemetry checks
+        if (isPiloted()) {
+            Player pilot = this.pilotUUID != null && this.level() instanceof ServerLevel sl
+                    ? sl.getPlayerByUUID(this.pilotUUID)
+                    : null;
+
+            if (pilot == null || !pilot.isAlive() || (this.tickCount - this.lastControlTick) > 20) {
+                setPiloted(false);
+            } else if (            pilot.distanceToSqr(this) > getMaxRange() * getMaxRange()) {
+                disconnectPilot("message.modern_warfare_core.drone_signal_lost");
+            } else if (pilot.hurtTime > 0) {
+                disconnectPilot("message.modern_warfare_core.drone_operator_hit");
+            }
+        }
+
+        int battery = getBattery();
+        boolean hasPower = battery > 0;
+
+        if (isPiloted() && hasPower) {
+            this.setYRot(this.targetYRot);
+            this.setXRot(this.targetXRot);
+            this.yRotO = this.getYRot();
+            this.xRotO = this.getXRot();
+
+            float yawRad = (float) Math.toRadians(this.getYRot());
+            Vec3 look3D = this.calculateViewVector(this.getXRot(), this.getYRot());
+            Vec3 rightVec = new Vec3(Math.cos(yawRad), 0.0D, Math.sin(yawRad));
+
+            boolean boosting = this.inputBoost && (this.inputForward || this.inputBackward || this.inputLeft || this.inputRight);
+            this.entityData.set(DATA_BOOSTING, boosting);
+
+            double speed = boosting ? 0.96D : 0.58D;
+            Vec3 thrust = Vec3.ZERO;
+
+            if (this.inputForward) thrust = thrust.add(look3D);
+            if (this.inputBackward) thrust = thrust.subtract(look3D);
+            if (this.inputRight) thrust = thrust.add(rightVec);
+            if (this.inputLeft) thrust = thrust.subtract(rightVec);
+            if (this.inputUp) thrust = thrust.add(0.0D, 0.85D, 0.0D);
+            if (this.inputDown) thrust = thrust.add(0.0D, -0.85D, 0.0D);
+
+            Vec3 currentMotion = this.getDeltaMovement();
+            if (thrust.lengthSqr() > 1.0E-5D) {
+                Vec3 desired = thrust.normalize().scale(speed);
+                this.setDeltaMovement(currentMotion.lerp(desired, boosting ? 0.30D : 0.24D));
+            } else {
+                double drag = isHoverStabilize() ? 0.78D : 0.94D;
+                Vec3 damped = currentMotion.scale(drag);
+                if (!isHoverStabilize()) {
+                    damped = damped.add(0.0D, -0.025D, 0.0D);
+                }
+                if (damped.lengthSqr() < 1.0E-5D) {
+                    damped = Vec3.ZERO;
+                }
+                this.setDeltaMovement(damped);
+            }
+
+            float targetPitchBank = (this.inputForward ? -22.0F : (this.inputBackward ? 18.0F : 0.0F)) * (boosting ? 1.35F : 1.0F);
+            float targetRollBank = (this.inputRight ? 24.0F : (this.inputLeft ? -24.0F : 0.0F)) * (boosting ? 1.25F : 1.0F);
+            this.entityData.set(DATA_BANK_PITCH, Mth.lerp(0.25F, getBankPitch(), targetPitchBank));
+            this.entityData.set(DATA_BANK_ROLL, Mth.lerp(0.25F, getBankRoll(), targetRollBank));
+
+            int drain = boosting ? 2 : 1;
+            int nextBattery = Math.max(0, battery - drain);
+            this.entityData.set(DATA_BATTERY, nextBattery);
+            if (nextBattery == 0) {
+                disconnectPilot("message.modern_warfare_core.drone_battery_empty");
+            }
+        } else {
+            this.entityData.set(DATA_BOOSTING, false);
+            this.entityData.set(DATA_BANK_PITCH, Mth.lerp(0.2F, getBankPitch(), 0.0F));
+            this.entityData.set(DATA_BANK_ROLL, Mth.lerp(0.2F, getBankRoll(), 0.0F));
+
+            Vec3 motion = this.getDeltaMovement();
+            if (!hasPower || (!isHoverStabilize() && !this.onGround())) {
+                motion = motion.add(0.0D, -0.04D, 0.0D);
+            }
+            motion = motion.scale(0.86D);
+            if (motion.lengthSqr() < 1.0E-5D) {
+                motion = Vec3.ZERO;
+            }
+            this.setDeltaMovement(motion);
+        }
+
+        Vec3 preMovePos = this.position().add(0.0D, 0.2D, 0.0D);
+        Vec3 preMoveMotion = this.getDeltaMovement();
+        double preMoveSpeed = preMoveMotion.length();
+
+        // Swept block raycast to prevent tunneling through thin blocks at boost speed
+        if (isArmed() && this.tickCount > 15 && preMoveSpeed >= IMPACT_DETONATE_SPEED) {
+            HitResult rayHit = this.level().clip(new ClipContext(
+                    preMovePos, preMovePos.add(preMoveMotion),
+                    ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            if (rayHit.getType() == HitResult.Type.BLOCK) {
+                this.setPos(rayHit.getLocation().x, rayHit.getLocation().y, rayHit.getLocation().z);
+                explode(true);
+                return;
+            }
+        }
+
+        this.move(MoverType.SELF, preMoveMotion);
+
+        // Swept entity impact detection
+        if (isArmed() && this.tickCount > 12 && preMoveSpeed > 0.22D) {
+            AABB hitBox = this.getBoundingBox().expandTowards(preMoveMotion).inflate(0.22D);
+            List<LivingEntity> hitEntities = this.level().getEntitiesOfClass(LivingEntity.class, hitBox,
+                    e -> e.isAlive() && (!e.getUUID().equals(getOwnerUUID()) || this.tickCount > 30));
+            if (!hitEntities.isEmpty()) {
+                explode(true);
+                return;
+            }
+        }
+
+        // Block collision detonation
+        if (this.horizontalCollision || this.verticalCollision) {
+            if (isArmed() && this.tickCount > 15 && preMoveSpeed >= IMPACT_DETONATE_SPEED) {
+                explode(true);
+                return;
+            }
+            this.setDeltaMovement(this.getDeltaMovement().scale(0.35D));
+        }
+
+        if (!isPiloted() && this.tickCount - this.lastControlTick > 6000) {
+            this.discard();
+        }
+    }
+
+    private void spawnClientEffects() {
+        boolean powered = getBattery() > 0;
+        if (!powered && this.tickCount % 4 == 0) {
+            this.level().addParticle(ParticleTypes.SMOKE, this.getX(), this.getY() + 0.25D, this.getZ(), 0.0D, 0.02D, 0.0D);
+        } else if (isBoosting()) {
+            this.level().addParticle(ParticleTypes.CLOUD, this.getX(), this.getY() + 0.1D, this.getZ(),
+                    (this.random.nextDouble() - 0.5D) * 0.05D, -0.05D, (this.random.nextDouble() - 0.5D) * 0.05D);
+        } else if (isPiloted() && this.tickCount % 3 == 0) {
+            this.level().addParticle(ParticleTypes.POOF, this.getX(), this.getY() + 0.1D, this.getZ(), 0.0D, -0.03D, 0.0D);
+        }
+    }
+
+    private void disconnectPilot(String translationKey) {
+        if (!this.level().isClientSide && this.pilotUUID != null && this.level() instanceof ServerLevel sl) {
+            Player pilot = sl.getPlayerByUUID(this.pilotUUID);
+            if (pilot instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.translatable(translationKey), true);
+            }
+        }
+        setPiloted(false);
+    }
+
+    public void explode(boolean dealShapedDamage) {
+        if (!this.level().isClientSide && !this.isRemoved()) {
+            if (isPiloted()) {
+                disconnectPilot("message.modern_warfare_core.drone_detonated");
+            } else {
+                setPiloted(false);
+            }
+            if (dealShapedDamage) {
+                AABB blastArea = this.getBoundingBox().inflate(4.0D);
+                for (LivingEntity target : this.level().getEntitiesOfClass(LivingEntity.class, blastArea)) {
+                    double dist = target.distanceTo(this);
+                    if (dist < 4.5D) {
+                        float dmg = (float) (26.0D * (1.0D - dist / 4.8D));
+                        target.hurt(this.damageSources().explosion(this, null), Math.max(5.0F, dmg));
+                    }
+                }
+            }
+            float radius = ModConfig.COMMON.fpvExplosionRadius.get().floatValue();
+            this.level().explode(this, this.getX(), this.getY(), this.getZ(), radius, Level.ExplosionInteraction.TNT);
+            this.discard();
+        }
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag compound) {
+        UUID owner = getOwnerUUID();
+        if (owner != null) {
+            compound.putUUID("OwnerUUID", owner);
+        }
+        compound.putBoolean("Armed", isArmed());
+        compound.putBoolean("Hover", isHoverStabilize());
+        compound.putInt("Battery", getBattery());
+        compound.putFloat("Health", this.health);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag compound) {
+        if (compound.hasUUID("OwnerUUID")) {
+            setOwnerUUID(compound.getUUID("OwnerUUID"));
+        }
+        if (compound.contains("Armed")) {
+            setArmed(compound.getBoolean("Armed"));
+        }
+        if (compound.contains("Hover")) {
+            setHoverStabilize(compound.getBoolean("Hover"));
+        }
+        if (compound.contains("Battery")) {
+            this.entityData.set(DATA_BATTERY, compound.getInt("Battery"));
+        }
+        if (compound.contains("Health")) {
+            this.health = compound.getFloat("Health");
+        }
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getAddEntityPacket() {
+        return NetworkHooks.getEntitySpawningPacket(this);
+    }
+}

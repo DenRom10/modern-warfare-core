@@ -1,0 +1,9 @@
+{
+  "replace": false,
+  "values": [
+    "modern_warfare_core:air_defense_turret",
+    "modern_warfare_core:cruise_launcher",
+    "modern_warfare_core:ballistic_launcher",
+    "modern_warfare_core:shahed_launcher"
+  ]
+}

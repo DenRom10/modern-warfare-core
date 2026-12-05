@@ -1,0 +1,117 @@
+{
+  "textures": {
+    "tube": "modern_warfare_core:item/missile_launcher_3d",
+    "particle": "modern_warfare_core:item/missile_launcher"
+  },
+  "elements": [
+    {
+      "name": "launch_tube",
+      "from": [6, 7, 0],
+      "to": [10, 11, 16],
+      "faces": {
+        "north": { "uv": [0, 0, 4, 3], "texture": "#tube" },
+        "south": { "uv": [0, 0, 4, 3], "texture": "#tube" },
+        "up":    { "uv": [0, 5, 16, 11], "texture": "#tube" },
+        "down":  { "uv": [0, 5, 16, 11], "texture": "#tube" },
+        "west":  { "uv": [0, 5, 16, 11], "texture": "#tube" },
+        "east":  { "uv": [0, 5, 16, 11], "texture": "#tube" }
+      }
+    },
+    {
+      "name": "muzzle_cap",
+      "from": [5.5, 6.5, -1],
+      "to": [10.5, 11.5, 1.5],
+      "faces": {
+        "north": { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "south": { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "up":    { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "down":  { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "west":  { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "east":  { "uv": [0, 0, 5, 3], "texture": "#tube" }
+      }
+    },
+    {
+      "name": "caution_ring",
+      "from": [5.8, 6.8, 2.5],
+      "to": [10.2, 11.2, 4.0],
+      "faces": {
+        "north": { "uv": [0, 3, 5, 5], "texture": "#tube" },
+        "south": { "uv": [0, 3, 5, 5], "texture": "#tube" },
+        "up":    { "uv": [0, 3, 5, 5], "texture": "#tube" },
+        "down":  { "uv": [0, 3, 5, 5], "texture": "#tube" },
+        "west":  { "uv": [0, 3, 5, 5], "texture": "#tube" },
+        "east":  { "uv": [0, 3, 5, 5], "texture": "#tube" }
+      }
+    },
+    {
+      "name": "rear_breech",
+      "from": [5.5, 6.5, 14.5],
+      "to": [10.5, 11.5, 17],
+      "faces": {
+        "north": { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "south": { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "up":    { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "down":  { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "west":  { "uv": [0, 0, 5, 3], "texture": "#tube" },
+        "east":  { "uv": [0, 0, 5, 3], "texture": "#tube" }
+      }
+    },
+    {
+      "name": "clu_sight_unit",
+      "from": [3.5, 5.5, 4.5],
+      "to": [6.5, 9.5, 9.5],
+      "faces": {
+        "north": { "uv": [0, 14, 4, 16], "texture": "#tube" },
+        "south": { "uv": [0, 11, 4, 14], "texture": "#tube" },
+        "up":    { "uv": [0, 11, 5, 14], "texture": "#tube" },
+        "down":  { "uv": [0, 11, 5, 14], "texture": "#tube" },
+        "west":  { "uv": [0, 11, 5, 14], "texture": "#tube" },
+        "east":  { "uv": [0, 11, 5, 14], "texture": "#tube" }
+      }
+    },
+    {
+      "name": "handgrip",
+      "from": [7.2, 3.5, 6.5],
+      "to": [8.8, 7.0, 8.2],
+      "faces": {
+        "north": { "uv": [0, 0, 2, 3], "texture": "#tube" },
+        "south": { "uv": [0, 0, 2, 3], "texture": "#tube" },
+        "down":  { "uv": [0, 0, 2, 2], "texture": "#tube" },
+        "west":  { "uv": [0, 0, 2, 3], "texture": "#tube" },
+        "east":  { "uv": [0, 0, 2, 3], "texture": "#tube" }
+      }
+    }
+  ],
+  "display": {
+    "thirdperson_righthand": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 2.0, -1.5],
+      "scale": [0.95, 0.95, 0.95]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 2.0, -1.5],
+      "scale": [0.95, 0.95, 0.95]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, -8, 0],
+      "translation": [1.5, 2.0, -1.5],
+      "scale": [0.85, 0.85, 0.85]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 8, 0],
+      "translation": [1.5, 2.0, -1.5],
+      "scale": [0.85, 0.85, 0.85]
+    },
+    "gui": {
+      "rotation": [28, 135, 0],
+      "translation": [0, 0, 0],
+      "scale": [0.85, 0.85, 0.85]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 2, 0],
+      "scale": [0.65, 0.65, 0.65]
+    }
+  }
+}

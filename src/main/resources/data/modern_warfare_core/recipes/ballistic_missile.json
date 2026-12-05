@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " T ",
+    "TIT",
+    "RBR"
+  ],
+  "key": {
+    "T": { "item": "minecraft:tnt" },
+    "I": { "item": "minecraft:iron_block" },
+    "R": { "item": "minecraft:redstone_block" },
+    "B": { "item": "minecraft:firework_rocket" }
+  },
+  "result": {
+    "item": "modern_warfare_core:ballistic_missile",
+    "count": 1
+  }
+}

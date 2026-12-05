@@ -1,0 +1,20 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "shell": "modern_warfare_core:item/ballistic_missile",
+    "particle": "modern_warfare_core:item/ballistic_missile"
+  },
+  "display": {
+    "gui":{"rotation":[30,225,0],"translation":[0,1,0],"scale":[0.58,0.58,0.58]},
+    "ground":{"rotation":[90,0,0],"translation":[0,3,0],"scale":[0.5,0.5,0.5]},
+    "thirdperson_righthand":{"rotation":[90,0,0],"translation":[0,4,1],"scale":[0.5,0.5,0.5]},
+    "firstperson_righthand":{"rotation":[90,-15,0],"translation":[2,4,0],"scale":[0.45,0.45,0.45]}
+  },
+  "elements":[
+    {"name":"body","from":[7,1,2],"to":[9,15,14],"faces":{"down":{"texture":"#shell"},"up":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"},"west":{"texture":"#shell"},"east":{"texture":"#shell"}}},
+    {"name":"cone","from":[7.2,15,5],"to":[8.8,18,11],"faces":{"down":{"texture":"#shell"},"up":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"},"west":{"texture":"#shell"},"east":{"texture":"#shell"}}},
+    {"name":"fin_top","from":[7.5,1,14],"to":[8.5,5,16],"faces":{"up":{"texture":"#shell"},"down":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"}}},
+    {"name":"fin_left","from":[9,1,14],"to":[12,3,16],"faces":{"east":{"texture":"#shell"},"west":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"}}},
+    {"name":"fin_right","from":[4,1,14],"to":[7,3,16],"faces":{"east":{"texture":"#shell"},"west":{"texture":"#shell"},"north":{"texture":"#shell"},"south":{"texture":"#shell"}}}
+  ]
+}

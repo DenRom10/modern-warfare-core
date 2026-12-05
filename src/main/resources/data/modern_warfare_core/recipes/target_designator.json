@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " L ",
+    "IGR",
+    " C "
+  ],
+  "key": {
+    "L": { "item": "minecraft:lightning_rod" },
+    "I": { "item": "minecraft:iron_ingot" },
+    "G": { "item": "minecraft:glass_pane" },
+    "R": { "item": "minecraft:redstone" },
+    "C": { "item": "minecraft:compass" }
+  },
+  "result": {
+    "item": "modern_warfare_core:target_designator",
+    "count": 1
+  }
+}

@@ -1,0 +1,83 @@
+package com.example.modern_warfare_core.network;
+
+import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraftforge.network.NetworkEvent;
+import net.minecraft.util.Mth;
+
+import java.util.function.Supplier;
+
+public class DroneControlPacket {
+    private final int droneId;
+    private final boolean forward;
+    private final boolean backward;
+    private final boolean left;
+    private final boolean right;
+    private final boolean up;
+    private final boolean down;
+    private final boolean boost;
+    private final float yRot;
+    private final float xRot;
+
+    public DroneControlPacket(int droneId, boolean forward, boolean backward, boolean left, boolean right,
+                              boolean up, boolean down, boolean boost, float yRot, float xRot) {
+        this.droneId = droneId;
+        this.forward = forward;
+        this.backward = backward;
+        this.left = left;
+        this.right = right;
+        this.up = up;
+        this.down = down;
+        this.boost = boost;
+        this.yRot = yRot;
+        this.xRot = xRot;
+    }
+
+    public static void encode(DroneControlPacket msg, FriendlyByteBuf buf) {
+        buf.writeInt(msg.droneId);
+        buf.writeBoolean(msg.forward);
+        buf.writeBoolean(msg.backward);
+        buf.writeBoolean(msg.left);
+        buf.writeBoolean(msg.right);
+        buf.writeBoolean(msg.up);
+        buf.writeBoolean(msg.down);
+        buf.writeBoolean(msg.boost);
+        buf.writeFloat(msg.yRot);
+        buf.writeFloat(msg.xRot);
+    }
+
+    public static DroneControlPacket decode(FriendlyByteBuf buf) {
+        return new DroneControlPacket(
+                buf.readInt(),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                buf.readBoolean(),
+                Mth.wrapDegrees(buf.readFloat()),
+                Mth.clamp(buf.readFloat(), -85.0F, 85.0F)
+        );
+    }
+
+    public static void handle(DroneControlPacket msg, Supplier<NetworkEvent.Context> contextSupplier) {
+        NetworkEvent.Context context = contextSupplier.get();
+        context.enqueueWork(() -> {
+            ServerPlayer player = context.getSender();
+            if (player == null) return;
+            if (!Float.isFinite(msg.yRot) || !Float.isFinite(msg.xRot)) return;
+            Entity entity = player.level().getEntity(msg.droneId);
+            if (entity instanceof FpvDroneEntity drone && drone.isOwnedBy(player)
+                    && player.distanceToSqr(drone) <= FpvDroneEntity.getMaxRange() * FpvDroneEntity.getMaxRange()) {
+                drone.applyControlInputs(
+                        player, msg.forward, msg.backward, msg.left, msg.right,
+                        msg.up, msg.down, msg.boost, msg.yRot, msg.xRot
+                );
+            }
+        });
+        context.setPacketHandled(true);
+    }
+}

@@ -1,0 +1,310 @@
+package com.example.modern_warfare_core.block;
+
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.combat.TargetClassifier;
+import com.example.modern_warfare_core.entity.BallisticMissileEntity;
+import com.example.modern_warfare_core.entity.CruiseMissileEntity;
+import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.GuidedMissileEntity;
+import com.example.modern_warfare_core.entity.InterceptorProjectileEntity;
+import com.example.modern_warfare_core.entity.ShahedDroneEntity;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.monster.Phantom;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.scores.Team;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+public class AirDefenseTurretBlockEntity extends BlockEntity {
+    public static final double SCAN_RADIUS = 96.0D;
+    public static final int MAX_POD_AMMO = 4;
+    public static int getMaxPodAmmo() { return ModConfig.COMMON.turretMaxAmmo.get(); }
+    public static double getScanRadius() { return ModConfig.COMMON.turretScanRadius.get(); }
+
+    public enum TurretMode {
+        IFF_ANTI_AIR("message.modern_warfare_core.turret_mode.iff"),
+        ALL_AIR("message.modern_warfare_core.turret_mode.all_air"),
+        TOTAL_DEFENSE("message.modern_warfare_core.turret_mode.total"),
+        STANDBY("message.modern_warfare_core.turret_mode.standby");
+
+        public final String translationKey;
+
+        TurretMode(String translationKey) {
+            this.translationKey = translationKey;
+        }
+
+        public TurretMode next() {
+            TurretMode[] vals = values();
+            return vals[(this.ordinal() + 1) % vals.length];
+        }
+    }
+
+    private UUID ownerUUID;
+    private TurretMode mode = TurretMode.IFF_ANTI_AIR;
+    private int ammoInPod = getMaxPodAmmo();
+    private int fireCooldown = 0;
+    private int reloadTimer = 0;
+    private int interceptCount = 0;
+    private boolean hasActiveTarget = false;
+    private final Map<UUID, Long> engagedTargets = new HashMap<>();
+
+    private float targetYaw = 0.0F;
+    private float targetPitch = -15.0F;
+
+    public float clientYaw = 0.0F;
+    public float prevClientYaw = 0.0F;
+    public float clientPitch = -15.0F;
+    public float prevClientPitch = -15.0F;
+    public float radarAngle = 0.0F;
+    public float prevRadarAngle = 0.0F;
+
+    public AirDefenseTurretBlockEntity(BlockPos pos, BlockState state) {
+        super(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), pos, state);
+    }
+
+    public void setOwnerUUID(@Nullable UUID ownerUUID) {
+        this.ownerUUID = ownerUUID;
+        setChanged();
+    }
+
+    public TurretMode getMode() {
+        return mode;
+    }
+
+    public int getAmmoInPod() {
+        return ammoInPod;
+    }
+
+    public void recordIntercept(UUID targetId) {
+        this.interceptCount++;
+        this.engagedTargets.remove(targetId);
+        this.setChanged();
+        syncToClients();
+    }
+
+    public void handleInteract(Player player) {
+        if (!player.isShiftKeyDown() && (ownerUUID == null || ownerUUID.equals(player.getUUID()))) {
+            this.mode = this.mode.next();
+            this.setChanged();
+            syncToClients();
+            if (this.level != null) {
+                this.level.playSound(null, this.worldPosition, SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.BLOCKS, 0.7F, 1.3F);
+            }
+        }
+        player.displayClientMessage(Component.translatable("message.modern_warfare_core.turret_status",
+                Component.translatable(this.mode.translationKey), this.ammoInPod, getMaxPodAmmo(), this.interceptCount), true);
+    }
+
+    public static void clientTick(Level level, BlockPos pos, BlockState state, AirDefenseTurretBlockEntity be) {
+        be.prevClientYaw = be.clientYaw;
+        be.prevClientPitch = be.clientPitch;
+        be.prevRadarAngle = be.radarAngle;
+
+        boolean poweredOff = level.hasNeighborSignal(pos) || be.mode == TurretMode.STANDBY;
+        if (!poweredOff) {
+            be.radarAngle = (be.radarAngle + 7.5F) % 360.0F;
+        }
+
+        if (be.hasActiveTarget && !poweredOff) {
+            float diffYaw = Mth.wrapDegrees(be.targetYaw - be.clientYaw);
+            be.clientYaw = Mth.wrapDegrees(be.clientYaw + Mth.clamp(diffYaw, -18.0F, 18.0F));
+            be.clientPitch = Mth.lerp(0.25F, be.clientPitch, be.targetPitch);
+        } else if (!poweredOff) {
+            be.clientYaw = Mth.wrapDegrees(be.clientYaw + 1.2F);
+            be.clientPitch = Mth.lerp(0.08F, be.clientPitch, -18.0F);
+        }
+    }
+
+    public static void serverTick(Level level, BlockPos pos, BlockState state, AirDefenseTurretBlockEntity be) {
+        if (be.fireCooldown > 0) be.fireCooldown--;
+
+        long now = level.getGameTime();
+        Iterator<Map.Entry<UUID, Long>> it = be.engagedTargets.entrySet().iterator();
+        while (it.hasNext()) {
+            if (it.next().getValue() <= now) {
+                it.remove();
+            }
+        }
+
+        if (be.ammoInPod < getMaxPodAmmo()) {
+            be.reloadTimer++;
+            int reloadInterval = be.ammoInPod == 0 ? ModConfig.COMMON.turretReloadTicks.get() * 3
+                    : ModConfig.COMMON.turretReloadTicks.get();
+            if (be.reloadTimer >= reloadInterval) {
+                be.reloadTimer = 0;
+                be.ammoInPod++;
+                be.setChanged();
+                be.syncToClients();
+            }
+        } else {
+            be.reloadTimer = 0;
+        }
+
+        if (level.hasNeighborSignal(pos) || be.mode == TurretMode.STANDBY) {
+            if (be.hasActiveTarget) {
+                be.hasActiveTarget = false;
+                be.syncToClients();
+            }
+            return;
+        }
+
+        Vec3 turretEye = new Vec3(pos.getX() + 0.5D, pos.getY() + 0.95D, pos.getZ() + 0.5D);
+        AABB searchBox = new AABB(pos).inflate(getScanRadius());
+        List<Entity> candidates = level.getEntitiesOfClass(Entity.class, searchBox,
+                e -> be.isValidTarget(level, turretEye, e));
+
+        if (candidates.isEmpty()) {
+            if (be.hasActiveTarget) {
+                be.hasActiveTarget = false;
+                be.syncToClients();
+            }
+            return;
+        }
+
+        // Prioritize unengaged missiles first, then drones, then mobs
+        Entity target = candidates.stream()
+                .min(Comparator
+                        .<Entity>comparingInt(e -> be.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
+                        .thenComparingInt(e -> (e instanceof BallisticMissileEntity || e instanceof CruiseMissileEntity || e instanceof GuidedMissileEntity)
+                                ? 0 : ((e instanceof ShahedDroneEntity || e instanceof FpvDroneEntity) ? 1 : 2))
+                        .thenComparingDouble(e -> e.distanceToSqr(turretEye)))
+                .orElse(null);
+
+        if (target == null) return;
+
+        Vec3 targetCenter = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+        Vec3 dir = targetCenter.subtract(turretEye);
+        double horiz = Math.sqrt(dir.x * dir.x + dir.z * dir.z);
+        be.targetYaw = (float) (Mth.atan2(-dir.x, dir.z) * (180.0D / Math.PI));
+        be.targetPitch = Mth.clamp((float) (Mth.atan2(-dir.y, horiz) * (180.0D / Math.PI)), -80.0F, 15.0F);
+        be.hasActiveTarget = true;
+
+        boolean alreadyTracked = be.engagedTargets.containsKey(target.getUUID());
+        if (!alreadyTracked && be.fireCooldown <= 0 && be.ammoInPod > 0) {
+            be.fireCooldown = ModConfig.COMMON.turretFireCooldown.get();
+            be.ammoInPod--;
+            be.engagedTargets.put(target.getUUID(), now + 24L);
+
+            Vec3 spawnPos = turretEye.add(dir.normalize().scale(0.65D)).add(0.0D, 0.3D, 0.0D);
+            InterceptorProjectileEntity interceptor = new InterceptorProjectileEntity(
+                    level, spawnPos.x, spawnPos.y, spawnPos.z, target, pos
+            );
+            level.addFreshEntity(interceptor);
+
+            level.playSound(null, pos, SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.BLOCKS, 1.2F, 1.55F);
+            be.setChanged();
+        }
+
+        if (now % 3 == 0) {
+            be.syncToClients();
+        }
+    }
+
+    private boolean isOwnerFriendly(Level level, UUID droneOwner) {
+        if (this.ownerUUID == null || !(level instanceof ServerLevel serverLevel)) return false;
+        Player turretOwner = serverLevel.getPlayerByUUID(this.ownerUUID);
+        Player targetOwner = serverLevel.getPlayerByUUID(droneOwner);
+        if (turretOwner == null || targetOwner == null) return false;
+        Team turretTeam = turretOwner.getTeam();
+        return turretTeam != null && turretTeam.isAlliedTo(targetOwner.getTeam());
+    }
+
+    private boolean isValidTarget(Level level, Vec3 turretEye, Entity entity) {
+        if (!entity.isAlive()) return false;
+
+        boolean validType = false;
+        if (TargetClassifier.isMissile(entity) || entity instanceof ShahedDroneEntity) {
+            validType = true;
+        } else if (entity instanceof FpvDroneEntity drone) {
+            if (this.mode == TurretMode.ALL_AIR) {
+                validType = true;
+            } else {
+                UUID droneOwner = drone.getOwnerUUID();
+                validType = droneOwner != null && !isOwnerFriendly(level, droneOwner);
+            }
+        } else if (this.mode == TurretMode.TOTAL_DEFENSE) {
+            if (entity instanceof Phantom || entity instanceof Ghast || entity instanceof Blaze) {
+                validType = true;
+            }
+        }
+
+        if (!validType) return false;
+
+        Vec3 targetCenter = entity.position().add(0.0D, entity.getBbHeight() * 0.5D, 0.0D);
+        HitResult hit = level.clip(new ClipContext(turretEye, targetCenter, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, null));
+        return hit.getType() == HitResult.Type.MISS || hit.getLocation().distanceToSqr(targetCenter) < 6.0D;
+    }
+
+    private void syncToClients() {
+        if (this.level != null && !this.level.isClientSide) {
+            BlockState state = getBlockState();
+            this.level.sendBlockUpdated(this.worldPosition, state, state, 3);
+        }
+    }
+
+    @Override
+    protected void saveAdditional(CompoundTag tag) {
+        super.saveAdditional(tag);
+        if (this.ownerUUID != null) tag.putUUID("OwnerUUID", this.ownerUUID);
+        tag.putInt("Mode", this.mode.ordinal());
+        tag.putInt("Ammo", this.ammoInPod);
+        tag.putInt("Intercepts", this.interceptCount);
+        tag.putFloat("TargetYaw", this.targetYaw);
+        tag.putFloat("TargetPitch", this.targetPitch);
+        tag.putBoolean("HasTarget", this.hasActiveTarget);
+    }
+
+    @Override
+    public void load(CompoundTag tag) {
+        super.load(tag);
+        if (tag.hasUUID("OwnerUUID")) this.ownerUUID = tag.getUUID("OwnerUUID");
+        if (tag.contains("Mode")) {
+            TurretMode[] vals = TurretMode.values();
+            this.mode = vals[Math.floorMod(tag.getInt("Mode"), vals.length)];
+        }
+        if (tag.contains("Ammo")) this.ammoInPod = Mth.clamp(tag.getInt("Ammo"), 0, getMaxPodAmmo());
+        if (tag.contains("Intercepts")) this.interceptCount = tag.getInt("Intercepts");
+        if (tag.contains("TargetYaw")) this.targetYaw = tag.getFloat("TargetYaw");
+        if (tag.contains("TargetPitch")) this.targetPitch = tag.getFloat("TargetPitch");
+        this.hasActiveTarget = tag.getBoolean("HasTarget");
+    }
+
+    @Override
+    public CompoundTag getUpdateTag() {
+        CompoundTag tag = new CompoundTag();
+        saveAdditional(tag);
+        return tag;
+    }
+
+    @Nullable
+    @Override
+    public Packet<ClientGamePacketListener> getUpdatePacket() {
+        return ClientboundBlockEntityDataPacket.create(this);
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "parent": "block/block",
+  "textures": {
+    "carbon": "modern_warfare_core:item/fpv_drone",
+    "particle": "modern_warfare_core:item/fpv_drone"
+  },
+  "display": {
+    "gui": {"rotation":[30,225,0],"translation":[0,2,0],"scale":[0.72,0.72,0.72]},
+    "ground":{"translation":[0,3,0],"scale":[0.55,0.55,0.55]},
+    "thirdperson_righthand":{"rotation":[75,45,0],"translation":[0,4,1],"scale":[0.55,0.55,0.55]},
+    "firstperson_righthand":{"rotation":[0,225,0],"translation":[2,4,0],"scale":[0.45,0.45,0.45]}
+  },
+  "elements": [
+    {"name":"core","from":[4,6,4],"to":[12,8,12],"faces":{"down":{"texture":"#carbon"},"up":{"texture":"#carbon"},"north":{"texture":"#carbon"},"south":{"texture":"#carbon"},"west":{"texture":"#carbon"},"east":{"texture":"#carbon"}}},
+    {"name":"battery","from":[5.5,8,5],"to":[10.5,11,11],"faces":{"down":{"texture":"#carbon"},"up":{"texture":"#carbon"},"north":{"texture":"#carbon"},"south":{"texture":"#carbon"},"west":{"texture":"#carbon"},"east":{"texture":"#carbon"}}},
+    {"name":"arm_front","from":[3,6.5,1],"to":[13,7.5,3],"faces":{"north":{"texture":"#carbon"},"south":{"texture":"#carbon"},"up":{"texture":"#carbon"},"down":{"texture":"#carbon"}}},
+    {"name":"arm_back","from":[3,6.5,13],"to":[13,7.5,15],"faces":{"north":{"texture":"#carbon"},"south":{"texture":"#carbon"},"up":{"texture":"#carbon"},"down":{"texture":"#carbon"}}},
+    {"name":"camera","from":[6.5,6.5,1],"to":[9.5,9.5,4],"faces":{"down":{"texture":"#carbon"},"up":{"texture":"#carbon"},"north":{"texture":"#carbon"},"south":{"texture":"#carbon"},"west":{"texture":"#carbon"},"east":{"texture":"#carbon"}}}
+  ]
+}

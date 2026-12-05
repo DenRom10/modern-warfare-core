@@ -1,0 +1,242 @@
+package com.example.modern_warfare_core;
+
+import com.example.modern_warfare_core.block.*;
+import com.example.modern_warfare_core.entity.*;
+import com.example.modern_warfare_core.item.*;
+import com.example.modern_warfare_core.network.NetworkHandler;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.ModLoadingContext;
+import net.minecraftforge.fml.config.ModConfig;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.RegistryObject;
+
+@Mod(ModernWarfareCore.MOD_ID)
+public class ModernWarfareCore {
+    public static final String MOD_ID = "modern_warfare_core";
+
+    public static final DeferredRegister<Item> ITEMS = DeferredRegister.create(ForgeRegistries.ITEMS, MOD_ID);
+    public static final DeferredRegister<Block> BLOCKS = DeferredRegister.create(ForgeRegistries.BLOCKS, MOD_ID);
+    public static final DeferredRegister<BlockEntityType<?>> BLOCK_ENTITIES = DeferredRegister.create(ForgeRegistries.BLOCK_ENTITY_TYPES, MOD_ID);
+    public static final DeferredRegister<EntityType<?>> ENTITIES = DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, MOD_ID);
+    public static final DeferredRegister<CreativeModeTab> CREATIVE_MODE_TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, MOD_ID);
+
+    // Items
+    public static final RegistryObject<Item> FPV_DRONE_ITEM = ITEMS.register("fpv_drone",
+            () -> new FpvDroneItem(new Item.Properties().stacksTo(16)));
+    public static final RegistryObject<Item> DRONE_CONTROLLER_ITEM = ITEMS.register("drone_controller",
+            () -> new DroneControllerItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> MISSILE_LAUNCHER_ITEM = ITEMS.register("missile_launcher",
+            () -> new MissileLauncherItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> ATGM_MISSILE_ITEM = ITEMS.register("atgm_missile",
+            () -> new AtgmMissileItem(new Item.Properties().stacksTo(8)));
+
+    // New Targeting & Strategic Weapon Items
+    public static final RegistryObject<Item> TARGET_DESIGNATOR_ITEM = ITEMS.register("target_designator",
+            () -> new TargetDesignatorItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> CRUISE_MISSILE_ITEM = ITEMS.register("cruise_missile",
+            () -> new CruiseMissileItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> BALLISTIC_MISSILE_ITEM = ITEMS.register("ballistic_missile",
+            () -> new BallisticMissileItem(new Item.Properties().stacksTo(2)));
+    public static final RegistryObject<Item> SHAHED_ITEM = ITEMS.register("shahed_drone",
+            () -> new ShahedItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> HIGH_EXPLOSIVE_WARHEAD = ITEMS.register("high_explosive_warhead",
+            () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.HIGH_EXPLOSIVE));
+    public static final RegistryObject<Item> FRAGMENTATION_WARHEAD = ITEMS.register("fragmentation_warhead",
+            () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.FRAGMENTATION));
+    public static final RegistryObject<Item> SHAPED_CHARGE_WARHEAD = ITEMS.register("shaped_charge_warhead",
+            () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.SHAPED_CHARGE));
+    public static final RegistryObject<Block> COMMAND_CENTER_BLOCK = BLOCKS.register("command_center",
+            () -> new CommandCenterBlock(BlockBehaviour.Properties.of()
+                    .strength(5.0F, 20.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> COMMAND_CENTER_ITEM = ITEMS.register("command_center",
+            () -> new BlockItem(COMMAND_CENTER_BLOCK.get(), new Item.Properties()));
+    public static final RegistryObject<Block> MISSILE_DEPOT_BLOCK = BLOCKS.register("missile_depot",
+            () -> new MissileDepotBlock(BlockBehaviour.Properties.of()
+                    .strength(6.0F, 24.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> MISSILE_DEPOT_ITEM = ITEMS.register("missile_depot",
+            () -> new BlockItem(MISSILE_DEPOT_BLOCK.get(), new Item.Properties()));
+
+    // Air Defense Block & BlockItem
+    public static final RegistryObject<Block> AIR_DEFENSE_TURRET_BLOCK = BLOCKS.register("air_defense_turret",
+            () -> new AirDefenseTurretBlock(BlockBehaviour.Properties.of()
+                    .strength(4.5f, 12.0f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion()));
+    public static final RegistryObject<Item> AIR_DEFENSE_TURRET_ITEM = ITEMS.register("air_defense_turret",
+            () -> new BlockItem(AIR_DEFENSE_TURRET_BLOCK.get(), new Item.Properties()));
+
+    // Cruise Launcher Block & BlockItem
+    public static final RegistryObject<Block> CRUISE_LAUNCHER_BLOCK = BLOCKS.register("cruise_launcher",
+            () -> new CruiseMissileLauncherBlock(BlockBehaviour.Properties.of()
+                    .strength(5.0f, 15.0f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion()));
+    public static final RegistryObject<Item> CRUISE_LAUNCHER_ITEM = ITEMS.register("cruise_launcher",
+            () -> new BlockItem(CRUISE_LAUNCHER_BLOCK.get(), new Item.Properties()));
+
+    // Ballistic Launcher Block & BlockItem
+    public static final RegistryObject<Block> BALLISTIC_LAUNCHER_BLOCK = BLOCKS.register("ballistic_launcher",
+            () -> new BallisticMissileLauncherBlock(BlockBehaviour.Properties.of()
+                    .strength(6.0f, 20.0f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion()));
+    public static final RegistryObject<Item> BALLISTIC_LAUNCHER_ITEM = ITEMS.register("ballistic_launcher",
+            () -> new BlockItem(BALLISTIC_LAUNCHER_BLOCK.get(), new Item.Properties()));
+
+    // Shahed Launcher Block & BlockItem
+    public static final RegistryObject<Block> SHAHED_LAUNCHER_BLOCK = BLOCKS.register("shahed_launcher",
+            () -> new ShahedLauncherBlock(BlockBehaviour.Properties.of()
+                    .strength(4.0f, 10.0f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion()));
+    public static final RegistryObject<Item> SHAHED_LAUNCHER_ITEM = ITEMS.register("shahed_launcher",
+            () -> new BlockItem(SHAHED_LAUNCHER_BLOCK.get(), new Item.Properties()));
+
+    // Block Entities
+    public static final RegistryObject<BlockEntityType<AirDefenseTurretBlockEntity>> AIR_DEFENSE_TURRET_BE =
+            BLOCK_ENTITIES.register("air_defense_turret", () ->
+                    BlockEntityType.Builder.of(AirDefenseTurretBlockEntity::new, AIR_DEFENSE_TURRET_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<CruiseMissileLauncherBlockEntity>> CRUISE_LAUNCHER_BE =
+            BLOCK_ENTITIES.register("cruise_launcher", () ->
+                    BlockEntityType.Builder.of(CruiseMissileLauncherBlockEntity::new, CRUISE_LAUNCHER_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<BallisticMissileLauncherBlockEntity>> BALLISTIC_LAUNCHER_BE =
+            BLOCK_ENTITIES.register("ballistic_launcher", () ->
+                    BlockEntityType.Builder.of(BallisticMissileLauncherBlockEntity::new, BALLISTIC_LAUNCHER_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<ShahedLauncherBlockEntity>> SHAHED_LAUNCHER_BE =
+            BLOCK_ENTITIES.register("shahed_launcher", () ->
+                    BlockEntityType.Builder.of(ShahedLauncherBlockEntity::new, SHAHED_LAUNCHER_BLOCK.get()).build(null));
+
+    // Entities
+    public static final RegistryObject<EntityType<FpvDroneEntity>> FPV_DRONE_ENTITY = ENTITIES.register("fpv_drone", () ->
+            EntityType.Builder.<FpvDroneEntity>of(FpvDroneEntity::new, MobCategory.MISC)
+                    .sized(0.75F, 0.4F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("fpv_drone"));
+
+    public static final RegistryObject<EntityType<GuidedMissileEntity>> GUIDED_MISSILE_ENTITY = ENTITIES.register("guided_missile", () ->
+            EntityType.Builder.<GuidedMissileEntity>of(GuidedMissileEntity::new, MobCategory.MISC)
+                    .sized(0.5F, 0.5F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("guided_missile"));
+
+    public static final RegistryObject<EntityType<InterceptorProjectileEntity>> INTERCEPTOR_ENTITY = ENTITIES.register("interceptor_projectile", () ->
+            EntityType.Builder.<InterceptorProjectileEntity>of(InterceptorProjectileEntity::new, MobCategory.MISC)
+                    .sized(0.35F, 0.35F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("interceptor_projectile"));
+
+    public static final RegistryObject<EntityType<CruiseMissileEntity>> CRUISE_MISSILE_ENTITY = ENTITIES.register("cruise_missile", () ->
+            EntityType.Builder.<CruiseMissileEntity>of(CruiseMissileEntity::new, MobCategory.MISC)
+                    .sized(0.6F, 0.4F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("cruise_missile"));
+
+    public static final RegistryObject<EntityType<BallisticMissileEntity>> BALLISTIC_MISSILE_ENTITY = ENTITIES.register("ballistic_missile", () ->
+            EntityType.Builder.<BallisticMissileEntity>of(BallisticMissileEntity::new, MobCategory.MISC)
+                    .sized(0.8F, 1.5F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("ballistic_missile"));
+
+    public static final RegistryObject<EntityType<ShahedDroneEntity>> SHAHED_ENTITY = ENTITIES.register("shahed_drone", () ->
+            EntityType.Builder.<ShahedDroneEntity>of(ShahedDroneEntity::new, MobCategory.MISC)
+                    .sized(1.2F, 0.5F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("shahed_drone"));
+
+    // Creative Mode Tab
+    public static final RegistryObject<CreativeModeTab> MODERN_WARFARE_TAB = CREATIVE_MODE_TABS.register("modern_warfare_tab",
+            () -> CreativeModeTab.builder()
+                    .icon(() -> MISSILE_LAUNCHER_ITEM.get().getDefaultInstance())
+                    .title(Component.translatable("creativetab.modern_warfare_tab"))
+                    .displayItems((parameters, output) -> {
+                        output.accept(FPV_DRONE_ITEM.get());
+                        output.accept(DRONE_CONTROLLER_ITEM.get());
+                        output.accept(MISSILE_LAUNCHER_ITEM.get());
+                        output.accept(ATGM_MISSILE_ITEM.get());
+                        output.accept(AIR_DEFENSE_TURRET_ITEM.get());
+                        output.accept(TARGET_DESIGNATOR_ITEM.get());
+                        output.accept(CRUISE_MISSILE_ITEM.get());
+                        output.accept(CRUISE_LAUNCHER_ITEM.get());
+                        output.accept(BALLISTIC_MISSILE_ITEM.get());
+                        output.accept(BALLISTIC_LAUNCHER_ITEM.get());
+                        output.accept(SHAHED_ITEM.get());
+                        output.accept(SHAHED_LAUNCHER_ITEM.get());
+                        output.accept(HIGH_EXPLOSIVE_WARHEAD.get());
+                        output.accept(FRAGMENTATION_WARHEAD.get());
+                        output.accept(SHAPED_CHARGE_WARHEAD.get());
+                        output.accept(COMMAND_CENTER_ITEM.get());
+                        output.accept(MISSILE_DEPOT_ITEM.get());
+                    })
+                    .build());
+
+    public ModernWarfareCore() {
+        IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
+        ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON,
+                com.example.modern_warfare_core.ModConfig.COMMON_SPEC);
+
+        ITEMS.register(modEventBus);
+        BLOCKS.register(modEventBus);
+        BLOCK_ENTITIES.register(modEventBus);
+        ENTITIES.register(modEventBus);
+        CREATIVE_MODE_TABS.register(modEventBus);
+
+        NetworkHandler.register();
+    }
+
+    @Mod.EventBusSubscriber(modid = MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
+    public static class CreativeTabSubscriber {
+        @SubscribeEvent
+        public static void onBuildCreativeModeTabContents(BuildCreativeModeTabContentsEvent event) {
+            if (event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.COMBAT ||
+                event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.TOOLS_AND_UTILITIES ||
+                event.getTabKey() == net.minecraft.world.item.CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+                event.accept(FPV_DRONE_ITEM.get());
+                event.accept(DRONE_CONTROLLER_ITEM.get());
+                event.accept(MISSILE_LAUNCHER_ITEM.get());
+                event.accept(ATGM_MISSILE_ITEM.get());
+                event.accept(AIR_DEFENSE_TURRET_ITEM.get());
+                event.accept(TARGET_DESIGNATOR_ITEM.get());
+                event.accept(CRUISE_MISSILE_ITEM.get());
+                event.accept(CRUISE_LAUNCHER_ITEM.get());
+                event.accept(BALLISTIC_MISSILE_ITEM.get());
+                event.accept(BALLISTIC_LAUNCHER_ITEM.get());
+                event.accept(SHAHED_ITEM.get());
+                event.accept(SHAHED_LAUNCHER_ITEM.get());
+                event.accept(HIGH_EXPLOSIVE_WARHEAD.get());
+                event.accept(FRAGMENTATION_WARHEAD.get());
+                event.accept(SHAPED_CHARGE_WARHEAD.get());
+                event.accept(COMMAND_CENTER_ITEM.get());
+                event.accept(MISSILE_DEPOT_ITEM.get());
+            }
+        }
+    }
+}

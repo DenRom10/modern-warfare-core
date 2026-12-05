@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "I I",
+    "RBR",
+    "III"
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_block" },
+    "R": { "item": "minecraft:redstone_block" },
+    "B": { "item": "minecraft:dispenser" }
+  },
+  "result": {
+    "item": "modern_warfare_core:cruise_launcher",
+    "count": 1
+  }
+}

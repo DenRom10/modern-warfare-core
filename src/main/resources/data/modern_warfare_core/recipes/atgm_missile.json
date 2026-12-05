@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " R ",
+    "ITI",
+    " C "
+  ],
+  "key": {
+    "R": { "item": "minecraft:redstone" },
+    "I": { "item": "minecraft:iron_ingot" },
+    "T": { "item": "minecraft:tnt" },
+    "C": { "item": "minecraft:gunpowder" }
+  },
+  "result": {
+    "item": "modern_warfare_core:atgm_missile",
+    "count": 2
+  }
+}

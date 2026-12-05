@@ -1,0 +1,170 @@
+package com.example.modern_warfare_core.client;
+
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.entity.BallisticMissileEntity;
+import com.example.modern_warfare_core.entity.CruiseMissileEntity;
+import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.ShahedDroneEntity;
+import com.example.modern_warfare_core.item.MissileLauncherItem;
+import com.example.modern_warfare_core.network.FireMissilePacket;
+import com.example.modern_warfare_core.network.NetworkHandler;
+import net.minecraft.client.Minecraft;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+import javax.annotation.Nullable;
+
+@Mod.EventBusSubscriber(modid = ModernWarfareCore.MOD_ID, value = Dist.CLIENT)
+public class ClientMissileHandler {
+    public static final int LOCK_REQUIRED_TICKS = 16; // 0.8s lock time
+
+    private static int lockedEntityId = -1;
+    private static String targetDisplayName = "";
+    private static Vec3 targetPos = null;
+    private static int lockTicks = 0;
+
+    public static void beginAiming() {
+        lockedEntityId = -1;
+        targetDisplayName = "";
+        targetPos = null;
+        lockTicks = 0;
+    }
+
+    public static void releaseAndFire(int heldTicks) {
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player == null || heldTicks < 4) {
+            beginAiming();
+            return;
+        }
+
+        if (targetPos != null) {
+            boolean fullyLocked = lockTicks >= LOCK_REQUIRED_TICKS;
+            NetworkHandler.INSTANCE.sendToServer(new FireMissilePacket(
+                    lockedEntityId, targetPos.x, targetPos.y, targetPos.z, fullyLocked
+            ));
+        }
+        beginAiming();
+    }
+
+    public static boolean isAiming() {
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        return player != null && player.isUsingItem() && player.getUseItem().getItem() instanceof MissileLauncherItem;
+    }
+
+    public static float getLockProgress() {
+        return Math.min(1.0F, (float) lockTicks / (float) LOCK_REQUIRED_TICKS);
+    }
+
+    public static boolean isLocked() {
+        return targetPos != null && lockTicks >= LOCK_REQUIRED_TICKS;
+    }
+
+    public static boolean hasEntityLock() {
+        return lockedEntityId >= 0;
+    }
+
+    public static String getTargetDisplayName() {
+        return targetDisplayName;
+    }
+
+    @Nullable
+    public static Vec3 getTargetPos() {
+        return targetPos;
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        Minecraft mc = Minecraft.getInstance();
+        Player player = mc.player;
+        if (player == null || mc.level == null) return;
+
+        if (ModKeyBindings.KEY_LAUNCHER_MODE.consumeClick()) {
+            ItemStack main = player.getMainHandItem();
+            if (main.getItem() instanceof MissileLauncherItem) {
+                MissileLauncherItem.toggleAttackMode(main, player);
+            }
+        }
+
+        if (!isAiming()) {
+            if (lockTicks > 0 || targetPos != null) {
+                beginAiming();
+            }
+            return;
+        }
+
+        updateTargetScan(mc.level, player);
+    }
+
+    private static void updateTargetScan(Level level, Player player) {
+        double range = MissileLauncherItem.MAX_LOCK_RANGE;
+        Vec3 eye = player.getEyePosition(1.0F);
+        Vec3 look = player.getLookAngle();
+        Vec3 end = eye.add(look.scale(range));
+
+        HitResult blockHit = level.clip(new ClipContext(eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        double maxDistSqr = blockHit.getType() != HitResult.Type.MISS ? blockHit.getLocation().distanceToSqr(eye) : range * range;
+
+        AABB searchBox = player.getBoundingBox().expandTowards(look.scale(range)).inflate(3.5D);
+        EntityHitResult entityHit = ProjectileUtil.getEntityHitResult(
+                level, player, eye, end, searchBox,
+                e -> e.isAlive() && !e.isSpectator()
+                        && (e instanceof LivingEntity || e instanceof FpvDroneEntity
+                        || e instanceof ShahedDroneEntity || e instanceof CruiseMissileEntity
+                        || e instanceof BallisticMissileEntity),
+                2.0F
+        );
+
+        int prevEntityId = lockedEntityId;
+        Vec3 prevPos = targetPos;
+
+        if (entityHit != null && entityHit.getLocation().distanceToSqr(eye) <= maxDistSqr + 3.0D) {
+            Entity target = entityHit.getEntity();
+            lockedEntityId = target.getId();
+            targetPos = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+            targetDisplayName = target.getDisplayName().getString();
+            if (prevEntityId == lockedEntityId) {
+                lockTicks = Math.min(LOCK_REQUIRED_TICKS, lockTicks + 1);
+            } else {
+                lockTicks = 2;
+            }
+        } else if (blockHit.getType() != HitResult.Type.MISS) {
+            lockedEntityId = -1;
+            Vec3 hitLoc = blockHit.getLocation();
+            targetDisplayName = "GROUND TARGET";
+            if (prevEntityId == -1 && prevPos != null && prevPos.distanceToSqr(hitLoc) < 16.0D) {
+                lockTicks = Math.min(LOCK_REQUIRED_TICKS, lockTicks + 1);
+            } else {
+                lockTicks = 2;
+            }
+            targetPos = hitLoc;
+        } else {
+            lockedEntityId = -1;
+            targetPos = null;
+            targetDisplayName = "NO TARGET";
+            lockTicks = Math.max(0, lockTicks - 2);
+        }
+
+        if (lockTicks == 4 || lockTicks == 9 || lockTicks == 13) {
+            player.playSound(SoundEvents.NOTE_BLOCK_HAT.value(), 0.45F, 1.4F + lockTicks * 0.04F);
+        } else if (lockTicks == LOCK_REQUIRED_TICKS && (player.tickCount % 12 == 0)) {
+            player.playSound(SoundEvents.NOTE_BLOCK_BELL.value(), 0.5F, 1.9F);
+        }
+    }
+}

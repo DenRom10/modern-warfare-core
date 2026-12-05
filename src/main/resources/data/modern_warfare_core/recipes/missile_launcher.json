@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "III",
+    "SGR",
+    " C "
+  ],
+  "key": {
+    "I": { "item": "minecraft:iron_ingot" },
+    "S": { "item": "minecraft:spyglass" },
+    "G": { "item": "minecraft:emerald" },
+    "R": { "item": "minecraft:redstone_block" },
+    "C": { "item": "minecraft:copper_ingot" }
+  },
+  "result": {
+    "item": "modern_warfare_core:missile_launcher",
+    "count": 1
+  }
+}

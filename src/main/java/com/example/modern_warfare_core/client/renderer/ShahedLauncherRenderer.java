@@ -1,0 +1,78 @@
+package com.example.modern_warfare_core.client.renderer;
+
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.block.ShahedLauncherBlockEntity;
+import com.example.modern_warfare_core.client.model.ShahedLauncherModel;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.math.Axis;
+import net.minecraft.client.renderer.LightTexture;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
+import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+
+public class ShahedLauncherRenderer implements BlockEntityRenderer<ShahedLauncherBlockEntity> {
+    private static final ResourceLocation TEXTURE =
+            new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/shahed_launcher.png");
+    private final ShahedLauncherModel model;
+    private final byte[] slotScratch = new byte[4];
+
+    public ShahedLauncherRenderer(BlockEntityRendererProvider.Context context) {
+        this.model = new ShahedLauncherModel(context.bakeLayer(ShahedLauncherModel.LAYER_LOCATION));
+    }
+
+    @Override
+    public void render(ShahedLauncherBlockEntity be, float partialTick, PoseStack poseStack,
+                       MultiBufferSource buffer, int packedLight, int packedOverlay) {
+        poseStack.pushPose();
+        // Rests flush on top of the 3.5px field frame base plate
+        poseStack.translate(0.5D, 0.21875D, 0.5D);
+
+        float yawDiff = Mth.wrapDegrees(be.clientYaw - be.prevClientYaw);
+        float yaw = be.prevClientYaw + yawDiff * partialTick;
+        float elev = Mth.lerp(partialTick, be.prevClientElevation, be.clientElevation);
+        float recoil = Mth.lerp(partialTick, be.prevClientRecoil, be.clientRecoil);
+
+        for (int i = 0; i < 4; i++) {
+            this.slotScratch[i] = be.getSlotType(i);
+        }
+
+        long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
+        float ageTicks = (gameTime % 24000L) + partialTick;
+        boolean arming = be.isArming() || be.isSalvoFiring();
+
+        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+        poseStack.scale(-1.0F, -1.0F, 1.0F);
+
+        this.model.configurePose(elev, recoil, arming, ageTicks, this.slotScratch);
+        this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
+
+        float br, bg, bb;
+        if (arming) {
+            boolean flash = ((gameTime / 3L) % 2L) == 0L;
+            br = flash ? 1.0F : 0.45F;
+            bg = flash ? 0.52F : 0.14F;
+            bb = 0.05F;
+        } else if (be.getAmmo() <= 0) {
+            br = 0.85F; bg = 0.16F; bb = 0.16F;
+        } else if (be.getCooldownRemaining() > 0) {
+            br = 1.0F; bg = 0.85F; bb = 0.2F;
+        } else if (be.hasTarget()) {
+            br = 0.2F; bg = 1.0F; bb = 0.5F;
+        } else {
+            br = 0.25F; bg = 0.82F; bb = 1.0F;
+        }
+        this.model.renderBeacon(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                LightTexture.FULL_BRIGHT, packedOverlay, br, bg, bb);
+
+        poseStack.popPose();
+    }
+
+    @Override
+    public int getViewDistance() {
+        return 128;
+    }
+}

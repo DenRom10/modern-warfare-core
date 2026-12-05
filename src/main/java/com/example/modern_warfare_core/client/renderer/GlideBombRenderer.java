@@ -25,6 +25,9 @@ public class GlideBombRenderer extends EntityRenderer<GlideBombEntity> {
     @Override
     public void render(GlideBombEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight) {
+        if (!entity.isReleased()) {
+            return;
+        }
         poseStack.pushPose();
         poseStack.translate(0.0D, 0.28D, 0.0D);
 

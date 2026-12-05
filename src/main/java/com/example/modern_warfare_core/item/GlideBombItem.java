@@ -1,5 +1,7 @@
 package com.example.modern_warfare_core.item;
 
+import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlock;
+import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.MissileDepotBlock;
 import com.example.modern_warfare_core.entity.GlideBombEntity;
 import net.minecraft.ChatFormatting;
@@ -31,7 +33,10 @@ public class GlideBombItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
-        if (context.getLevel().getBlockState(context.getClickedPos()).getBlock() instanceof MissileDepotBlock) {
+        net.minecraft.world.level.block.Block block = context.getLevel().getBlockState(context.getClickedPos()).getBlock();
+        if (block instanceof AbstractStrategicLauncherBlock
+                || block instanceof MissileDepotBlock
+                || block instanceof CommandCenterBlock) {
             return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
         }
         return InteractionResult.PASS;

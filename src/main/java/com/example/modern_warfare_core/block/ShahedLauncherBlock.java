@@ -14,8 +14,8 @@ import org.jetbrains.annotations.Nullable;
 
 public class ShahedLauncherBlock extends AbstractStrategicLauncherBlock {
     private static final VoxelShape SHAPE = Shapes.or(
-            Block.box(1.0D, 0.0D, 1.0D, 15.0D, 3.0D, 15.0D),
-            Block.box(3.0D, 3.0D, 2.0D, 13.0D, 11.0D, 14.0D)
+            Block.box(0.5D, 0.0D, 0.5D, 15.5D, 3.5D, 15.5D),
+            Block.box(2.0D, 3.5D, 1.5D, 14.0D, 13.0D, 14.5D)
     );
 
     public ShahedLauncherBlock(Properties properties) {
@@ -37,6 +37,8 @@ public class ShahedLauncherBlock extends AbstractStrategicLauncherBlock {
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         return createTickerHelper(type, ModernWarfareCore.SHAHED_LAUNCHER_BE.get(),
-                level.isClientSide ? null : AbstractStrategicLauncherBlockEntity::serverTick);
+                level.isClientSide
+                        ? AbstractStrategicLauncherBlockEntity::clientTick
+                        : AbstractStrategicLauncherBlockEntity::serverTick);
     }
 }

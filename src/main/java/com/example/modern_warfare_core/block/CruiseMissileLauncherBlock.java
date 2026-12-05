@@ -15,7 +15,7 @@ import org.jetbrains.annotations.Nullable;
 public class CruiseMissileLauncherBlock extends AbstractStrategicLauncherBlock {
     private static final VoxelShape SHAPE = Shapes.or(
             Block.box(0.0D, 0.0D, 0.0D, 16.0D, 4.0D, 16.0D),
-            Block.box(1.5D, 4.0D, 1.5D, 14.5D, 13.0D, 14.5D)
+            Block.box(1.5D, 4.0D, 1.5D, 14.5D, 14.5D, 14.5D)
     );
 
     public CruiseMissileLauncherBlock(Properties properties) {
@@ -37,6 +37,8 @@ public class CruiseMissileLauncherBlock extends AbstractStrategicLauncherBlock {
     @Override
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         return createTickerHelper(type, ModernWarfareCore.CRUISE_LAUNCHER_BE.get(),
-                level.isClientSide ? null : AbstractStrategicLauncherBlockEntity::serverTick);
+                level.isClientSide
+                        ? AbstractStrategicLauncherBlockEntity::clientTick
+                        : AbstractStrategicLauncherBlockEntity::serverTick);
     }
 }

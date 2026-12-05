@@ -161,22 +161,24 @@ public class InterceptorProjectileEntity extends Projectile {
             Vec3 targetCenter = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
             double dist = targetCenter.distanceTo(currentPos);
 
-            if (dist <= PROXIMITY_FUSE_RADIUS) {
+            Vec3 curVel = this.getDeltaMovement();
+            Vec3 relVel = curVel.subtract(target.getDeltaMovement());
+            double sweptDistSqr = pointToSegmentDistSqr(targetCenter, currentPos, currentPos.add(relVel));
+            if (dist <= PROXIMITY_FUSE_RADIUS || sweptDistSqr <= PROXIMITY_FUSE_RADIUS * PROXIMITY_FUSE_RADIUS) {
                 detonateIntercept(target);
                 return;
             }
 
             double interceptSpeed = ModConfig.COMMON.interceptorSpeed.get();
-            double leadTicks = Math.min(8.0D, dist / interceptSpeed);
+            double leadTicks = Math.min(8.0D, dist / Math.max(0.5D, interceptSpeed));
             Vec3 predictedPos = targetCenter.add(target.getDeltaMovement().scale(leadTicks));
 
             Vec3 toPred = predictedPos.subtract(currentPos);
             Vec3 desiredDir = toPred.lengthSqr() > 1.0E-6D ? toPred.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
-            Vec3 curVel = this.getDeltaMovement();
             Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-            Vec3 blended = curDir.lerp(desiredDir, 0.50D);
+            Vec3 blended = curDir.lerp(desiredDir, 0.52D);
             Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
-            double speed = Mth.lerp(0.40D, curVel.length(), interceptSpeed);
+            double speed = Mth.lerp(0.42D, curVel.length(), interceptSpeed);
             this.setDeltaMovement(newDir.scale(speed));
         } else {
             AABB proximity = this.getBoundingBox().inflate(PROXIMITY_FUSE_RADIUS);
@@ -194,13 +196,26 @@ public class InterceptorProjectileEntity extends Projectile {
 
         HitResult hit = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
         if (hit.getType() != HitResult.Type.MISS) {
-            this.onHit(hit);
-            if (this.isRemoved()) return;
+            if (hit.getType() != HitResult.Type.BLOCK || this.tickCount >= 2) {
+                this.onHit(hit);
+                if (this.isRemoved()) return;
+            }
         }
 
         Vec3 vel = this.getDeltaMovement();
         this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
         updateRotationFromVelocity();
+    }
+
+    private static double pointToSegmentDistSqr(Vec3 p, Vec3 a, Vec3 b) {
+        Vec3 ab = b.subtract(a);
+        double lenSqr = ab.lengthSqr();
+        if (lenSqr < 1.0E-8D) {
+            return p.distanceToSqr(a);
+        }
+        double t = Mth.clamp(p.subtract(a).dot(ab) / lenSqr, 0.0D, 1.0D);
+        Vec3 closest = a.add(ab.scale(t));
+        return p.distanceToSqr(closest);
     }
 
     @Override

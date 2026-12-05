@@ -1,5 +1,8 @@
 package com.example.modern_warfare_core.item;
 
+import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlock;
+import com.example.modern_warfare_core.block.CommandCenterBlock;
+import com.example.modern_warfare_core.block.MissileDepotBlock;
 import com.example.modern_warfare_core.entity.GlideBombEntity;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.ChatFormatting;
@@ -11,12 +14,15 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 
@@ -34,6 +40,17 @@ public class AirstrikeMarkerItem extends Item {
 
     public AirstrikeMarkerItem(Properties properties) {
         super(properties);
+    }
+
+    @Override
+    public InteractionResult useOn(UseOnContext context) {
+        Block block = context.getLevel().getBlockState(context.getClickedPos()).getBlock();
+        if (block instanceof AbstractStrategicLauncherBlock
+                || block instanceof MissileDepotBlock
+                || block instanceof CommandCenterBlock) {
+            return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+        }
+        return InteractionResult.PASS;
     }
 
     @Override

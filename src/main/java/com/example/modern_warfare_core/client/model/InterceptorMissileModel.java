@@ -14,6 +14,11 @@ import net.minecraft.client.model.geom.builders.MeshDefinition;
 import net.minecraft.client.model.geom.builders.PartDefinition;
 import net.minecraft.resources.ResourceLocation;
 
+/**
+ * Sleek PAC-3 / IRIS-T style supersonic SAM interceptor missile (64x64 UV sheet).
+ * Pointed ceramic radome, forward steering canards, white/grey slender fuselage with dorsal
+ * avionics cable raceway, swept cruciform tail fins, and titanium exhaust nozzle.
+ */
 public class InterceptorMissileModel<T extends InterceptorProjectileEntity> extends EntityModel<T> {
     public static final ModelLayerLocation LAYER_LOCATION =
             new ModelLayerLocation(new ResourceLocation(ModernWarfareCore.MOD_ID, "interceptor_missile"), "main");
@@ -25,31 +30,40 @@ public class InterceptorMissileModel<T extends InterceptorProjectileEntity> exte
     }
 
     public static LayerDefinition createBodyLayer() {
-        MeshDefinition meshdefinition = new MeshDefinition();
-        PartDefinition partdefinition = meshdefinition.getRoot();
+        MeshDefinition mesh = new MeshDefinition();
+        PartDefinition partdef = mesh.getRoot();
 
-        // Slim SAM interceptor fuselage (x: 0..32, y: 0..16)
-        PartDefinition main = partdefinition.addOrReplaceChild("main",
-                CubeListBuilder.create().texOffs(0, 0).addBox(-1.0F, -1.0F, -7.0F, 2.0F, 2.0F, 14.0F),
+        // Main slender cylindrical fuselage: w=2*(16+2)=36, h=16+2=18 -> [0..36, 0..18]
+        PartDefinition main = partdef.addOrReplaceChild("main",
+                CubeListBuilder.create()
+                        .texOffs(0, 0).addBox(-1.1F, -1.1F, -7.5F, 2.2F, 2.2F, 15.5F)
+                        // Dorsal telemetry raceway conduit: w=2*(11+1)=24, h=11+1=12 -> [38..62, 0..12]
+                        .texOffs(38, 0).addBox(-0.35F, -1.45F, -4.5F, 0.7F, 0.5F, 10.5F)
+                        // Tapered ceramic radome base: w=2*(3+2)=10, h=3+2=5 -> [0..10, 20..25]
+                        .texOffs(0, 20).addBox(-0.85F, -0.85F, -10.0F, 1.7F, 1.7F, 2.6F)
+                        // Needle nose radome tip: w=2*(3+1)=8, h=3+1=4 -> [12..20, 20..24]
+                        .texOffs(12, 20).addBox(-0.45F, -0.45F, -12.4F, 0.9F, 0.9F, 2.5F)
+                        // Titanium exhaust collar: w=2*(2+2)=8, h=2+2=4 -> [22..30, 20..24]
+                        .texOffs(22, 20).addBox(-0.9F, -0.9F, 8.0F, 1.8F, 1.8F, 1.8F),
                 PartPose.ZERO);
 
-        // Nose cone (x: 34..42, y: 0..4)
-        main.addOrReplaceChild("nose",
-                CubeListBuilder.create().texOffs(34, 0).addBox(-0.5F, -0.5F, -10.0F, 1.0F, 1.0F, 3.0F),
-                PartPose.ZERO);
+        // Forward maneuver canards (x4):
+        // vert: w=2*(2+1)=6, h=2+2=4 -> [32..38, 20..24]
+        // horiz: w=2*(2+2)=8, h=2+1=3 -> [40..48, 20..23]
+        main.addOrReplaceChild("canard_top", CubeListBuilder.create().texOffs(32, 20).addBox(-0.25F, -2.5F, -6.2F, 0.5F, 1.5F, 2.0F), PartPose.ZERO);
+        main.addOrReplaceChild("canard_bot", CubeListBuilder.create().texOffs(32, 20).addBox(-0.25F, 1.0F, -6.2F, 0.5F, 1.5F, 2.0F), PartPose.ZERO);
+        main.addOrReplaceChild("canard_l", CubeListBuilder.create().texOffs(40, 20).addBox(-2.5F, -0.25F, -6.2F, 1.5F, 0.5F, 2.0F), PartPose.ZERO);
+        main.addOrReplaceChild("canard_r", CubeListBuilder.create().texOffs(40, 20).addBox(1.0F, -0.25F, -6.2F, 1.5F, 0.5F, 2.0F), PartPose.ZERO);
 
-        // Tail stabilizer fins (vertical x: 34..42, y: 6..13 | horizontal x: 0..14, y: 18..22)
-        main.addOrReplaceChild("fin_top", CubeListBuilder.create().texOffs(34, 6).addBox(-0.5F, -3.5F, 4.0F, 1.0F, 2.5F, 3.0F), PartPose.ZERO);
-        main.addOrReplaceChild("fin_bot", CubeListBuilder.create().texOffs(34, 6).addBox(-0.5F, 1.0F, 4.0F, 1.0F, 2.5F, 3.0F), PartPose.ZERO);
-        main.addOrReplaceChild("fin_left", CubeListBuilder.create().texOffs(0, 18).addBox(-3.5F, -0.5F, 4.0F, 2.5F, 1.0F, 3.0F), PartPose.ZERO);
-        main.addOrReplaceChild("fin_right", CubeListBuilder.create().texOffs(0, 18).addBox(1.0F, -0.5F, 4.0F, 2.5F, 1.0F, 3.0F), PartPose.ZERO);
+        // Rear cruciform delta stabilizer fins (x4):
+        // vert: w=2*(4+1)=10, h=4+3=7 -> [0..10, 28..35]
+        // horiz: w=2*(4+3)=14, h=4+1=5 -> [12..26, 28..33]
+        main.addOrReplaceChild("fin_top", CubeListBuilder.create().texOffs(0, 28).addBox(-0.28F, -4.0F, 3.8F, 0.56F, 3.0F, 3.8F), PartPose.ZERO);
+        main.addOrReplaceChild("fin_bot", CubeListBuilder.create().texOffs(0, 28).addBox(-0.28F, 1.0F, 3.8F, 0.56F, 3.0F, 3.8F), PartPose.ZERO);
+        main.addOrReplaceChild("fin_l", CubeListBuilder.create().texOffs(12, 28).addBox(-4.0F, -0.28F, 3.8F, 3.0F, 0.56F, 3.8F), PartPose.ZERO);
+        main.addOrReplaceChild("fin_r", CubeListBuilder.create().texOffs(12, 28).addBox(1.0F, -0.28F, 3.8F, 3.0F, 0.56F, 3.8F), PartPose.ZERO);
 
-        // Booster nozzle (x: 16..24, y: 18..22)
-        main.addOrReplaceChild("booster",
-                CubeListBuilder.create().texOffs(16, 18).addBox(-1.0F, -1.0F, 7.0F, 2.0F, 2.0F, 2.0F),
-                PartPose.ZERO);
-
-        return LayerDefinition.create(meshdefinition, 64, 64);
+        return LayerDefinition.create(mesh, 64, 64);
     }
 
     @Override
@@ -59,6 +73,6 @@ public class InterceptorMissileModel<T extends InterceptorProjectileEntity> exte
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay,
                                float red, float green, float blue, float alpha) {
-        root.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
+        this.root.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
     }
 }

@@ -55,12 +55,15 @@ public class CommandCenterBlock extends Block {
 
             if (be instanceof AbstractStrategicLauncherBlockEntity launcher) {
                 BlockPos target = launcher.getTargetBlockPos();
+                int busyTicks = launcher.isArming()
+                        ? -launcher.getArmingTicksRemaining()
+                        : (launcher.isSalvoFiring() ? -1 : launcher.getCooldownRemaining());
                 launchers.add(new SyncCommandNetworkPacket.LauncherEntry(
                         nodePos,
                         type.ordinal(),
                         launcher.getAmmo(),
                         launcher.getMaxAmmoPublic(),
-                        launcher.getCooldownRemaining(),
+                        busyTicks,
                         launcher.hasTarget(),
                         target != null ? target.getX() : 0,
                         target != null ? target.getY() : 0,

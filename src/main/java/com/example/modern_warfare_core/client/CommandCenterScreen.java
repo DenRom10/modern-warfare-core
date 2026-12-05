@@ -22,6 +22,7 @@ public class CommandCenterScreen extends Screen {
     private int launcherPage = 0;
     private int turretPage = 0;
     private int supportPage = 0;
+    private int refreshTicker = 0;
 
     public CommandCenterScreen(SyncCommandNetworkPacket initialSnapshot) {
         super(Component.translatable("screen.modern_warfare_core.command_center.title"));
@@ -40,6 +41,15 @@ public class CommandCenterScreen extends Screen {
 
     private void sendAction(CommandCenterActionPacket.Action action, BlockPos targetPos) {
         NetworkHandler.INSTANCE.sendToServer(new CommandCenterActionPacket(this.centerPos, action, targetPos));
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (++this.refreshTicker >= 20) {
+            this.refreshTicker = 0;
+            sendAction(CommandCenterActionPacket.Action.REFRESH, BlockPos.ZERO);
+        }
     }
 
     @Override
@@ -83,7 +93,7 @@ public class CommandCenterScreen extends Screen {
         for (int i = 0; i < ROWS_PER_PAGE && lStart + i < launchers.size(); i++) {
             SyncCommandNetworkPacket.LauncherEntry entry = launchers.get(lStart + i);
             int rowY = listTop + i * 26;
-            boolean ready = entry.hasTarget() && entry.ammo() > 0 && entry.cooldown() <= 0;
+            boolean ready = entry.hasTarget() && entry.ammo() > 0 && entry.cooldown() == 0;
             Button fireBtn = Button.builder(
                             Component.translatable("screen.modern_warfare_core.command_center.fire"),
                             b -> sendAction(CommandCenterActionPacket.Action.LAUNCH_ONE, entry.pos()))
@@ -224,13 +234,17 @@ public class CommandCenterScreen extends Screen {
                 };
                 String line1 = String.format("%s %d/%d [%s] (%d,%d)",
                         tag, e.ammo(), e.maxAmmo(), whShort, e.pos().getX(), e.pos().getZ());
+                String suffix = e.cooldown() < 0
+                        ? " ARM"
+                        : (e.cooldown() > 0 ? " CD:" + (int) Math.ceil(e.cooldown() / 20.0D) + "s" : "");
                 String line2 = e.hasTarget()
-                        ? String.format("TGT %d,%d [%dWP]%s", e.targetX(), e.targetZ(), e.waypointCount(),
-                                e.cooldown() > 0 ? " CD:" + (int) Math.ceil(e.cooldown() / 20.0D) + "s" : "")
+                        ? String.format("TGT %d,%d [%dWP]%s", e.targetX(), e.targetZ(), e.waypointCount(), suffix)
                         : Component.translatable("screen.modern_warfare_core.command_center.no_tgt").getString();
                 int maxTextW = Math.max(40, colW - 50);
-                g.drawString(this.font, this.font.plainSubstrByWidth(line1, maxTextW), colLeft + 5, rowY + 3, e.ammo() > 0 ? 0xFFFFDD77 : 0xFFFF6666, false);
-                g.drawString(this.font, this.font.plainSubstrByWidth(line2, maxTextW), colLeft + 5, rowY + 13, e.hasTarget() ? 0xFF99CCBB : 0xFF888888, false);
+                g.drawString(this.font, this.font.plainSubstrByWidth(line1, maxTextW), colLeft + 5, rowY + 3,
+                        e.cooldown() < 0 ? 0xFFFFAA33 : (e.ammo() > 0 ? 0xFFFFDD77 : 0xFFFF6666), false);
+                g.drawString(this.font, this.font.plainSubstrByWidth(line2, maxTextW), colLeft + 5, rowY + 13,
+                        e.cooldown() < 0 ? 0xFFFFBB44 : (e.hasTarget() ? 0xFF99CCBB : 0xFF888888), false);
             }
         }
 

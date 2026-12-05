@@ -301,11 +301,11 @@ public class GuidedMissileEntity extends Projectile {
             }
             AABB splash = this.getBoundingBox().inflate(4.5D);
             for (LivingEntity living : this.level().getEntitiesOfClass(LivingEntity.class, splash)) {
-                if (living != directHit) {
+                if (living != directHit && living.isAlive()) {
                     double d = living.distanceTo(this);
-                    if (d < 4.5D) {
-                        living.hurt(this.damageSources().explosion(this, this.getOwner()),
-                                (float) (20.0D * (1.0D - d / 5.0D)));
+                    if (Double.isFinite(d) && d < 4.5D) {
+                        float dmg = Math.max(1.0F, (float) (20.0D * (1.0D - d / 5.0D)));
+                        living.hurt(this.damageSources().explosion(this, this.getOwner()), dmg);
                     }
                 }
             }
@@ -318,6 +318,8 @@ public class GuidedMissileEntity extends Projectile {
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("TopAttack", isTopAttack());
+        tag.putInt("Stage", getStage());
+        tag.putFloat("Health", this.health);
         tag.putDouble("LaunchY", this.launchY);
         UUID ownerId = getSyncedOwnerUUID();
         if (ownerId != null) {
@@ -337,6 +339,12 @@ public class GuidedMissileEntity extends Projectile {
     protected void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.entityData.set(DATA_TOP_ATTACK, tag.getBoolean("TopAttack"));
+        if (tag.contains("Stage")) {
+            this.entityData.set(DATA_STAGE, Mth.clamp(tag.getInt("Stage"), 0, 2));
+        }
+        if (tag.contains("Health")) {
+            this.health = Math.max(0.5F, tag.getFloat("Health"));
+        }
         this.launchY = tag.getDouble("LaunchY");
         if (tag.hasUUID("SyncedOwnerUUID")) {
             this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));

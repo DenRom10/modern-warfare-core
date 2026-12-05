@@ -1,6 +1,10 @@
 package com.example.modern_warfare_core.item;
 
+import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlock;
+import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
+import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.MissileDepotBlock;
+import com.example.modern_warfare_core.block.ShahedLauncherBlock;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.ChatFormatting;
@@ -31,8 +35,20 @@ public class LancetItem extends Item {
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
-        if (context.getLevel().getBlockState(context.getClickedPos()).getBlock() instanceof MissileDepotBlock) {
-            return InteractionResult.sidedSuccess(context.getLevel().isClientSide);
+        Level level = context.getLevel();
+        net.minecraft.world.level.block.Block block = level.getBlockState(context.getClickedPos()).getBlock();
+        if (block instanceof ShahedLauncherBlock) {
+            if (!level.isClientSide && context.getPlayer() != null
+                    && level.getBlockEntity(context.getClickedPos()) instanceof AbstractStrategicLauncherBlockEntity launcher) {
+                launcher.handleInteract(context.getPlayer(), context.getHand());
+                return InteractionResult.SUCCESS;
+            }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if (block instanceof AbstractStrategicLauncherBlock
+                || block instanceof MissileDepotBlock
+                || block instanceof CommandCenterBlock) {
+            return InteractionResult.sidedSuccess(level.isClientSide);
         }
         return InteractionResult.PASS;
     }

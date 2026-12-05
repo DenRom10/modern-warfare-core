@@ -64,17 +64,20 @@ public class CommandCenterActionPacket {
         return nodeOwner == null || TargetClassifier.isOwnerFriendly(level, nodeOwner, player.getUUID());
     }
 
+    private static boolean hasSavedTarget(ItemStack stack) {
+        if (!(stack.getItem() instanceof TargetDesignatorItem)) return false;
+        CompoundTag tag = stack.getTag();
+        return tag != null && tag.getBoolean(TargetDesignatorItem.TAG_HAS_TARGET);
+    }
+
     @Nullable
     private static ItemStack findDesignator(ServerPlayer player) {
-        if (player.getMainHandItem().getItem() instanceof TargetDesignatorItem) return player.getMainHandItem();
-        if (player.getOffhandItem().getItem() instanceof TargetDesignatorItem) return player.getOffhandItem();
+        if (hasSavedTarget(player.getMainHandItem())) return player.getMainHandItem();
+        if (hasSavedTarget(player.getOffhandItem())) return player.getOffhandItem();
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack s = player.getInventory().getItem(i);
-            if (s.getItem() instanceof TargetDesignatorItem) {
-                CompoundTag tag = s.getTag();
-                if (tag != null && tag.getBoolean(TargetDesignatorItem.TAG_HAS_TARGET)) {
-                    return s;
-                }
+            if (hasSavedTarget(s)) {
+                return s;
             }
         }
         return null;

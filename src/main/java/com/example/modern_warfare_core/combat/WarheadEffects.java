@@ -24,6 +24,9 @@ public final class WarheadEffects {
     public static void detonate(ServerLevel level, Entity source, @Nullable Entity owner,
                                 double x, double y, double z,
                                 WarheadType warhead, float platformBaseBlast, float platformBaseDamage) {
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+            return;
+        }
         WarheadType type = warhead != null ? warhead : WarheadType.HIGH_EXPLOSIVE;
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
 

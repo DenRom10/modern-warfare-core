@@ -86,6 +86,11 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         super(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), pos, state);
     }
 
+    @Override
+    public AABB getRenderBoundingBox() {
+        return new AABB(this.worldPosition).inflate(1.25D, 2.0D, 1.25D);
+    }
+
     private void ensureAmmoInitialized() {
         int max = getMaxPodAmmo();
         if (this.ammoInPod < 0) {

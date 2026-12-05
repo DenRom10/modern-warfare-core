@@ -17,6 +17,10 @@ import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
 
+/**
+ * Quad-cell (2x2) armored cruise missile TEL pod (Mk41 / Tomahawk style).
+ * Supports single fire or rapid 4-missile ripple salvo with hydraulic elevation and armored blow-out hatches.
+ */
 public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherBlockEntity {
     public CruiseMissileLauncherBlockEntity(BlockPos pos, BlockState state) {
         super(ModernWarfareCore.CRUISE_LAUNCHER_BE.get(), pos, state);
@@ -24,12 +28,37 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
 
     @Override
     protected int getMaxAmmo() {
-        return 2;
+        return 4;
     }
 
     @Override
     protected int getCooldownTicks() {
-        return 60;
+        return 50;
+    }
+
+    @Override
+    protected int getArmingDurationTicks() {
+        return 28;
+    }
+
+    @Override
+    protected int getRippleIntervalTicks() {
+        return 18;
+    }
+
+    @Override
+    protected float getRestElevationDeg() {
+        return 18.0F;
+    }
+
+    @Override
+    protected float getReadyElevationDeg() {
+        return 36.0F;
+    }
+
+    @Override
+    protected float getLaunchElevationDeg() {
+        return 52.0F;
     }
 
     @Override
@@ -38,12 +67,17 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
     }
 
     @Override
+    protected ItemStack createDropStackForSlot(byte slotType) {
+        return new ItemStack(ModernWarfareCore.CRUISE_MISSILE_ITEM.get());
+    }
+
+    @Override
     protected String getLoadedTranslationKey() {
         return "message.modern_warfare_core.missile_loaded";
     }
 
     @Override
-    protected String getLaunchedTranslationKey() {
+    protected String getLaunchedTranslationKey(byte slotType) {
         return "message.modern_warfare_core.cruise_launched";
     }
 
@@ -53,7 +87,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
     }
 
     @Override
-    protected float getLaunchSoundPitch() {
+    protected float getLaunchSoundPitch(byte slotType) {
         return 0.78F;
     }
 
@@ -63,8 +97,19 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
     }
 
     @Override
-    protected Entity createProjectile(ServerLevel level, @Nullable Player shooter, Vec3 targetPos, Direction facing) {
-        Vec3 launchPos = new Vec3(this.worldPosition.getX() + 0.5D, this.worldPosition.getY() + 1.25D, this.worldPosition.getZ() + 0.5D);
-        return new CruiseMissileEntity(level, shooter, launchPos, targetPos);
+    protected Entity createProjectileForSlot(ServerLevel level, @Nullable Player shooter,
+                                             Vec3 targetPos, Direction facing, int slotIndex, byte slotType) {
+        Vec3 fwd = computeHorizontalAimDir();
+        Vec3 right = new Vec3(-fwd.z, 0.0D, fwd.x);
+        double sideOff = (slotIndex % 2 == 0) ? -0.22D : 0.22D;
+        double upOff = (slotIndex < 2) ? 1.55D : 1.25D;
+        Vec3 launchPos = new Vec3(
+                this.worldPosition.getX() + 0.5D + fwd.x * 0.45D + right.x * sideOff,
+                this.worldPosition.getY() + upOff,
+                this.worldPosition.getZ() + 0.5D + fwd.z * 0.45D + right.z * sideOff
+        );
+        CruiseMissileEntity missile = new CruiseMissileEntity(level, shooter, launchPos, targetPos);
+        missile.setDeltaMovement(fwd.x * 0.48D, 0.86D, fwd.z * 0.48D);
+        return missile;
     }
 }

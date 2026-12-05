@@ -6,7 +6,9 @@ import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
@@ -25,6 +27,7 @@ public class TacticalRadarOverlay implements IGuiOverlay {
 
     private final List<Entity> contacts = new ArrayList<>(32);
     private final Set<UUID> seenStrategicThreats = new HashSet<>();
+    private ResourceKey<Level> lastDimension;
     private long nextRefresh;
     private long lastSirenTime;
     private boolean hostileStrategicActive;
@@ -37,6 +40,15 @@ public class TacticalRadarOverlay implements IGuiOverlay {
                 || minecraft.options.hideGui || minecraft.player.isSpectator()) {
             return;
         }
+
+        ResourceKey<Level> currentDim = minecraft.level.dimension();
+        if (lastDimension != null && !lastDimension.equals(currentDim)) {
+            contacts.clear();
+            seenStrategicThreats.clear();
+            hostileStrategicActive = false;
+            nextRefresh = 0L;
+        }
+        lastDimension = currentDim;
 
         long now = System.currentTimeMillis();
         if (now >= nextRefresh) {
@@ -79,7 +91,7 @@ public class TacticalRadarOverlay implements IGuiOverlay {
 
         int size = 96;
         int x = screenWidth - size - 10;
-        int y = 12;
+        int y = 14;
         boolean flashAlert = hostileStrategicActive && ((now / 350L) % 2L == 0L);
         int borderColor = flashAlert ? 0xFFFF4444 : 0xFF86A0A4;
 
@@ -92,11 +104,11 @@ public class TacticalRadarOverlay implements IGuiOverlay {
         Component title = hostileStrategicActive
                 ? Component.translatable("hud.modern_warfare_core.radar.alert")
                 : Component.translatable("hud.modern_warfare_core.radar.title");
-        graphics.drawCenteredString(minecraft.font, title, x + size / 2, y - 10,
+        graphics.drawCenteredString(minecraft.font, title, x + size / 2, y - 11,
                 hostileStrategicActive ? 0xFFFF5555 : 0xFF55CCFF);
 
         for (Entity contact : contacts) {
-            if (!contact.isAlive()) continue;
+            if (!contact.isAlive() || contact.level() != minecraft.level) continue;
             double dx = contact.getX() - minecraft.player.getX();
             double dz = contact.getZ() - minecraft.player.getZ();
             if (Math.abs(dx) > 256.0D || Math.abs(dz) > 256.0D) continue;
@@ -110,9 +122,14 @@ public class TacticalRadarOverlay implements IGuiOverlay {
                 String label = TargetClassifier.getContactLabel(contact);
                 int altitude = (int) Math.round(contact.getY());
                 int speed = (int) (contact.getDeltaMovement().length() * 20.0D);
-                graphics.drawString(minecraft.font,
-                        label + " Y" + altitude + " " + speed + "m/s",
-                        bx + 4, bz - 4, color, true);
+                String text = label + " Y" + altitude + " " + speed + "m/s";
+                int textW = minecraft.font.width(text);
+                int drawX = bx + 4;
+                if (drawX + textW > screenWidth - 4) {
+                    drawX = Math.max(4, bx - textW - 4);
+                }
+                int drawY = Math.max(4, Math.min(screenHeight - 12, bz - 4));
+                graphics.drawString(minecraft.font, text, drawX, drawY, color, true);
             }
         }
     }

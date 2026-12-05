@@ -44,6 +44,8 @@ public class GlideBombEntity extends Projectile {
 
     private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
             SynchedEntityData.defineId(GlideBombEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Boolean> DATA_RELEASED =
+            SynchedEntityData.defineId(GlideBombEntity.class, EntityDataSerializers.BOOLEAN);
 
     @Nullable
     private Vec3 targetPos;
@@ -92,16 +94,22 @@ public class GlideBombEntity extends Projectile {
 
     public void setReleaseDelayTicks(int delay) {
         this.releaseDelayTicks = Math.max(0, delay);
+        this.entityData.set(DATA_RELEASED, this.releaseDelayTicks <= 0);
+    }
+
+    public boolean isReleased() {
+        return this.entityData.get(DATA_RELEASED);
     }
 
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+        this.entityData.define(DATA_RELEASED, true);
     }
 
     @Override
     public boolean isPickable() {
-        return true;
+        return isReleased();
     }
 
     @Override
@@ -141,6 +149,9 @@ public class GlideBombEntity extends Projectile {
         super.tick();
 
         if (this.level().isClientSide) {
+            if (!isReleased()) {
+                return;
+            }
             if (this.lerpSteps > 0) {
                 this.setPos(
                         this.getX() + (this.lerpX - this.getX()) / (double) this.lerpSteps,
@@ -166,7 +177,13 @@ public class GlideBombEntity extends Projectile {
 
         if (this.releaseDelayTicks > 0) {
             this.releaseDelayTicks--;
+            if (this.releaseDelayTicks <= 0) {
+                this.entityData.set(DATA_RELEASED, true);
+            }
             return;
+        }
+        if (!isReleased()) {
+            this.entityData.set(DATA_RELEASED, true);
         }
 
         // Subtle rushing wind whistle on terminal descent
@@ -332,7 +349,8 @@ public class GlideBombEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
-        this.releaseDelayTicks = tag.getInt("ReleaseDelay");
+        this.releaseDelayTicks = Math.max(0, tag.getInt("ReleaseDelay"));
+        this.entityData.set(DATA_RELEASED, this.releaseDelayTicks <= 0);
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.HIGH_EXPLOSIVE);
         if (tag.hasUUID("SyncedOwnerUUID")) {
             this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));

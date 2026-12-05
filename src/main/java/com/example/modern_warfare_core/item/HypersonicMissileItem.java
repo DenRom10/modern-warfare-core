@@ -1,7 +1,9 @@
 package com.example.modern_warfare_core.item;
 
+import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlock;
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
 import com.example.modern_warfare_core.block.BallisticMissileLauncherBlock;
+import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.MissileDepotBlock;
 import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
 import com.example.modern_warfare_core.sound.ModSounds;
@@ -37,12 +39,17 @@ public class HypersonicMissileItem extends Item {
     public InteractionResult useOn(UseOnContext context) {
         Level level = context.getLevel();
         BlockState state = level.getBlockState(context.getClickedPos());
-        if (state.getBlock() instanceof BallisticMissileLauncherBlock || state.getBlock() instanceof MissileDepotBlock) {
+        if (state.getBlock() instanceof BallisticMissileLauncherBlock) {
             if (!level.isClientSide && context.getPlayer() != null
                     && level.getBlockEntity(context.getClickedPos()) instanceof AbstractStrategicLauncherBlockEntity launcher) {
                 launcher.handleInteract(context.getPlayer(), context.getHand());
                 return InteractionResult.SUCCESS;
             }
+            return InteractionResult.sidedSuccess(level.isClientSide);
+        }
+        if (state.getBlock() instanceof AbstractStrategicLauncherBlock
+                || state.getBlock() instanceof MissileDepotBlock
+                || state.getBlock() instanceof CommandCenterBlock) {
             return InteractionResult.sidedSuccess(level.isClientSide);
         }
         return InteractionResult.PASS;

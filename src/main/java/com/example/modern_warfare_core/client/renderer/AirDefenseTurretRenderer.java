@@ -5,6 +5,7 @@ import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
 import com.example.modern_warfare_core.client.model.AirDefenseTurretModel;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
+import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
@@ -41,6 +42,26 @@ public class AirDefenseTurretRenderer implements BlockEntityRenderer<AirDefenseT
         this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
                 packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
+        long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
+        float br, bg, bb;
+        if (be.getMode() == AirDefenseTurretBlockEntity.TurretMode.STANDBY) {
+            br = 0.35F; bg = 0.35F; bb = 0.42F;
+        } else if (be.hasActiveTarget()) {
+            boolean flash = ((gameTime / 3L) % 2L) == 0L;
+            br = 1.0F; bg = flash ? 0.25F : 0.08F; bb = 0.08F;
+        } else if (be.getAmmoInPod() <= 0) {
+            br = 1.0F; bg = 0.78F; bb = 0.15F;
+        } else {
+            br = 0.18F; bg = 1.0F; bb = 0.62F;
+        }
+        this.model.renderBeacon(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                LightTexture.FULL_BRIGHT, packedOverlay, br, bg, bb);
+
         poseStack.popPose();
+    }
+
+    @Override
+    public int getViewDistance() {
+        return 128;
     }
 }

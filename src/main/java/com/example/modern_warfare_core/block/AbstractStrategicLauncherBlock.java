@@ -92,10 +92,32 @@ public abstract class AbstractStrategicLauncherBlock extends BaseEntityBlock {
     @Override
     public void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean movedByPiston) {
         super.neighborChanged(state, level, pos, neighborBlock, neighborPos, movedByPiston);
-        if (!level.isClientSide && level.hasNeighborSignal(pos)) {
-            if (level.getBlockEntity(pos) instanceof AbstractStrategicLauncherBlockEntity be) {
-                be.tryRedstoneLaunch();
-            }
+        if (!level.isClientSide && level.getBlockEntity(pos) instanceof AbstractStrategicLauncherBlockEntity be) {
+            be.onRedstoneSignalChanged(level.hasNeighborSignal(pos));
         }
+    }
+
+    @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
+        if (!state.is(newState.getBlock())) {
+            if (!level.isClientSide && level.getBlockEntity(pos) instanceof AbstractStrategicLauncherBlockEntity be) {
+                be.dropStoredAmmo();
+            }
+            level.updateNeighbourForOutputSignal(pos, this);
+        }
+        super.onRemove(state, level, pos, newState, movedByPiston);
+    }
+
+    @Override
+    public boolean hasAnalogOutputSignal(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof AbstractStrategicLauncherBlockEntity be) {
+            return be.getComparatorSignal();
+        }
+        return 0;
     }
 }

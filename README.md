@@ -1,8 +1,8 @@
-# Modern Warfare Core (v5.1.0)
+# Modern Warfare Core (v5.2.0)
 
 Minecraft Forge mod for **1.20.1** (Forge `47.2.0+`, Java 17, Official Mojang Mappings).
 
-## What's New in v5.1.0 — Launcher-Only Realism, Realistic 3D Models & Real-World Arsenal
+## What's New in v5.2.0 — Launcher-Only Realism, Realistic 3D Models & Real-World Arsenal
 
 - **Launcher-Only Realism:** Hand-launching has been removed from **all** missiles, OWA drones, FPV quadcopters, and the Recon UAV — only **KAB / JDAM-ER (`glide_bomb`)** and **Airstrike Marker (`airstrike_marker`)** remain hand-deployed (`MissileLauncherItem` ATGM tube still fires ATGMs). All other munitions load straight into their matching **Cruise Missile TEL**, **Ballistic Missile TEL**, or **4-Rail UAV Catapult** via right-click (`DroneControllerItem` now links/detonates already-airborne catapult-launched FPV & Recon drones; FPV and Recon drones can launch from the catapult even without a GPS target and auto-link the pilot's camera).
 - **Full Manual Recon UAV Flight (`PILOT` / `ORBIT`):** Take direct manual flight control of the orbiting Recon UAV («Шарк» / «Лелека-100») using `WASD`, `Space` (climb), `Shift` (descend), `Ctrl` (boost), and toggle `PILOT` / `ORBIT` with `C` while retaining stabilized `1×–10×` optical zoom (`Z`), FLIR thermal vision (`R`), 240m laser designator (`LMB`), orbit recenter (`RMB`), auto-broadcast (`G`), and safe camera exit (`V`).
@@ -26,4 +26,4 @@ Windows:
 gradlew.bat build
 ```
 
-The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-5.1.0.jar`.
+The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-5.2.0.jar`.

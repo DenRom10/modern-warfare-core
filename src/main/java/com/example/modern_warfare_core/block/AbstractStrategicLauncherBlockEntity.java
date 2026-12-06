@@ -2,9 +2,16 @@ package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
+import com.example.modern_warfare_core.entity.BoberDroneEntity;
 import com.example.modern_warfare_core.entity.CruiseMissileEntity;
+import com.example.modern_warfare_core.entity.GerberaDroneEntity;
+import com.example.modern_warfare_core.entity.HaropDroneEntity;
 import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
+import com.example.modern_warfare_core.entity.JetShahedDroneEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
+import com.example.modern_warfare_core.entity.LyutyiDroneEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
 import com.example.modern_warfare_core.entity.ShahedDroneEntity;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
 import com.example.modern_warfare_core.item.WarheadItem;
@@ -54,6 +61,13 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     public static final byte SLOT_EMPTY = 0;
     public static final byte SLOT_PRIMARY = 1;
     public static final byte SLOT_SECONDARY = 2;
+    public static final byte SLOT_JET_SHAHED = 3;
+    public static final byte SLOT_BOBER = 4;
+    public static final byte SLOT_GERBERA = 5;
+    public static final byte SLOT_RECON = 6;
+    public static final byte SLOT_LYUTYI = 7;
+    public static final byte SLOT_SHAHED_131 = 8;
+    public static final byte SLOT_HAROP = 9;
 
     protected int targetX;
     protected int targetY;
@@ -423,6 +437,35 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         }
         this.setChanged();
         syncToClients();
+        return true;
+    }
+
+    /**
+     * Live target coordinate update pushed from a friendly orbiting Recon Drone ("Shark" / "Leleka-100").
+     * Preserves any manual waypoint route and ignores launchers currently arming or mid-salvo.
+     */
+    public boolean setReconTarget(BlockPos pos, @Nullable UUID ownerId) {
+        if (this.level == null || this.level.isClientSide || pos == null) return false;
+        if (this.armingTicks > 0 || this.salvoRemaining > 0) return false;
+        if (pos.getY() < this.level.getMinBuildHeight() || pos.getY() > this.level.getMaxBuildHeight()) return false;
+        double targetDistance = Math.sqrt(this.worldPosition.distSqr(pos));
+        if (targetDistance > TargetDesignatorItem.LASER_RANGE) return false;
+
+        boolean changed = !this.hasTarget
+                || this.targetX != pos.getX()
+                || this.targetY != pos.getY()
+                || this.targetZ != pos.getZ();
+        this.targetX = pos.getX();
+        this.targetY = pos.getY();
+        this.targetZ = pos.getZ();
+        this.hasTarget = true;
+        if (this.ownerUUID == null && ownerId != null) {
+            this.ownerUUID = ownerId;
+        }
+        if (changed) {
+            this.setChanged();
+            syncToClients();
+        }
         return true;
     }
 
@@ -875,6 +918,32 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
             lancetDrone.setRoute(this.routePoints);
             lancetDrone.setWarheadType(this.warheadType);
             if (effectiveOwner != null) lancetDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof JetShahedDroneEntity jetShahed) {
+            jetShahed.setRoute(this.routePoints);
+            jetShahed.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) jetShahed.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof BoberDroneEntity boberDrone) {
+            boberDrone.setRoute(this.routePoints);
+            boberDrone.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) boberDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof GerberaDroneEntity gerberaDrone) {
+            gerberaDrone.setRoute(this.routePoints);
+            gerberaDrone.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) gerberaDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof LyutyiDroneEntity lyutyiDrone) {
+            lyutyiDrone.setRoute(this.routePoints);
+            lyutyiDrone.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) lyutyiDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof Shahed131DroneEntity shahed131Drone) {
+            shahed131Drone.setRoute(this.routePoints);
+            shahed131Drone.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) shahed131Drone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof HaropDroneEntity haropDrone) {
+            haropDrone.setRoute(this.routePoints);
+            haropDrone.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) haropDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof ReconDroneEntity reconDrone) {
+            if (effectiveOwner != null) reconDrone.setSyncedOwnerUUID(effectiveOwner);
         }
 
         serverLevel.addFreshEntity(projectile);

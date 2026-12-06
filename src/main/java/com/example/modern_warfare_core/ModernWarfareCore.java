@@ -80,6 +80,29 @@ public class ModernWarfareCore {
             () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.FRAGMENTATION));
     public static final RegistryObject<Item> SHAPED_CHARGE_WARHEAD = ITEMS.register("shaped_charge_warhead",
             () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.SHAPED_CHARGE));
+    public static final RegistryObject<Item> THERMOBARIC_WARHEAD = ITEMS.register("thermobaric_warhead",
+            () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.THERMOBARIC));
+    public static final RegistryObject<Item> CLUSTER_WARHEAD = ITEMS.register("cluster_warhead",
+            () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.CLUSTER));
+    public static final RegistryObject<Item> SMOKE_SCREEN_WARHEAD = ITEMS.register("smoke_screen_warhead",
+            () -> new WarheadItem(new Item.Properties().stacksTo(16), WarheadType.SMOKE_SCREEN));
+
+    public static final RegistryObject<Item> DRONE_DETECTOR_ITEM = ITEMS.register("drone_detector",
+            () -> new DroneDetectorItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> RECON_DRONE_ITEM = ITEMS.register("recon_drone",
+            () -> new ReconDroneItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> JET_SHAHED_ITEM = ITEMS.register("jet_shahed_drone",
+            () -> new JetShahedItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> BOBER_ITEM = ITEMS.register("bober_drone",
+            () -> new BoberItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> GERBERA_ITEM = ITEMS.register("gerbera_drone",
+            () -> new GerberaItem(new Item.Properties().stacksTo(8)));
+    public static final RegistryObject<Item> LYUTYI_ITEM = ITEMS.register("lyutyi_drone",
+            () -> new LyutyiItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> SHAHED_131_ITEM = ITEMS.register("shahed_131_drone",
+            () -> new Shahed131Item(new Item.Properties().stacksTo(8)));
+    public static final RegistryObject<Item> HAROP_ITEM = ITEMS.register("harop_drone",
+            () -> new HaropItem(new Item.Properties().stacksTo(4)));
 
     // Command, Logistics & EW Blocks
     public static final RegistryObject<Block> COMMAND_CENTER_BLOCK = BLOCKS.register("command_center",
@@ -105,6 +128,12 @@ public class ModernWarfareCore {
                     .strength(3.5F, 10.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
     public static final RegistryObject<Item> FPV_REPEATER_ITEM = ITEMS.register("fpv_repeater",
             () -> new BlockItem(FPV_REPEATER_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> SIGINT_STATION_BLOCK = BLOCKS.register("sigint_station",
+            () -> new SigintStationBlock(BlockBehaviour.Properties.of()
+                    .strength(4.5F, 14.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> SIGINT_STATION_ITEM = ITEMS.register("sigint_station",
+            () -> new BlockItem(SIGINT_STATION_BLOCK.get(), new Item.Properties()));
 
     // Air Defense Block & BlockItem
     public static final RegistryObject<Block> AIR_DEFENSE_TURRET_BLOCK = BLOCKS.register("air_defense_turret",
@@ -175,6 +204,10 @@ public class ModernWarfareCore {
             BLOCK_ENTITIES.register("fpv_repeater", () ->
                     BlockEntityType.Builder.of(FpvRepeaterBlockEntity::new, FPV_REPEATER_BLOCK.get()).build(null));
 
+    public static final RegistryObject<BlockEntityType<SigintStationBlockEntity>> SIGINT_STATION_BE =
+            BLOCK_ENTITIES.register("sigint_station", () ->
+                    BlockEntityType.Builder.of(SigintStationBlockEntity::new, SIGINT_STATION_BLOCK.get()).build(null));
+
     // Menus
     public static final RegistryObject<MenuType<MissileDepotMenu>> MISSILE_DEPOT_MENU =
             MENUS.register("missile_depot", () -> IForgeMenuType.create(MissileDepotMenu::new));
@@ -243,6 +276,70 @@ public class ModernWarfareCore {
                     .updateInterval(1)
                     .build("hypersonic_missile"));
 
+    public static final RegistryObject<EntityType<JetShahedDroneEntity>> JET_SHAHED_ENTITY = ENTITIES.register("jet_shahed_drone", () ->
+            EntityType.Builder.<JetShahedDroneEntity>of(JetShahedDroneEntity::new, MobCategory.MISC)
+                    .sized(1.2F, 0.45F)
+                    .clientTrackingRange(20)
+                    .updateInterval(1)
+                    .build("jet_shahed_drone"));
+
+    public static final RegistryObject<EntityType<BoberDroneEntity>> BOBER_ENTITY = ENTITIES.register("bober_drone", () ->
+            EntityType.Builder.<BoberDroneEntity>of(BoberDroneEntity::new, MobCategory.MISC)
+                    .sized(1.1F, 0.4F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("bober_drone"));
+
+    public static final RegistryObject<EntityType<GerberaDroneEntity>> GERBERA_ENTITY = ENTITIES.register("gerbera_drone", () ->
+            EntityType.Builder.<GerberaDroneEntity>of(GerberaDroneEntity::new, MobCategory.MISC)
+                    .sized(0.95F, 0.35F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("gerbera_drone"));
+
+    public static final RegistryObject<EntityType<LyutyiDroneEntity>> LYUTYI_ENTITY = ENTITIES.register("lyutyi_drone", () ->
+            EntityType.Builder.<LyutyiDroneEntity>of(LyutyiDroneEntity::new, MobCategory.MISC)
+                    .sized(1.35F, 0.5F)
+                    .clientTrackingRange(20)
+                    .updateInterval(1)
+                    .build("lyutyi_drone"));
+
+    public static final RegistryObject<EntityType<Shahed131DroneEntity>> SHAHED_131_ENTITY = ENTITIES.register("shahed_131_drone", () ->
+            EntityType.Builder.<Shahed131DroneEntity>of(Shahed131DroneEntity::new, MobCategory.MISC)
+                    .sized(0.9F, 0.4F)
+                    .clientTrackingRange(16)
+                    .updateInterval(1)
+                    .build("shahed_131_drone"));
+
+    public static final RegistryObject<EntityType<HaropDroneEntity>> HAROP_ENTITY = ENTITIES.register("harop_drone", () ->
+            EntityType.Builder.<HaropDroneEntity>of(HaropDroneEntity::new, MobCategory.MISC)
+                    .sized(1.15F, 0.45F)
+                    .clientTrackingRange(20)
+                    .updateInterval(1)
+                    .build("harop_drone"));
+
+    public static final RegistryObject<EntityType<ReconDroneEntity>> RECON_DRONE_ENTITY = ENTITIES.register("recon_drone", () ->
+            EntityType.Builder.<ReconDroneEntity>of(ReconDroneEntity::new, MobCategory.MISC)
+                    .sized(1.3F, 0.35F)
+                    .clientTrackingRange(20)
+                    .updateInterval(1)
+                    .build("recon_drone"));
+
+    public static final RegistryObject<EntityType<ThermalSmokeCloudEntity>> THERMAL_SMOKE_CLOUD_ENTITY = ENTITIES.register("thermal_smoke_cloud", () ->
+            EntityType.Builder.<ThermalSmokeCloudEntity>of(ThermalSmokeCloudEntity::new, MobCategory.MISC)
+                    .sized(1.0F, 1.0F)
+                    .fireImmune()
+                    .clientTrackingRange(20)
+                    .updateInterval(10)
+                    .build("thermal_smoke_cloud"));
+
+    public static final RegistryObject<EntityType<ClusterBombletEntity>> CLUSTER_BOMBLET_ENTITY = ENTITIES.register("cluster_bomblet", () ->
+            EntityType.Builder.<ClusterBombletEntity>of(ClusterBombletEntity::new, MobCategory.MISC)
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(12)
+                    .updateInterval(1)
+                    .build("cluster_bomblet"));
+
     // Creative Mode Tab
     public static final RegistryObject<CreativeModeTab> MODERN_WARFARE_TAB = CREATIVE_MODE_TABS.register("modern_warfare_tab",
             () -> CreativeModeTab.builder()
@@ -252,6 +349,7 @@ public class ModernWarfareCore {
                         output.accept(FPV_DRONE_ITEM.get());
                         output.accept(FIBER_FPV_DRONE_ITEM.get());
                         output.accept(DRONE_CONTROLLER_ITEM.get());
+                        output.accept(DRONE_DETECTOR_ITEM.get());
                         output.accept(MISSILE_LAUNCHER_ITEM.get());
                         output.accept(ATGM_MISSILE_ITEM.get());
                         output.accept(AIR_DEFENSE_TURRET_ITEM.get());
@@ -261,18 +359,29 @@ public class ModernWarfareCore {
                         output.accept(BALLISTIC_MISSILE_ITEM.get());
                         output.accept(BALLISTIC_LAUNCHER_ITEM.get());
                         output.accept(SHAHED_ITEM.get());
-                        output.accept(SHAHED_LAUNCHER_ITEM.get());
+                        output.accept(SHAHED_131_ITEM.get());
+                        output.accept(JET_SHAHED_ITEM.get());
+                        output.accept(BOBER_ITEM.get());
+                        output.accept(LYUTYI_ITEM.get());
+                        output.accept(HAROP_ITEM.get());
+                        output.accept(GERBERA_ITEM.get());
                         output.accept(LANCET_ITEM.get());
+                        output.accept(RECON_DRONE_ITEM.get());
+                        output.accept(SHAHED_LAUNCHER_ITEM.get());
                         output.accept(GLIDE_BOMB_ITEM.get());
                         output.accept(HYPERSONIC_MISSILE_ITEM.get());
                         output.accept(AIRSTRIKE_MARKER_ITEM.get());
                         output.accept(HIGH_EXPLOSIVE_WARHEAD.get());
                         output.accept(FRAGMENTATION_WARHEAD.get());
                         output.accept(SHAPED_CHARGE_WARHEAD.get());
+                        output.accept(THERMOBARIC_WARHEAD.get());
+                        output.accept(CLUSTER_WARHEAD.get());
+                        output.accept(SMOKE_SCREEN_WARHEAD.get());
                         output.accept(COMMAND_CENTER_ITEM.get());
                         output.accept(MISSILE_DEPOT_ITEM.get());
                         output.accept(EW_JAMMER_ITEM.get());
                         output.accept(FPV_REPEATER_ITEM.get());
+                        output.accept(SIGINT_STATION_ITEM.get());
                     })
                     .build());
 
@@ -308,6 +417,7 @@ public class ModernWarfareCore {
                 event.accept(FPV_DRONE_ITEM.get());
                 event.accept(FIBER_FPV_DRONE_ITEM.get());
                 event.accept(DRONE_CONTROLLER_ITEM.get());
+                event.accept(DRONE_DETECTOR_ITEM.get());
                 event.accept(MISSILE_LAUNCHER_ITEM.get());
                 event.accept(ATGM_MISSILE_ITEM.get());
                 event.accept(AIR_DEFENSE_TURRET_ITEM.get());
@@ -317,18 +427,29 @@ public class ModernWarfareCore {
                 event.accept(BALLISTIC_MISSILE_ITEM.get());
                 event.accept(BALLISTIC_LAUNCHER_ITEM.get());
                 event.accept(SHAHED_ITEM.get());
-                event.accept(SHAHED_LAUNCHER_ITEM.get());
+                event.accept(SHAHED_131_ITEM.get());
+                event.accept(JET_SHAHED_ITEM.get());
+                event.accept(BOBER_ITEM.get());
+                event.accept(LYUTYI_ITEM.get());
+                event.accept(HAROP_ITEM.get());
+                event.accept(GERBERA_ITEM.get());
                 event.accept(LANCET_ITEM.get());
+                event.accept(RECON_DRONE_ITEM.get());
+                event.accept(SHAHED_LAUNCHER_ITEM.get());
                 event.accept(GLIDE_BOMB_ITEM.get());
                 event.accept(HYPERSONIC_MISSILE_ITEM.get());
                 event.accept(AIRSTRIKE_MARKER_ITEM.get());
                 event.accept(HIGH_EXPLOSIVE_WARHEAD.get());
                 event.accept(FRAGMENTATION_WARHEAD.get());
                 event.accept(SHAPED_CHARGE_WARHEAD.get());
+                event.accept(THERMOBARIC_WARHEAD.get());
+                event.accept(CLUSTER_WARHEAD.get());
+                event.accept(SMOKE_SCREEN_WARHEAD.get());
                 event.accept(COMMAND_CENTER_ITEM.get());
                 event.accept(MISSILE_DEPOT_ITEM.get());
                 event.accept(EW_JAMMER_ITEM.get());
                 event.accept(FPV_REPEATER_ITEM.get());
+                event.accept(SIGINT_STATION_ITEM.get());
             }
         }
     }

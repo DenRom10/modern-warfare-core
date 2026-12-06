@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.item;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
@@ -82,14 +83,21 @@ public class DroneControllerItem extends Item {
         if (!level.isClientSide && level instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
             FpvDroneEntity drone = findBoundOrNearestDrone(serverLevel, player, controller);
 
-            // Shift + Right-Click: remote detonate bound drone
+            // Shift + Right-Click: remote detonate bound FPV drone, or connect to orbiting Recon Drone optics
             if (player.isShiftKeyDown()) {
                 if (drone != null) {
                     drone.triggerManualDetonation(player);
                     level.playSound(null, player.getX(), player.getY(), player.getZ(),
                             SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.8F, 1.5F);
                 } else {
-                    player.displayClientMessage(Component.translatable("message.modern_warfare_core.no_drone_available"), true);
+                    ReconDroneEntity recon = ReconDroneItem.findNearestOwnedRecon(serverLevel, player);
+                    if (recon != null) {
+                        recon.startViewing(serverPlayer);
+                        level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                                SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.5F, 1.7F);
+                    } else {
+                        player.displayClientMessage(Component.translatable("message.modern_warfare_core.no_drone_available"), true);
+                    }
                 }
                 return InteractionResultHolder.sidedSuccess(controller, false);
             }
@@ -118,6 +126,13 @@ public class DroneControllerItem extends Item {
                         ammo.shrink(1);
                     }
                 } else {
+                    ReconDroneEntity recon = ReconDroneItem.findNearestOwnedRecon(serverLevel, player);
+                    if (recon != null) {
+                        recon.startViewing(serverPlayer);
+                        level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                                SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.5F, 1.7F);
+                        return InteractionResultHolder.sidedSuccess(controller, false);
+                    }
                     player.displayClientMessage(Component.translatable("message.modern_warfare_core.no_drone_available"), true);
                     level.playSound(null, player.getX(), player.getY(), player.getZ(),
                             SoundEvents.NOTE_BLOCK_BASS.value(), SoundSource.PLAYERS, 0.6F, 0.6F);

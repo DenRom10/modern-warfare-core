@@ -3,7 +3,10 @@ package com.example.modern_warfare_core.item;
 public enum WarheadType {
     HIGH_EXPLOSIVE("high_explosive", 9.0F, 12.0F, 1.0F, 1.15F, 0, false),
     FRAGMENTATION("fragmentation", 2.4F, 18.0F, 0.45F, 1.05F, 14, false),
-    SHAPED_CHARGE("shaped_charge", 6.0F, 8.5F, 0.78F, 1.85F, 0, true);
+    SHAPED_CHARGE("shaped_charge", 6.0F, 8.5F, 0.78F, 1.85F, 0, true),
+    THERMOBARIC("thermobaric", 11.5F, 16.0F, 1.25F, 1.55F, 0, false),
+    CLUSTER("cluster", 4.2F, 22.0F, 0.65F, 0.95F, 0, false),
+    SMOKE_SCREEN("smoke_screen", 1.5F, 5.0F, 0.20F, 0.20F, 0, false);
 
     public final String id;
     public final float blastRadius;

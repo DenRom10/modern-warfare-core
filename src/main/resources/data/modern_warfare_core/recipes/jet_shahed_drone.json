@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " F ",
+    "SWS",
+    " B "
+  ],
+  "key": {
+    "F": {
+      "item": "minecraft:fire_charge"
+    },
+    "S": {
+      "item": "modern_warfare_core:shahed_drone"
+    },
+    "W": {
+      "item": "modern_warfare_core:thermobaric_warhead"
+    },
+    "B": {
+      "item": "minecraft:blaze_rod"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:jet_shahed_drone",
+    "count": 1
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "PCP",
+    "IHI",
+    "OSO"
+  ],
+  "key": {
+    "P": {
+      "item": "minecraft:phantom_membrane"
+    },
+    "C": {
+      "item": "minecraft:compass"
+    },
+    "I": {
+      "item": "minecraft:iron_block"
+    },
+    "H": {
+      "item": "modern_warfare_core:high_explosive_warhead"
+    },
+    "O": {
+      "item": "minecraft:copper_ingot"
+    },
+    "S": {
+      "item": "modern_warfare_core:shahed_drone"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:lyutyi_drone",
+    "count": 1
+  }
+}

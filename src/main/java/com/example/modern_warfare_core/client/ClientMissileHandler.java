@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.client;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
+import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
 import com.example.modern_warfare_core.item.MissileLauncherItem;
 import com.example.modern_warfare_core.network.FireMissilePacket;
 import com.example.modern_warfare_core.network.NetworkHandler;
@@ -35,12 +36,18 @@ public class ClientMissileHandler {
     private static String targetDisplayName = "";
     private static Vec3 targetPos = null;
     private static int lockTicks = 0;
+    private static boolean smokeBlocked = false;
 
     public static void beginAiming() {
         lockedEntityId = -1;
         targetDisplayName = "";
         targetPos = null;
         lockTicks = 0;
+        smokeBlocked = false;
+    }
+
+    public static boolean isSmokeBlocked() {
+        return smokeBlocked;
     }
 
     public static void releaseAndFire(int heldTicks) {
@@ -137,26 +144,43 @@ public class ClientMissileHandler {
         int prevEntityId = lockedEntityId;
         Vec3 prevPos = targetPos;
 
+        smokeBlocked = false;
         if (entityHit != null && entityHit.getLocation().distanceToSqr(eye) <= maxDistSqr + 3.0D) {
             Entity target = entityHit.getEntity();
-            lockedEntityId = target.getId();
-            targetPos = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
-            targetDisplayName = target.getDisplayName().getString();
-            if (prevEntityId == lockedEntityId) {
-                lockTicks = Math.min(LOCK_REQUIRED_TICKS, lockTicks + 1);
+            Vec3 aimPoint = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+            if (ThermalSmokeCloudEntity.isLineObscured(level, eye, aimPoint)) {
+                smokeBlocked = true;
+                lockedEntityId = -1;
+                targetPos = null;
+                targetDisplayName = Component.translatable("hud.modern_warfare_core.atgm.smoke_jammed").getString();
+                lockTicks = Math.max(0, lockTicks - 4);
             } else {
-                lockTicks = 2;
+                lockedEntityId = target.getId();
+                targetPos = aimPoint;
+                targetDisplayName = target.getDisplayName().getString();
+                if (prevEntityId == lockedEntityId) {
+                    lockTicks = Math.min(LOCK_REQUIRED_TICKS, lockTicks + 1);
+                } else {
+                    lockTicks = 2;
+                }
             }
         } else if (blockHit.getType() != HitResult.Type.MISS) {
             lockedEntityId = -1;
             Vec3 hitLoc = blockHit.getLocation();
-            targetDisplayName = Component.translatable("hud.modern_warfare_core.atgm.ground_target").getString();
-            if (prevEntityId == -1 && prevPos != null && prevPos.distanceToSqr(hitLoc) < 16.0D) {
-                lockTicks = Math.min(LOCK_REQUIRED_TICKS, lockTicks + 1);
+            if (ThermalSmokeCloudEntity.isLineObscured(level, eye, hitLoc)) {
+                smokeBlocked = true;
+                targetPos = null;
+                targetDisplayName = Component.translatable("hud.modern_warfare_core.atgm.smoke_jammed").getString();
+                lockTicks = Math.max(0, lockTicks - 4);
             } else {
-                lockTicks = 2;
+                targetDisplayName = Component.translatable("hud.modern_warfare_core.atgm.ground_target").getString();
+                if (prevEntityId == -1 && prevPos != null && prevPos.distanceToSqr(hitLoc) < 16.0D) {
+                    lockTicks = Math.min(LOCK_REQUIRED_TICKS, lockTicks + 1);
+                } else {
+                    lockTicks = 2;
+                }
+                targetPos = hitLoc;
             }
-            targetPos = hitLoc;
         } else {
             lockedEntityId = -1;
             targetPos = null;

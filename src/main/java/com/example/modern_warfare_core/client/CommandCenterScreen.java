@@ -55,7 +55,7 @@ public class CommandCenterScreen extends Screen {
     @Override
     protected void init() {
         int panelW = Math.min(410, this.width - 20);
-        int panelH = Math.min(256, this.height - 20);
+        int panelH = Math.min(286, this.height - 14);
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
@@ -132,18 +132,31 @@ public class CommandCenterScreen extends Screen {
             }).bounds(colRight + colW - 17, top + 46, 15, 13).build());
         }
 
-        // Support / EW / Repeater rows (2 visible per page at bottom)
+        // Live Recon UAV target sync button (when a friendly recon UAV has an active target lock)
+        List<SyncCommandNetworkPacket.ReconEntry> reconList = snapshot.getReconDrones();
+        int reconTop = top + panelH - 102;
+        if (!reconList.isEmpty() && reconList.get(0).hasLock() && panelH >= 268) {
+            BlockPos lockPos = reconList.get(0).targetPos();
+            addRenderableWidget(Button.builder(
+                            Component.translatable("screen.modern_warfare_core.command_center.sync_recon"),
+                            b -> sendAction(CommandCenterActionPacket.Action.SYNC_RECON_TARGET, lockPos))
+                    .bounds(left + panelW - 56, reconTop + 2, 44, 14).build());
+        }
+
+        // Support / EW / Repeater / SIGINT rows (2 visible per page at bottom)
         List<SyncCommandNetworkPacket.SupportEntry> support = snapshot.getSupportNodes();
         int maxSupportPage = Math.max(0, (support.size() - 1) / 2);
         supportPage = Math.min(supportPage, maxSupportPage);
         int sStart = supportPage * 2;
-        int supportTop = top + panelH - 70;
+        int supportTop = top + panelH - 68;
         TacticalNetworkManager.NodeType[] nodeTypes = TacticalNetworkManager.NodeType.values();
         for (int i = 0; i < 2 && sStart + i < support.size(); i++) {
             SyncCommandNetworkPacket.SupportEntry entry = support.get(sStart + i);
             TacticalNetworkManager.NodeType nt = entry.nodeTypeOrdinal() >= 0 && entry.nodeTypeOrdinal() < nodeTypes.length
                     ? nodeTypes[entry.nodeTypeOrdinal()] : TacticalNetworkManager.NodeType.DEPOT;
-            if (nt == TacticalNetworkManager.NodeType.EW_JAMMER || nt == TacticalNetworkManager.NodeType.FPV_REPEATER) {
+            if (nt == TacticalNetworkManager.NodeType.EW_JAMMER
+                    || nt == TacticalNetworkManager.NodeType.FPV_REPEATER
+                    || nt == TacticalNetworkManager.NodeType.SIGINT_STATION) {
                 int rowY = supportTop + i * 20;
                 addRenderableWidget(Button.builder(
                                 Component.translatable(entry.active()
@@ -156,10 +169,10 @@ public class CommandCenterScreen extends Screen {
         if (support.size() > 2) {
             addRenderableWidget(Button.builder(Component.literal("<"), b -> {
                 if (supportPage > 0) { supportPage--; rebuildWidgets(); }
-            }).bounds(left + panelW - 44, supportTop - 14, 15, 12).build());
+            }).bounds(left + panelW - 44, supportTop - 13, 15, 11).build());
             addRenderableWidget(Button.builder(Component.literal(">"), b -> {
                 if (supportPage < maxSupportPage) { supportPage++; rebuildWidgets(); }
-            }).bounds(left + panelW - 26, supportTop - 14, 15, 12).build());
+            }).bounds(left + panelW - 26, supportTop - 13, 15, 11).build());
         }
 
         // Footer buttons
@@ -178,7 +191,7 @@ public class CommandCenterScreen extends Screen {
         this.renderBackground(g);
 
         int panelW = Math.min(410, this.width - 20);
-        int panelH = Math.min(256, this.height - 20);
+        int panelH = Math.min(286, this.height - 14);
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
@@ -230,6 +243,9 @@ public class CommandCenterScreen extends Screen {
                 String whShort = switch (wh) {
                     case FRAGMENTATION -> "FRAG";
                     case SHAPED_CHARGE -> "AP";
+                    case THERMOBARIC -> "THRM";
+                    case CLUSTER -> "CLST";
+                    case SMOKE_SCREEN -> "SMK";
                     default -> "HE";
                 };
                 String line1 = String.format("%s %d/%d [%s] (%d,%d)",
@@ -272,12 +288,49 @@ public class CommandCenterScreen extends Screen {
             }
         }
 
-        // Support / EW nodes section
-        int supportTop = top + panelH - 70;
+        // Recon UAV live telemetry strip
+        if (panelH >= 268) {
+            int reconTop = top + panelH - 102;
+            List<SyncCommandNetworkPacket.ReconEntry> reconList = snapshot.getReconDrones();
+            g.drawString(this.font,
+                    Component.translatable("screen.modern_warfare_core.command_center.recon_header", reconList.size()),
+                    left + 8, reconTop - 10, 0xFF22E5C4, true);
+            g.fill(left + 8, reconTop, left + panelW - 8, reconTop + 18,
+                    !reconList.isEmpty() && reconList.get(0).hasLock() ? 0xAA291A16 : 0x88081012);
+            if (reconList.isEmpty()) {
+                g.drawString(this.font,
+                        Component.translatable("screen.modern_warfare_core.command_center.recon_none"),
+                        left + 14, reconTop + 5, 0xFF6B7C80, false);
+            } else {
+                SyncCommandNetworkPacket.ReconEntry topRecon = reconList.get(0);
+                int maxReconW = Math.max(80, panelW - 76);
+                String reconLine;
+                int reconCol;
+                if (topRecon.hasLock()) {
+                    reconLine = String.format("TGT %s [%d,%d,%d] %.1fm/s | BAT %d%% %s",
+                            topRecon.targetName().isEmpty() ? "MARK" : topRecon.targetName(),
+                            topRecon.targetPos().getX(), topRecon.targetPos().getY(), topRecon.targetPos().getZ(),
+                            topRecon.targetSpeed(),
+                            topRecon.batteryPct(),
+                            topRecon.autoBroadcast() ? "AUTO" : "MAN");
+                    reconCol = 0xFFFFEE55;
+                } else {
+                    reconLine = String.format("ORBIT (%d,%d,%d) | BAT %d%% | SCANNING...",
+                            topRecon.dronePos().getX(), topRecon.dronePos().getY(), topRecon.dronePos().getZ(),
+                            topRecon.batteryPct());
+                    reconCol = 0xFF77DDCC;
+                }
+                g.drawString(this.font, this.font.plainSubstrByWidth(reconLine, maxReconW),
+                        left + 14, reconTop + 5, reconCol, false);
+            }
+        }
+
+        // Support / EW / SIGINT nodes section
+        int supportTop = top + panelH - 68;
         List<SyncCommandNetworkPacket.SupportEntry> support = snapshot.getSupportNodes();
         g.drawString(this.font,
                 Component.translatable("screen.modern_warfare_core.command_center.support", support.size()),
-                left + 8, supportTop - 12, 0xFFDD99FF, true);
+                left + 8, supportTop - 11, 0xFFDD99FF, true);
         g.fill(left + 8, supportTop - 1, left + panelW - 8, supportTop + 40, 0x88081012);
 
         if (support.isEmpty()) {
@@ -304,13 +357,20 @@ public class CommandCenterScreen extends Screen {
                                 e.pos().getX(), e.pos().getY(), e.pos().getZ(), e.active() ? "ACTIVE" : "OFF");
                         col = e.active() ? 0xFF55EEFF : 0xFF668899;
                     }
+                    case SIGINT_STATION -> {
+                        label = String.format("SIGINT DF (%d, %d, %d) - %s [%d SIG]",
+                                e.pos().getX(), e.pos().getY(), e.pos().getZ(),
+                                e.active() ? "ACTIVE" : "OFF", e.itemCount());
+                        col = e.active() ? 0xFF22E5C4 : 0xFF557774;
+                    }
                     default -> {
                         label = String.format("DEPOT (%d, %d, %d) - %d items",
                                 e.pos().getX(), e.pos().getY(), e.pos().getZ(), e.itemCount());
                         col = e.itemCount() > 0 ? 0xFFE0E0E0 : 0xFF888888;
                     }
                 }
-                g.drawString(this.font, label, left + 14, rowY + 5, col, false);
+                int maxSupW = Math.max(80, panelW - 76);
+                g.drawString(this.font, this.font.plainSubstrByWidth(label, maxSupW), left + 14, rowY + 5, col, false);
             }
         }
 

@@ -4,6 +4,9 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import com.example.modern_warfare_core.physics.AtmosphereModel;
+import com.example.modern_warfare_core.physics.BallisticsOverpressure;
 import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.particles.ParticleTypes;
@@ -200,47 +203,49 @@ public class HypersonicMissileEntity extends Projectile {
 
             Vec3 aimPoint;
             double targetSpeed;
-            double turnRate;
+            double maxTurnRad;
 
             if (!this.airLaunched && current.y < apexY - 8.0D && horizDist > 42.0D && getPhase() == 0) {
-                // Phase 0: Vertical aero-ballistic climb into upper atmosphere
+                // Phase 0: Vertical aero-ballistic climb into upper stratosphere
                 Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
                 aimPoint = new Vec3(current.x + hDir.x * 16.0D, apexY + 14.0D, current.z + hDir.z * 16.0D);
                 targetSpeed = BOOST_SPEED;
-                turnRate = 0.22D;
+                maxTurnRad = 0.19D;
             } else if (horizDist > 48.0D) {
-                // Phase 1: Stratospheric waverider hypersonic glide
+                // Phase 1: Stratospheric waverider skip-glide oscillation (Mach 5+)
                 this.entityData.set(DATA_PHASE, 1);
                 Vec3 hDir = new Vec3(dx / horizDist, 0.0D, dz / horizDist);
-                double glideY = this.airLaunched
+                double skipWave = Math.sin(this.tickCount * 0.21D) * 6.5D;
+                double baseGlideY = this.airLaunched
                         ? Math.min(maxAlt, Math.max(this.targetPos.y + 42.0D, current.y - 0.55D))
                         : apexY;
-                aimPoint = new Vec3(current.x + hDir.x * 36.0D, glideY, current.z + hDir.z * 36.0D);
-                targetSpeed = CRUISE_SPEED;
-                turnRate = 0.26D;
+                double glideY = Math.min(maxAlt, baseGlideY + skipWave);
+                aimPoint = new Vec3(current.x + hDir.x * 38.0D, glideY, current.z + hDir.z * 38.0D);
+                double rho = AtmosphereModel.airDensity(current.y);
+                targetSpeed = CRUISE_SPEED + (1.0D - rho) * 0.55D;
+                maxTurnRad = 0.20D;
             } else {
-                // Phase 2: Near-vertical hypersonic plasma dive (EW immune)
+                // Phase 2: Near-vertical hypersonic plasma dive (100% EW immune, huge kinetic bonus)
                 this.entityData.set(DATA_PHASE, 2);
                 aimPoint = this.targetPos;
                 targetSpeed = DIVE_SPEED;
-                turnRate = 0.42D;
+                maxTurnRad = 0.34D;
             }
 
-            Vec3 toAim = aimPoint.subtract(current);
-            if (toAim.lengthSqr() > 1.0E-5D) {
-                Vec3 desiredDir = toAim.normalize();
-                Vec3 curVel = this.getDeltaMovement();
-                Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-                Vec3 blended = curDir.lerp(desiredDir, turnRate);
-                Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
-                double nextSpeed = Mth.lerp(0.32D, curVel.length(), targetSpeed);
-                this.setDeltaMovement(newDir.scale(nextSpeed));
+            Vec3 nextVel = AeroFlightSolver.stepFixedWing(
+                    this.level(), current, this.getDeltaMovement(), aimPoint,
+                    targetSpeed, 0.38D, 0.0065D, 0.96D, 0.042D, maxTurnRad, 0.05D);
+            this.setDeltaMovement(nextVel);
+
+            if (getPhase() >= 1 && this.tickCount % 16 == 0 && this.level() instanceof ServerLevel sl
+                    && AtmosphereModel.isHypersonic(nextVel.length())) {
+                BallisticsOverpressure.spawnSonicBoomCone(sl, current, nextVel, ModConfig.COMMON.lowPowerMode.get());
             }
         }
 
         if (this.tickCount > 4) {
-            HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
-            if (hitResult.getType() != HitResult.Type.MISS) {
+            HitResult hitResult = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 5);
+            if (hitResult != null && hitResult.getType() != HitResult.Type.MISS) {
                 this.onHit(hitResult);
                 if (this.isRemoved()) return;
             }
@@ -248,7 +253,7 @@ public class HypersonicMissileEntity extends Projectile {
 
         Vec3 motion = this.getDeltaMovement();
         this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
-        updateRotation();
+        AeroFlightSolver.updateAeroRotation(this, motion);
     }
 
     private void spawnClientEffects() {

@@ -6,6 +6,7 @@ import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.EwJammerBlockEntity;
 import com.example.modern_warfare_core.block.FpvRepeaterBlockEntity;
 import com.example.modern_warfare_core.block.MissileDepotBlockEntity;
+import com.example.modern_warfare_core.block.SigintStationBlockEntity;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
@@ -37,7 +38,8 @@ public class CommandCenterActionPacket {
         CYCLE_ALL_TURRETS,
         UPLOAD_GPS_ALL,
         RESUPPLY_DEPOTS,
-        TOGGLE_EW_NODE
+        TOGGLE_EW_NODE,
+        SYNC_RECON_TARGET
     }
 
     private final BlockPos centerPos;
@@ -221,8 +223,28 @@ public class CommandCenterActionPacket {
                         } else if (be instanceof FpvRepeaterBlockEntity repeater
                                 && canCommand(level, player, repeater.getOwnerUUID())) {
                             repeater.toggleEnabled();
+                        } else if (be instanceof SigintStationBlockEntity sigint
+                                && canCommand(level, player, sigint.getOwnerUUID())) {
+                            sigint.toggleEnabled();
                         }
                     }
+                }
+                case SYNC_RECON_TARGET -> {
+                    int updated = 0;
+                    for (Map.Entry<BlockPos, TacticalNetworkManager.NodeType> entry :
+                            TacticalNetworkManager.getAllNodesInRadius(level, msg.centerPos, CommandCenterBlock.COMMAND_RADIUS)) {
+                        BlockEntity be = level.getBlockEntity(entry.getKey());
+                        if (be instanceof AbstractStrategicLauncherBlockEntity launcher
+                                && canCommand(level, player, launcher.getOwnerUUID())
+                                && launcher.setReconTarget(msg.targetPos, player.getUUID())) {
+                            updated++;
+                        }
+                    }
+                    player.displayClientMessage(
+                            Component.translatable("message.modern_warfare_core.cc_recon_synced",
+                                    updated, msg.targetPos.getX(), msg.targetPos.getY(), msg.targetPos.getZ())
+                                    .withStyle(updated > 0 ? ChatFormatting.AQUA : ChatFormatting.YELLOW),
+                            true);
                 }
             }
 

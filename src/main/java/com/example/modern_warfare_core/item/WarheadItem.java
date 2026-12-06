@@ -36,5 +36,15 @@ public class WarheadItem extends Item {
             tooltip.add(Component.translatable("tooltip.modern_warfare_core.warhead.armor_piercing")
                     .withStyle(ChatFormatting.RED));
         }
+        if (type == WarheadType.THERMOBARIC) {
+            tooltip.add(Component.translatable("tooltip.modern_warfare_core.warhead.thermobaric_bonus")
+                    .withStyle(ChatFormatting.GOLD));
+        } else if (type == WarheadType.CLUSTER) {
+            tooltip.add(Component.translatable("tooltip.modern_warfare_core.warhead.cluster_bonus")
+                    .withStyle(ChatFormatting.YELLOW));
+        } else if (type == WarheadType.SMOKE_SCREEN) {
+            tooltip.add(Component.translatable("tooltip.modern_warfare_core.warhead.smoke_bonus")
+                    .withStyle(ChatFormatting.AQUA));
+        }
     }
 }

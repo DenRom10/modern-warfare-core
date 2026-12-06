@@ -95,6 +95,7 @@ public class TargetMapScreen extends Screen {
     private final List<Entity> radarEntities = new ArrayList<>();
     private final List<SyncMapMarkersPacket.Marker> staticMarkers = new ArrayList<>();
     private long nextRadarRefresh;
+    private long nextMarkerSyncMs = 0L;
     private int draggedWaypoint = -1;
     private boolean initializedTarget = false;
 
@@ -572,6 +573,12 @@ public class TargetMapScreen extends Screen {
             rebuildTerrainTexture(minecraft.level, centerX, centerZ);
         }
 
+        // Refresh friendly network, SIGINT direction-finding & Recon UAV locked targets every 2s
+        if (nowMs >= nextMarkerSyncMs) {
+            nextMarkerSyncMs = nowMs + 2000L;
+            NetworkHandler.INSTANCE.sendToServer(new RequestMapMarkersPacket());
+        }
+
         // Frame
         graphics.fill(mapX - 4, mapY - 4, mapX + mapSize + 4, mapY + mapSize + 4, 0xFF060B0D);
         graphics.fill(mapX - 2, mapY - 2, mapX + mapSize + 2, mapY + mapSize + 2, 0xFF47636B);
@@ -707,12 +714,15 @@ public class TargetMapScreen extends Screen {
 
         // Compact legend (top-right inside map)
         int lx = mapX + mapSize - 58;
-        graphics.fill(lx - 4, mapY + 4, mapX + mapSize - 4, mapY + 43, 0xAA060B0D);
+        graphics.fill(lx - 4, mapY + 4, mapX + mapSize - 4, mapY + 54, 0xAA060B0D);
         graphics.drawString(this.font, "SAM", lx, mapY + 7, 0xFF44FF88, false);
         graphics.drawString(this.font, "LCH", lx + 28, mapY + 7, 0xFFFFCC33, false);
         graphics.drawString(this.font, "EW", lx, mapY + 18, 0xFFDD66FF, false);
         graphics.drawString(this.font, "RPT", lx + 28, mapY + 18, 0xFF55EEFF, false);
         graphics.drawString(this.font, "DPT", lx, mapY + 29, 0xFFCCCCCC, false);
+        graphics.drawString(this.font, "SIG", lx + 28, mapY + 29, 0xFF22E5C4, false);
+        graphics.drawString(this.font, "!RF", lx, mapY + 40, 0xFFFF4466, false);
+        graphics.drawString(this.font, "TGT*", lx + 28, mapY + 40, 0xFFFFEE44, false);
 
         // Saved explored chunk count chip (bottom-right inside map)
         int savedChunks = TacticalTerrainCache.getCachedChunkCount(minecraft.level.dimension().location());
@@ -802,12 +812,60 @@ public class TargetMapScreen extends Screen {
     private void drawStaticMarkers(GuiGraphics graphics, int mapX, int mapY, int mapSize, int centerX, int centerZ) {
         TacticalNetworkManager.NodeType[] types = TacticalNetworkManager.NodeType.values();
         int mapRadius = getMapRadius();
+        boolean pulse = ((System.currentTimeMillis() / 380L) & 1L) == 0L;
 
         for (SyncMapMarkersPacket.Marker marker : staticMarkers) {
-            if (marker.nodeTypeOrdinal() < 0 || marker.nodeTypeOrdinal() >= types.length) continue;
-            TacticalNetworkManager.NodeType type = types[marker.nodeTypeOrdinal()];
+            int ord = marker.nodeTypeOrdinal();
             int mx = mapX + worldToMap(marker.pos().getX(), centerX, mapSize);
             int my = mapY + worldToMap(marker.pos().getZ(), centerZ, mapSize);
+
+            // Synthetic SIGINT-intercepted hostile RF emitters & live Recon UAV locked targets
+            if (ord >= SyncMapMarkersPacket.MARKER_SIGINT_EW) {
+                if (!isInsideMap(mx, my, mapX, mapY, mapSize)) continue;
+                int col;
+                String tag;
+                switch (ord) {
+                    case SyncMapMarkersPacket.MARKER_SIGINT_EW -> {
+                        col = pulse ? 0xFFFF44BB : 0xFFCC2288;
+                        tag = "!EW";
+                    }
+                    case SyncMapMarkersPacket.MARKER_SIGINT_SAM -> {
+                        col = pulse ? 0xFFFF3B3B : 0xFFCC1F1F;
+                        tag = "!SAM";
+                    }
+                    case SyncMapMarkersPacket.MARKER_SIGINT_FPV_CTRL -> {
+                        col = pulse ? 0xFFFF7722 : 0xFFCC4411;
+                        tag = "!FPV";
+                    }
+                    case SyncMapMarkersPacket.MARKER_SIGINT_REPEATER -> {
+                        col = pulse ? 0xFFFFAA33 : 0xFFCC7711;
+                        tag = "!RPT";
+                    }
+                    case SyncMapMarkersPacket.MARKER_RECON_TARGET -> {
+                        col = pulse ? 0xFFFFEE44 : 0xFFFF5533;
+                        tag = "TGT*";
+                    }
+                    default -> {
+                        continue;
+                    }
+                }
+
+                // Draw distinctive hostile diamond / crosshair marker
+                graphics.fill(mx - 4, my, mx + 5, my + 1, 0xEE060A0C);
+                graphics.fill(mx, my - 4, mx + 1, my + 5, 0xEE060A0C);
+                graphics.fill(mx - 2, my - 1, mx + 3, my + 2, col);
+                graphics.fill(mx - 1, my - 2, mx + 2, my + 3, col);
+                graphics.fill(mx - 3, my, mx + 4, my + 1, col);
+                graphics.fill(mx, my - 3, mx + 1, my + 4, col);
+                if (ord == SyncMapMarkersPacket.MARKER_RECON_TARGET) {
+                    graphics.renderOutline(mx - 5, my - 5, 11, 11, col);
+                }
+                graphics.drawString(this.font, tag, mx + 6, my - 4, col, true);
+                continue;
+            }
+
+            if (ord < 0 || ord >= types.length) continue;
+            TacticalNetworkManager.NodeType type = types[ord];
 
             int color;
             String tag;
@@ -843,6 +901,11 @@ public class TargetMapScreen extends Screen {
                     color = marker.active() ? 0xFF55EEFF : 0xFF446677;
                     ringColor = marker.active() ? 0x7755EEFF : 0x33446677;
                     tag = "RPT";
+                }
+                case SIGINT_STATION -> {
+                    color = marker.active() ? 0xFF22E5C4 : 0xFF3A6B66;
+                    ringColor = marker.active() ? 0x7722E5C4 : 0x333A6B66;
+                    tag = "SIG";
                 }
                 default -> {
                     color = 0xFFFFFFFF;

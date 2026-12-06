@@ -4,6 +4,7 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.BlockPos;
@@ -213,57 +214,49 @@ public class CruiseMissileEntity extends Projectile {
 
             Vec3 aimPoint;
             double desiredSpeed;
-            double turnRate;
+            double maxTurnRad;
+            double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
+            Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : new Vec3(0.0D, 0.0D, 1.0D);
 
             if (this.tickCount < 12 && (followingWaypoint || horizDist > 26.0D)) {
                 // Phase 0: Vertical booster ejection & pitch-over
                 this.entityData.set(DATA_PHASE, 0);
-                Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
-                aimPoint = current.add(hDir.scale(8.0D)).add(0.0D, 16.0D, 0.0D);
-                desiredSpeed = 1.05D;
-                turnRate = 0.16D;
-            } else if (followingWaypoint || horizDist > 22.0D) {
-                // Phase 1: Terrain-following nap-of-the-earth cruise
+                aimPoint = current.add(hDir.scale(9.0D)).add(0.0D, 16.0D, 0.0D);
+                desiredSpeed = 1.12D;
+                maxTurnRad = 0.17D;
+            } else if (followingWaypoint || horizDist > 38.0D) {
+                // Phase 1: 3-point TERCOM terrain-following nap-of-the-earth cruise
                 this.entityData.set(DATA_PHASE, 1);
-                Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : Vec3.ZERO;
-                int aheadX = Mth.floor(current.x + hDir.x * 16.0D);
-                int aheadZ = Mth.floor(current.z + hDir.z * 16.0D);
-                int hereY = this.level().hasChunk(this.getBlockX() >> 4, this.getBlockZ() >> 4)
-                        ? this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, this.getBlockX(), this.getBlockZ())
-                        : (int) this.launchY;
-                int aheadY = this.level().hasChunk(aheadX >> 4, aheadZ >> 4)
-                        ? this.level().getHeight(Heightmap.Types.MOTION_BLOCKING, aheadX, aheadZ)
-                        : hereY;
-                int terrainY = Math.max(hereY, aheadY);
-                double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
-                double cruiseY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 20.0D, terrainY + 18.0D));
-
-                aimPoint = new Vec3(current.x + hDir.x * 22.0D, cruiseY, current.z + hDir.z * 22.0D);
+                double terrainY = AeroFlightSolver.sampleTerrainHeightAhead(
+                        this.level(), current, hDir, this.launchY, 14.0D, 28.0D, 44.0D);
+                double cruiseY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 19.0D, terrainY + 17.0D));
+                aimPoint = new Vec3(current.x + hDir.x * 26.0D, cruiseY, current.z + hDir.z * 26.0D);
                 desiredSpeed = CRUISE_SPEED;
-                turnRate = 0.20D;
+                maxTurnRad = 0.18D;
+            } else if (horizDist > 20.0D && current.y < activeTarget.y + 31.0D) {
+                // Pop-up terminal bunt maneuver for steep top-attack impact angle
+                this.entityData.set(DATA_PHASE, 1);
+                double popupY = Math.min(maxAlt, activeTarget.y + 36.0D);
+                aimPoint = new Vec3(current.x + hDir.x * 18.0D, popupY, current.z + hDir.z * 18.0D);
+                desiredSpeed = CRUISE_SPEED * 1.06D;
+                maxTurnRad = 0.24D;
             } else {
-                // Phase 2: Terminal dive onto final target
+                // Phase 2: Steep terminal kinetic dive onto final target
                 this.entityData.set(DATA_PHASE, 2);
                 aimPoint = activeTarget;
                 desiredSpeed = DIVE_SPEED;
-                turnRate = 0.34D;
+                maxTurnRad = 0.30D;
             }
 
-            Vec3 toAim = aimPoint.subtract(current);
-            if (toAim.lengthSqr() > 1.0E-5D) {
-                Vec3 dir = toAim.normalize();
-                Vec3 curVel = this.getDeltaMovement();
-                Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : dir;
-                Vec3 blended = curDir.lerp(dir, turnRate);
-                Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : dir;
-                double nextSpeed = Mth.lerp(0.25D, curVel.length(), desiredSpeed);
-                this.setDeltaMovement(newDir.scale(nextSpeed));
-            }
+            Vec3 nextVel = AeroFlightSolver.stepFixedWing(
+                    this.level(), current, this.getDeltaMovement(), aimPoint,
+                    desiredSpeed, 0.175D, 0.015D, 0.94D, 0.036D, maxTurnRad, 0.30D);
+            this.setDeltaMovement(nextVel);
         }
 
         if (this.tickCount > 6) {
-            HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
-            if (hitResult.getType() != HitResult.Type.MISS) {
+            HitResult hitResult = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 3);
+            if (hitResult != null && hitResult.getType() != HitResult.Type.MISS) {
                 this.onHit(hitResult);
                 if (this.isRemoved()) return;
             }
@@ -271,7 +264,7 @@ public class CruiseMissileEntity extends Projectile {
 
         Vec3 motion = this.getDeltaMovement();
         this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
-        updateRotation();
+        AeroFlightSolver.updateAeroRotation(this, motion);
     }
 
     private void spawnClientTrail() {

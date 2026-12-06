@@ -2,9 +2,11 @@ package com.example.modern_warfare_core.client;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.network.DroneActionPacket;
 import com.example.modern_warfare_core.network.DroneControlPacket;
 import com.example.modern_warfare_core.network.NetworkHandler;
+import com.example.modern_warfare_core.network.ReconActionPacket;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
@@ -23,7 +25,12 @@ import javax.annotation.Nullable;
 
 @Mod.EventBusSubscriber(modid = ModernWarfareCore.MOD_ID, value = Dist.CLIENT)
 public class ClientFpvHandler {
+    private static final double[] RECON_ZOOM_FOV = {1.0D, 0.42D, 0.21D, 0.105D};
+    private static final float[] RECON_ZOOM_LABEL = {1.0F, 2.5F, 5.0F, 10.0F};
+    private static final float[] RECON_ZOOM_SENS = {0.85F, 0.42F, 0.22F, 0.11F};
+
     private static int activeDroneId = -1;
+    private static boolean activeIsRecon = false;
     private static int pendingDroneId = -1;
     private static int pendingTicks = 0;
     private static float droneYRot;
@@ -33,6 +40,7 @@ public class ClientFpvHandler {
     private static CameraType savedCameraType = CameraType.FIRST_PERSON;
     private static int controlTicks = 0;
     private static boolean zoomActive = false;
+    private static int reconZoomStep = 0;
     private static boolean thermalActive = false;
 
     public static boolean isControlling() {
@@ -43,8 +51,24 @@ public class ClientFpvHandler {
         return activeDroneId != -1 && entity != null && entity.getId() == activeDroneId;
     }
 
+    public static boolean isViewingRecon() {
+        return activeDroneId != -1 && activeIsRecon;
+    }
+
     public static boolean isZoomActive() {
-        return activeDroneId != -1 && zoomActive;
+        return activeDroneId != -1 && (activeIsRecon ? reconZoomStep > 0 : zoomActive);
+    }
+
+    public static float getReconZoomMultiplier() {
+        return RECON_ZOOM_LABEL[Mth.clamp(reconZoomStep, 0, RECON_ZOOM_LABEL.length - 1)];
+    }
+
+    public static float getGimbalYaw() {
+        return droneYRot;
+    }
+
+    public static float getGimbalPitch() {
+        return droneXRot;
     }
 
     public static boolean isThermalActive() {
@@ -53,29 +77,46 @@ public class ClientFpvHandler {
 
     @Nullable
     public static FpvDroneEntity getActiveDrone() {
-        if (activeDroneId == -1) return null;
+        if (activeDroneId == -1 || activeIsRecon) return null;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return null;
         Entity e = mc.level.getEntity(activeDroneId);
         return e instanceof FpvDroneEntity drone && drone.isAlive() ? drone : null;
     }
 
+    @Nullable
+    public static ReconDroneEntity getActiveRecon() {
+        if (activeDroneId == -1 || !activeIsRecon) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return null;
+        Entity e = mc.level.getEntity(activeDroneId);
+        return e instanceof ReconDroneEntity recon && recon.isAlive() ? recon : null;
+    }
+
+    @Nullable
+    public static Entity getActiveCameraEntity() {
+        if (activeDroneId == -1) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return null;
+        Entity e = mc.level.getEntity(activeDroneId);
+        if (e == null || !e.isAlive()) return null;
+        return (e instanceof FpvDroneEntity || e instanceof ReconDroneEntity) ? e : null;
+    }
+
     public static void handleControlStatePacket(int droneId, boolean active) {
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
         if (player == null || mc.level == null) {
-            activeDroneId = -1;
-            pendingDroneId = -1;
-            pendingTicks = 0;
-            zoomActive = false;
-            thermalActive = false;
+            resetState();
             return;
         }
 
         if (active) {
             Entity entity = mc.level.getEntity(droneId);
             if (entity instanceof FpvDroneEntity drone) {
-                attachToDrone(mc, player, drone);
+                attachToFpv(mc, player, drone);
+            } else if (entity instanceof ReconDroneEntity recon) {
+                attachToRecon(mc, player, recon);
             } else {
                 // Spawn packet may arrive 1-2 ticks after StartFpvControlPacket
                 pendingDroneId = droneId;
@@ -88,17 +129,32 @@ public class ClientFpvHandler {
         }
     }
 
-    private static void attachToDrone(Minecraft mc, Player player, FpvDroneEntity drone) {
+    private static void resetState() {
+        activeDroneId = -1;
+        activeIsRecon = false;
+        pendingDroneId = -1;
+        pendingTicks = 0;
+        controlTicks = 0;
+        zoomActive = false;
+        reconZoomStep = 0;
+        thermalActive = false;
+    }
+
+    private static void attachToFpv(Minecraft mc, Player player, FpvDroneEntity drone) {
         if (activeDroneId == -1) {
             savedPlayerYRot = player.getYRot();
             savedPlayerXRot = player.getXRot();
             savedCameraType = mc.options.getCameraType();
+        } else {
+            clearPreviousEntityFlag(mc);
         }
         pendingDroneId = -1;
         pendingTicks = 0;
         activeDroneId = drone.getId();
+        activeIsRecon = false;
         controlTicks = 0;
         zoomActive = false;
+        reconZoomStep = 0;
         thermalActive = false;
         drone.clientControlled = true;
         droneYRot = drone.getYRot();
@@ -112,20 +168,62 @@ public class ClientFpvHandler {
         mc.setCameraEntity(drone);
     }
 
+    private static void attachToRecon(Minecraft mc, Player player, ReconDroneEntity recon) {
+        if (activeDroneId == -1) {
+            savedPlayerYRot = player.getYRot();
+            savedPlayerXRot = player.getXRot();
+            savedCameraType = mc.options.getCameraType();
+        } else {
+            clearPreviousEntityFlag(mc);
+        }
+        pendingDroneId = -1;
+        pendingTicks = 0;
+        activeDroneId = recon.getId();
+        activeIsRecon = true;
+        controlTicks = 0;
+        zoomActive = false;
+        reconZoomStep = 1; // Start optics at comfortable 2.5x gimbal view
+        thermalActive = false;
+        recon.clientViewed = true;
+
+        // Point belly gimbal down toward the orbit center initially
+        double dx = (recon.getOrbitCenter().getX() + 0.5D) - recon.getX();
+        double dy = (recon.getOrbitCenter().getY() + 0.5D) - recon.getY();
+        double dz = (recon.getOrbitCenter().getZ() + 0.5D) - recon.getZ();
+        double horiz = Math.sqrt(dx * dx + dz * dz);
+        droneYRot = horiz > 0.5D ? (float) (Mth.atan2(-dx, dz) * (180.0D / Math.PI)) : recon.getYRot();
+        droneXRot = Mth.clamp((float) (Mth.atan2(-dy, Math.max(0.5D, horiz)) * (180.0D / Math.PI)), 10.0F, 82.0F);
+
+        player.setYRot(savedPlayerYRot);
+        player.setXRot(0.0F);
+        player.yRotO = savedPlayerYRot;
+        player.xRotO = 0.0F;
+        mc.options.setCameraType(CameraType.FIRST_PERSON);
+        mc.setCameraEntity(recon);
+    }
+
+    private static void clearPreviousEntityFlag(Minecraft mc) {
+        if (mc.level != null && activeDroneId != -1) {
+            Entity old = mc.level.getEntity(activeDroneId);
+            if (old instanceof FpvDroneEntity drone) {
+                drone.clientControlled = false;
+            } else if (old instanceof ReconDroneEntity recon) {
+                recon.clientViewed = false;
+            }
+        }
+    }
+
     private static void exitControlLocal() {
         pendingDroneId = -1;
         pendingTicks = 0;
         if (activeDroneId == -1) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc.level != null) {
-            Entity old = mc.level.getEntity(activeDroneId);
-            if (old instanceof FpvDroneEntity drone) {
-                drone.clientControlled = false;
-            }
-        }
+        clearPreviousEntityFlag(mc);
         activeDroneId = -1;
+        activeIsRecon = false;
         controlTicks = 0;
         zoomActive = false;
+        reconZoomStep = 0;
         thermalActive = false;
         if (mc.player != null) {
             mc.player.setYRot(savedPlayerYRot);
@@ -139,24 +237,32 @@ public class ClientFpvHandler {
 
     public static void requestDisconnect() {
         if (activeDroneId != -1) {
-            NetworkHandler.INSTANCE.sendToServer(new DroneActionPacket(activeDroneId, DroneActionPacket.Action.DISCONNECT));
+            if (activeIsRecon) {
+                NetworkHandler.INSTANCE.sendToServer(new ReconActionPacket(
+                        activeDroneId, ReconActionPacket.Action.DISCONNECT, droneYRot, droneXRot));
+            } else {
+                NetworkHandler.INSTANCE.sendToServer(new DroneActionPacket(
+                        activeDroneId, DroneActionPacket.Action.DISCONNECT));
+            }
         }
         exitControlLocal();
     }
 
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
-        activeDroneId = -1;
-        pendingDroneId = -1;
-        pendingTicks = 0;
-        controlTicks = 0;
-        zoomActive = false;
-        thermalActive = false;
+        resetState();
     }
 
     @SubscribeEvent
     public static void onCameraAngles(ViewportEvent.ComputeCameraAngles event) {
         if (activeDroneId == -1) return;
+        if (activeIsRecon) {
+            // Gyro-stabilized level horizon gimbal
+            event.setYaw(droneYRot);
+            event.setPitch(droneXRot);
+            event.setRoll(0.0F);
+            return;
+        }
         FpvDroneEntity drone = getActiveDrone();
         if (drone != null) {
             // Subtle realistic roll banking in FPV feed
@@ -166,7 +272,11 @@ public class ClientFpvHandler {
 
     @SubscribeEvent
     public static void onComputeFov(ViewportEvent.ComputeFov event) {
-        if (isZoomActive()) {
+        if (activeDroneId == -1) return;
+        if (activeIsRecon) {
+            int idx = Mth.clamp(reconZoomStep, 0, RECON_ZOOM_FOV.length - 1);
+            event.setFOV(event.getFOV() * RECON_ZOOM_FOV[idx]);
+        } else if (zoomActive) {
             event.setFOV(event.getFOV() * 0.42D);
         }
     }
@@ -176,8 +286,32 @@ public class ClientFpvHandler {
         if (event.phase != TickEvent.Phase.START || activeDroneId == -1) return;
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
+        if (player == null) return;
+
+        if (activeIsRecon) {
+            ReconDroneEntity recon = getActiveRecon();
+            if (recon == null) return;
+            recon.clientViewed = true;
+            float deltaYaw = Mth.wrapDegrees(player.getYRot() - savedPlayerYRot);
+            float deltaPitch = player.getXRot();
+            if (deltaYaw != 0.0F || deltaPitch != 0.0F) {
+                float sens = RECON_ZOOM_SENS[Mth.clamp(reconZoomStep, 0, RECON_ZOOM_SENS.length - 1)];
+                droneYRot = Mth.wrapDegrees(droneYRot + deltaYaw * sens);
+                droneXRot = Mth.clamp(droneXRot + deltaPitch * sens, -15.0F, 89.0F);
+                player.setYRot(savedPlayerYRot);
+                player.setXRot(0.0F);
+                player.yRotO = savedPlayerYRot;
+                player.xRotO = 0.0F;
+            }
+            recon.setYRot(droneYRot);
+            recon.setXRot(droneXRot);
+            recon.yRotO = droneYRot;
+            recon.xRotO = droneXRot;
+            return;
+        }
+
         FpvDroneEntity drone = getActiveDrone();
-        if (player == null || drone == null) return;
+        if (drone == null) return;
 
         drone.clientControlled = true;
         float deltaYaw = Mth.wrapDegrees(player.getYRot() - savedPlayerYRot);
@@ -220,8 +354,20 @@ public class ClientFpvHandler {
         event.setCanceled(true);
         event.setSwingHand(false);
 
-        if (controlTicks < 8) return;
+        if (controlTicks < 6) return;
 
+        if (activeIsRecon) {
+            if (event.isAttack()) {
+                NetworkHandler.INSTANCE.sendToServer(new ReconActionPacket(
+                        activeDroneId, ReconActionPacket.Action.LASER_DESIGNATE, droneYRot, droneXRot));
+            } else if (event.isUseItem()) {
+                NetworkHandler.INSTANCE.sendToServer(new ReconActionPacket(
+                        activeDroneId, ReconActionPacket.Action.RECENTER_ORBIT, droneYRot, droneXRot));
+            }
+            return;
+        }
+
+        if (controlTicks < 8) return;
         if (event.isAttack()) {
             NetworkHandler.INSTANCE.sendToServer(new DroneActionPacket(activeDroneId, DroneActionPacket.Action.DETONATE));
         } else if (event.isUseItem()) {
@@ -242,7 +388,9 @@ public class ClientFpvHandler {
             } else {
                 Entity spawned = mc.level.getEntity(pendingDroneId);
                 if (spawned instanceof FpvDroneEntity drone && drone.isAlive()) {
-                    attachToDrone(mc, player, drone);
+                    attachToFpv(mc, player, drone);
+                } else if (spawned instanceof ReconDroneEntity recon && recon.isAlive()) {
+                    attachToRecon(mc, player, recon);
                 }
             }
         }
@@ -250,6 +398,47 @@ public class ClientFpvHandler {
         if (activeDroneId == -1) return;
         if (player == null || mc.level == null || !player.isAlive()) {
             exitControlLocal();
+            return;
+        }
+
+        if (activeIsRecon) {
+            ReconDroneEntity recon = getActiveRecon();
+            if (recon == null) {
+                if (++controlTicks > 20) {
+                    exitControlLocal();
+                }
+                return;
+            }
+            if (recon.distanceToSqr(player) > ReconDroneEntity.LINK_RANGE * ReconDroneEntity.LINK_RANGE) {
+                requestDisconnect();
+                return;
+            }
+            controlTicks++;
+            if (mc.getCameraEntity() != recon) {
+                mc.setCameraEntity(recon);
+            }
+            if (ModKeyBindings.KEY_DRONE_EXIT.consumeClick()) {
+                requestDisconnect();
+                return;
+            }
+            if (ModKeyBindings.KEY_DRONE_ZOOM.consumeClick()) {
+                reconZoomStep = (reconZoomStep + 1) % RECON_ZOOM_FOV.length;
+            }
+            if (ModKeyBindings.KEY_DRONE_THERMAL.consumeClick()) {
+                thermalActive = !thermalActive;
+            }
+            if (ModKeyBindings.KEY_DRONE_DETONATE.consumeClick() && controlTicks >= 6) {
+                NetworkHandler.INSTANCE.sendToServer(new ReconActionPacket(
+                        activeDroneId, ReconActionPacket.Action.LASER_DESIGNATE, droneYRot, droneXRot));
+            }
+            if (ModKeyBindings.KEY_DRONE_HOVER.consumeClick() && controlTicks >= 6) {
+                NetworkHandler.INSTANCE.sendToServer(new ReconActionPacket(
+                        activeDroneId, ReconActionPacket.Action.RECENTER_ORBIT, droneYRot, droneXRot));
+            }
+            if (ModKeyBindings.KEY_DRONE_ARM.consumeClick()) {
+                NetworkHandler.INSTANCE.sendToServer(new ReconActionPacket(
+                        activeDroneId, ReconActionPacket.Action.TOGGLE_AUTO_LINK, droneYRot, droneXRot));
+            }
             return;
         }
 

@@ -168,6 +168,11 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         return hasActiveTarget;
     }
 
+    public boolean isActive() {
+        return this.mode != TurretMode.STANDBY
+                && (this.level == null || !this.level.hasNeighborSignal(this.worldPosition));
+    }
+
     public void recordIntercept(UUID targetId) {
         this.interceptCount++;
         this.engagedTargets.remove(targetId);

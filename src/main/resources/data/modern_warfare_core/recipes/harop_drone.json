@@ -1,0 +1,32 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "ATA",
+    "CSC",
+    "ILI"
+  ],
+  "key": {
+    "A": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "T": {
+      "item": "minecraft:target"
+    },
+    "C": {
+      "item": "minecraft:comparator"
+    },
+    "S": {
+      "item": "modern_warfare_core:shaped_charge_warhead"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "L": {
+      "item": "modern_warfare_core:lancet_drone"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:harop_drone",
+    "count": 1
+  }
+}

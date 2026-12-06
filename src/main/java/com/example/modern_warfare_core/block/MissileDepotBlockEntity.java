@@ -4,11 +4,18 @@ import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.item.AirstrikeMarkerItem;
 import com.example.modern_warfare_core.item.AtgmMissileItem;
 import com.example.modern_warfare_core.item.BallisticMissileItem;
+import com.example.modern_warfare_core.item.BoberItem;
 import com.example.modern_warfare_core.item.CruiseMissileItem;
 import com.example.modern_warfare_core.item.FpvDroneItem;
+import com.example.modern_warfare_core.item.GerberaItem;
 import com.example.modern_warfare_core.item.GlideBombItem;
+import com.example.modern_warfare_core.item.HaropItem;
 import com.example.modern_warfare_core.item.HypersonicMissileItem;
+import com.example.modern_warfare_core.item.JetShahedItem;
 import com.example.modern_warfare_core.item.LancetItem;
+import com.example.modern_warfare_core.item.LyutyiItem;
+import com.example.modern_warfare_core.item.ReconDroneItem;
+import com.example.modern_warfare_core.item.Shahed131Item;
 import com.example.modern_warfare_core.item.ShahedItem;
 import com.example.modern_warfare_core.item.WarheadItem;
 import com.example.modern_warfare_core.menu.MissileDepotMenu;
@@ -73,6 +80,13 @@ public class MissileDepotBlockEntity extends BlockEntity implements MenuProvider
                 || item instanceof BallisticMissileItem
                 || item instanceof HypersonicMissileItem
                 || item instanceof ShahedItem
+                || item instanceof Shahed131Item
+                || item instanceof JetShahedItem
+                || item instanceof BoberItem
+                || item instanceof LyutyiItem
+                || item instanceof HaropItem
+                || item instanceof GerberaItem
+                || item instanceof ReconDroneItem
                 || item instanceof LancetItem
                 || item instanceof GlideBombItem
                 || item instanceof AirstrikeMarkerItem

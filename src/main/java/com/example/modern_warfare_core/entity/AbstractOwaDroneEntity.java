@@ -1,0 +1,558 @@
+package com.example.modern_warfare_core.entity;
+
+import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.combat.WarheadEffects;
+import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import com.example.modern_warfare_core.physics.AtmosphereModel;
+import com.example.modern_warfare_core.physics.BallisticsOverpressure;
+import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.ElectronicWarfareManager;
+import com.example.modern_warfare_core.world.MissileChunkLoader;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.NetworkHooks;
+
+import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Unified aerodynamic base class for all 7 Shahed-class / One-Way Attack (OWA) drones in v4.0.0.
+ * Consolidates chunk loading, 8-waypoint navigation, EW GPS drift scaling, 3-point TERCOM
+ * terrain-following radar lookahead, quadratic air drag, crosswind coupling, G-limited banking,
+ * S-weave evasion, damaged-airframe smoke/spiral instability (<35% HP), and kinetic impact blasting.
+ */
+public abstract class AbstractOwaDroneEntity extends Projectile {
+
+    public record AeroProfile(
+            double cruiseSpeed,
+            double diveSpeed,
+            double boostSpeed,
+            double thrustAccel,
+            double dragCoeff,
+            double liftFactor,
+            double gravity,
+            double maxTurnRad,
+            double diveTurnRad,
+            double windFactor,
+            double cruiseAgl,
+            double diveRange,
+            double ewDriftFactor,
+            float maxHealth,
+            float baseBlast,
+            float baseDamage,
+            int maxTicks,
+            double weaveAmp,
+            double weaveFreq,
+            WarheadType defaultWarhead,
+            float enginePitch,
+            float divePitch,
+            float engineVolume,
+            int engineSoundInterval,
+            double exhaustOffset,
+            boolean isTurbojet,
+            boolean explodeOnShotDown
+    ) {
+    }
+
+    protected static final EntityDataAccessor<Integer> DATA_PHASE =
+            SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.INT);
+    protected static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
+            SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    protected static final EntityDataAccessor<Boolean> DATA_DAMAGED =
+            SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.BOOLEAN);
+
+    @Nullable
+    protected Vec3 finalTargetPos;
+    protected boolean gpsDriftApplied = false;
+    protected double launchY;
+    protected float health;
+    protected final List<BlockPos> routePoints = new ArrayList<>(8);
+    protected int routeIndex;
+    protected WarheadType warheadType;
+    protected boolean handLaunched = false;
+    protected final MissileChunkLoader chunkLoader = new MissileChunkLoader();
+
+    private int lerpSteps;
+    private double lerpX;
+    private double lerpY;
+    private double lerpZ;
+
+    protected AbstractOwaDroneEntity(EntityType<? extends AbstractOwaDroneEntity> type, Level level) {
+        super(type, level);
+        AeroProfile p = getProfile();
+        this.health = p.maxHealth();
+        this.warheadType = p.defaultWarhead();
+    }
+
+    protected void initLaunch(@Nullable Entity owner, Vec3 spawnPos, Vec3 targetPos, Vec3 initialBoost, double fallbackBoostY) {
+        this.setOwner(owner);
+        if (owner != null) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(owner.getUUID()));
+        }
+        this.finalTargetPos = targetPos;
+        this.launchY = spawnPos.y;
+        this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
+        this.setDeltaMovement(initialBoost.lengthSqr() > 1.0E-4D ? initialBoost : new Vec3(0.0D, fallbackBoostY, 0.0D));
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
+    }
+
+    protected abstract AeroProfile getProfile();
+
+    /** Hook for dynamic seeker target override (e.g. Harop passive anti-radiation SEAD lock). */
+    @Nullable
+    protected Vec3 resolveDynamicTarget(ServerLevel level, Vec3 currentPos) {
+        return null;
+    }
+
+    /** Hook for whether the dynamic seeker should use Proportional Navigation terminal dive. */
+    protected boolean shouldUseProNavDive(ServerLevel level) {
+        return false;
+    }
+
+    /** Hook for per-tick custom server logic (e.g. periodic SEAD emitter scan). */
+    protected void onServerTickExtra(ServerLevel level) {
+    }
+
+    /** Hook for custom blast radius (e.g. ShahedDroneEntity reading ModConfig shahedBlastRadius). */
+    protected float resolveBaseBlast(AeroProfile profile) {
+        return profile.baseBlast();
+    }
+
+    /** Hook for subclass-specific client particles/audio (e.g. Harop nose seeker spark, Jet afterburner). */
+    protected void spawnExtraClientEffects(boolean lowPower, Vec3 fwd, double exhaustX, double exhaustY, double exhaustZ) {
+    }
+
+    public void setSyncedOwnerUUID(@Nullable UUID ownerId) {
+        this.entityData.set(DATA_OWNER_UUID, Optional.ofNullable(ownerId));
+    }
+
+    @Nullable
+    public UUID getSyncedOwnerUUID() {
+        UUID synced = this.entityData.get(DATA_OWNER_UUID).orElse(null);
+        if (synced != null) return synced;
+        Entity owner = getOwner();
+        return owner != null ? owner.getUUID() : null;
+    }
+
+    public void setRoute(List<BlockPos> points) {
+        this.routePoints.clear();
+        for (int i = 0; i < points.size() && i < 8; i++) {
+            this.routePoints.add(points.get(i).immutable());
+        }
+        this.routeIndex = 0;
+    }
+
+    public void setWarheadType(WarheadType warheadType) {
+        this.warheadType = warheadType != null ? warheadType : getProfile().defaultWarhead();
+    }
+
+    public void setHandLaunched(boolean handLaunched) {
+        this.handLaunched = handLaunched;
+    }
+
+    public int getPhase() {
+        return this.entityData.get(DATA_PHASE);
+    }
+
+    public boolean isDamagedAirframe() {
+        return this.entityData.get(DATA_DAMAGED);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+        this.entityData.define(DATA_PHASE, 0);
+        this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+        this.entityData.define(DATA_DAMAGED, false);
+    }
+
+    @Override
+    public boolean isPickable() {
+        return true;
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        this.chunkLoader.release(this);
+        super.remove(reason);
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) {
+            return false;
+        }
+        AeroProfile p = getProfile();
+        this.health -= amount;
+        this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.45F, p.isTurbojet() ? 1.8F : 1.55F);
+
+        if (this.health > 0.0F && this.health <= p.maxHealth() * 0.35F
+                && ModConfig.COMMON.enableDamagedSpiral.get()) {
+            this.entityData.set(DATA_DAMAGED, true);
+        }
+
+        if (this.health <= 0.0F) {
+            if (p.explodeOnShotDown()) {
+                explode();
+            } else {
+                if (this.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 2, 0.3D, 0.3D, 0.3D, 0.0D);
+                    sl.sendParticles(ParticleTypes.LARGE_SMOKE, this.getX(), this.getY(), this.getZ(), 12, 0.35D, 0.35D, 0.35D, 0.06D);
+                    sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                            SoundEvents.GENERIC_EXPLODE, SoundSource.NEUTRAL, 1.4F, 1.35F);
+                }
+                this.discard();
+            }
+        }
+        return true;
+    }
+
+    @Override
+    public void lerpTo(double x, double y, double z, float yRot, float xRot, int steps, boolean teleport) {
+        this.lerpX = x;
+        this.lerpY = y;
+        this.lerpZ = z;
+        this.lerpSteps = 3;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        AeroProfile p = getProfile();
+
+        if (this.level().isClientSide) {
+            if (this.lerpSteps > 0) {
+                this.setPos(
+                        this.getX() + (this.lerpX - this.getX()) / (double) this.lerpSteps,
+                        this.getY() + (this.lerpY - this.getY()) / (double) this.lerpSteps,
+                        this.getZ() + (this.lerpZ - this.getZ()) / (double) this.lerpSteps
+                );
+                this.lerpSteps--;
+            } else {
+                Vec3 m = this.getDeltaMovement();
+                this.setPos(this.getX() + m.x, this.getY() + m.y, this.getZ() + m.z);
+            }
+            AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
+            spawnClientEffects(p);
+            return;
+        }
+
+        ServerLevel sl = (ServerLevel) this.level();
+        this.chunkLoader.update(this);
+
+        if (this.tickCount > p.maxTicks()) {
+            explode();
+            return;
+        }
+
+        // Underwater impact short-circuit / detonation
+        if (this.isInWater() && this.tickCount > 10) {
+            explode();
+            return;
+        }
+
+        onServerTickExtra(sl);
+
+        // Characteristic engine audio pulse (sputters when damaged)
+        boolean damaged = isDamagedAirframe();
+        if (p.engineSoundInterval() > 0 && this.tickCount % p.engineSoundInterval() == 0) {
+            if (!damaged || this.random.nextFloat() > 0.32F) {
+                float pitch = getPhase() == 2 ? p.divePitch() : p.enginePitch();
+                if (damaged) pitch *= (0.72F + this.random.nextFloat() * 0.25F);
+                sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                        ModSounds.SHAHED_ENGINE.get(), SoundSource.HOSTILE, p.engineVolume(), pitch);
+            }
+        }
+
+        // Supersonic sonic boom cone for turbojet Shahed-238 in steep high-speed dives
+        if (p.isTurbojet() && AtmosphereModel.isSupersonic(this.getDeltaMovement().length())
+                && this.tickCount % 26 == 0) {
+            BallisticsOverpressure.spawnSonicBoomCone(sl, this.position(), this.getDeltaMovement(),
+                    ModConfig.COMMON.lowPowerMode.get());
+        }
+
+        Vec3 current = this.position();
+        Vec3 dynamicTarget = resolveDynamicTarget(sl, current);
+        boolean usingDynamic = dynamicTarget != null;
+        Vec3 activeTarget = usingDynamic ? dynamicTarget : this.finalTargetPos;
+        boolean followingWaypoint = false;
+
+        if (!usingDynamic && this.routeIndex < this.routePoints.size()) {
+            BlockPos wp = this.routePoints.get(this.routeIndex);
+            double dxWp = (wp.getX() + 0.5D) - current.x;
+            double dzWp = (wp.getZ() + 0.5D) - current.z;
+            if (dxWp * dxWp + dzWp * dzWp < 144.0D) {
+                this.routeIndex++;
+            }
+            if (this.routeIndex < this.routePoints.size()) {
+                BlockPos cur = this.routePoints.get(this.routeIndex);
+                activeTarget = new Vec3(cur.getX() + 0.5D, cur.getY() + p.cruiseAgl(), cur.getZ() + 0.5D);
+                followingWaypoint = true;
+            }
+        }
+
+        if (activeTarget != null) {
+            double dx = activeTarget.x - current.x;
+            double dz = activeTarget.z - current.z;
+            double horizDist = Math.sqrt(dx * dx + dz * dz);
+
+            // Apply EW GPS drift scaled by drone's anti-jamming CRPA factor
+            if (!usingDynamic && !followingWaypoint && !this.gpsDriftApplied && horizDist < 82.0D && p.ewDriftFactor() > 0.001D) {
+                Vec3 drifted = ElectronicWarfareManager.applyGpsJamming(sl, activeTarget, getSyncedOwnerUUID());
+                this.finalTargetPos = activeTarget.lerp(drifted, p.ewDriftFactor());
+                activeTarget = this.finalTargetPos;
+                dx = activeTarget.x - current.x;
+                dz = activeTarget.z - current.z;
+                horizDist = Math.sqrt(dx * dx + dz * dz);
+                this.gpsDriftApplied = true;
+            }
+
+            // Proximity detonation safeguard
+            double proxSqr = p.isTurbojet() ? 6.25D : 4.25D;
+            if (!followingWaypoint && current.distanceToSqr(activeTarget) < proxSqr) {
+                explode();
+                return;
+            }
+
+            Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist)
+                    : (this.getDeltaMovement().horizontalDistanceSqr() > 1.0E-4D
+                    ? new Vec3(this.getDeltaMovement().x, 0.0D, this.getDeltaMovement().z).normalize()
+                    : new Vec3(0.0D, 0.0D, 1.0D));
+
+            int climbTicks = this.handLaunched ? 18 : 15;
+            double climbMinDist = this.handLaunched ? 20.0D : 26.0D;
+
+            Vec3 nextVel;
+            if (this.tickCount < climbTicks && (followingWaypoint || horizDist > climbMinDist)) {
+                // Phase 0: Catapult / JATO rocket-assisted climb-out
+                this.entityData.set(DATA_PHASE, 0);
+                double climbGain = this.handLaunched ? 19.0D : 15.0D;
+                double maxAlt = sl.getMaxBuildHeight() - 10.0D;
+                Vec3 aimPoint = new Vec3(
+                        current.x + hDir.x * 16.0D,
+                        Math.min(maxAlt, current.y + climbGain),
+                        current.z + hDir.z * 16.0D
+                );
+                nextVel = AeroFlightSolver.stepFixedWing(
+                        sl, current, this.getDeltaMovement(), aimPoint,
+                        p.boostSpeed(), p.thrustAccel() * 1.25D, p.dragCoeff(),
+                        p.liftFactor(), p.gravity(), p.maxTurnRad() * 1.05D, p.windFactor());
+            } else if (usingDynamic && shouldUseProNavDive(sl)) {
+                // Phase 2 (SEAD): High-G True Proportional Navigation terminal dive onto RF emitter
+                this.entityData.set(DATA_PHASE, 2);
+                nextVel = AeroFlightSolver.stepProportionalNavigation(
+                        sl, current, this.getDeltaMovement(), activeTarget, Vec3.ZERO,
+                        ModConfig.COMMON.interceptorProNavGain.get() * 0.92D,
+                        0.46D, p.diveSpeed(), p.thrustAccel() * 1.45D,
+                        p.dragCoeff() * 0.85D, true, p.gravity() * 0.4D);
+            } else if (!usingDynamic && (followingWaypoint || horizDist > p.diveRange())) {
+                // Phase 1: 3-point TERCOM terrain-following cruise (+ optional S-weave evasion)
+                this.entityData.set(DATA_PHASE, 1);
+                double groundAhead = AeroFlightSolver.sampleTerrainHeightAhead(
+                        sl, current, hDir, this.launchY, 14.0D, 28.0D, 42.0D);
+                double maxAlt = sl.getMaxBuildHeight() - 10.0D;
+                double safeCruiseY = Math.min(maxAlt,
+                        Math.max(Math.max(this.launchY, activeTarget.y) + p.cruiseAgl(), groundAhead + p.cruiseAgl() * 0.88D));
+
+                double weaveX = 0.0D;
+                double weaveZ = 0.0D;
+                if (p.weaveAmp() > 0.01D && horizDist > p.diveRange() + 10.0D) {
+                    double offset = Math.sin(this.tickCount * p.weaveFreq() + (this.getId() & 7)) * p.weaveAmp();
+                    weaveX = -hDir.z * offset;
+                    weaveZ = hDir.x * offset;
+                }
+                Vec3 aimPoint = new Vec3(current.x + hDir.x * 24.0D + weaveX, safeCruiseY, current.z + hDir.z * 24.0D + weaveZ);
+                nextVel = AeroFlightSolver.stepFixedWing(
+                        sl, current, this.getDeltaMovement(), aimPoint,
+                        p.cruiseSpeed(), p.thrustAccel(), p.dragCoeff(),
+                        p.liftFactor(), p.gravity(), p.maxTurnRad(), p.windFactor());
+            } else {
+                // Phase 2: Steep kinetic terminal dive
+                this.entityData.set(DATA_PHASE, 2);
+                nextVel = AeroFlightSolver.stepFixedWing(
+                        sl, current, this.getDeltaMovement(), activeTarget,
+                        p.diveSpeed(), p.thrustAccel() * 1.25D, p.dragCoeff() * 0.82D,
+                        p.liftFactor() * 0.85D, p.gravity() * 1.15D, p.diveTurnRad(), p.windFactor() * 0.55D);
+            }
+
+            // Damaged airframe instability: thrust loss, erratic aerodynamic wobble, slight sink
+            if (damaged && ModConfig.COMMON.enableDamagedSpiral.get()) {
+                double wobble = Math.sin(this.tickCount * 0.48D + this.getId()) * 0.055D;
+                Vec3 perp = new Vec3(-hDir.z, 0.0D, hDir.x);
+                nextVel = nextVel.scale(0.92D).add(perp.scale(wobble)).add(0.0D, -0.022D, 0.0D);
+            }
+
+            this.setDeltaMovement(nextVel);
+        }
+
+        int armingTicks = this.handLaunched ? 12 : 5;
+        if (this.tickCount > armingTicks) {
+            HitResult hitResult = p.isTurbojet()
+                    ? AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 3)
+                    : ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
+            if (hitResult != null && hitResult.getType() != HitResult.Type.MISS) {
+                this.onHit(hitResult);
+                if (this.isRemoved()) return;
+            }
+        }
+
+        Vec3 motion = this.getDeltaMovement();
+        this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
+        AeroFlightSolver.updateAeroRotation(this, motion);
+    }
+
+    private void spawnClientEffects(AeroProfile p) {
+        boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
+        Vec3 vel = this.getDeltaMovement();
+        Vec3 fwd = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+        double px = this.getX() - fwd.x * p.exhaustOffset();
+        double py = this.getY() + 0.24D - fwd.y * p.exhaustOffset();
+        double pz = this.getZ() - fwd.z * p.exhaustOffset();
+
+        if (this.tickCount % (lowPower ? 5 : 2) == 0) {
+            this.level().addParticle(ParticleTypes.SMOKE, px, py, pz, 0.0D, 0.01D, 0.0D);
+        }
+        if (getPhase() == 0 && (!lowPower || this.tickCount % 2 == 0)) {
+            this.level().addParticle(ParticleTypes.FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
+        }
+        if (p.isTurbojet() && (!lowPower || this.tickCount % 2 == 0)) {
+            this.level().addParticle(ParticleTypes.FLAME, px, py, pz,
+                    -fwd.x * 0.14D, -fwd.y * 0.14D, -fwd.z * 0.14D);
+            if (!lowPower && getPhase() == 2) {
+                this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
+            }
+        }
+        if (isDamagedAirframe()) {
+            if (!lowPower || this.tickCount % 2 == 0) {
+                this.level().addParticle(ParticleTypes.LARGE_SMOKE, px, py + 0.12D, pz,
+                        (this.random.nextDouble() - 0.5D) * 0.04D, 0.03D, (this.random.nextDouble() - 0.5D) * 0.04D);
+            }
+            if (this.tickCount % 3 == 0) {
+                this.level().addParticle(ParticleTypes.FLAME, this.getX(), this.getY() + 0.2D, this.getZ(), 0.0D, 0.02D, 0.0D);
+            }
+        }
+        spawnExtraClientEffects(lowPower, fwd, px, py, pz);
+    }
+
+    @Override
+    protected boolean canHitEntity(Entity entity) {
+        int ownerGrace = this.handLaunched ? 22 : 10;
+        if (entity == this.getOwner() && this.tickCount < ownerGrace) {
+            return false;
+        }
+        return super.canHitEntity(entity) && !(entity instanceof InterceptorProjectileEntity);
+    }
+
+    @Override
+    protected void onHitEntity(EntityHitResult result) {
+        super.onHitEntity(result);
+        explode();
+    }
+
+    @Override
+    protected void onHitBlock(BlockHitResult result) {
+        super.onHitBlock(result);
+        explode();
+    }
+
+    protected void explode() {
+        if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
+            AeroProfile p = getProfile();
+            float baseRadius = resolveBaseBlast(p);
+            WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                    this.warheadType, baseRadius, p.baseDamage(), this.getDeltaMovement());
+            this.discard();
+        }
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        tag.putDouble("LaunchY", this.launchY);
+        tag.putFloat("Health", this.health);
+        tag.putInt("Phase", getPhase());
+        tag.putBoolean("Damaged", isDamagedAirframe());
+        tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
+        tag.putInt("RouteIndex", this.routeIndex);
+        tag.putString("WarheadType", this.warheadType.name());
+        tag.putBoolean("HandLaunched", this.handLaunched);
+        UUID ownerId = getSyncedOwnerUUID();
+        if (ownerId != null) {
+            tag.putUUID("SyncedOwnerUUID", ownerId);
+        }
+        if (this.finalTargetPos != null) {
+            tag.putDouble("TargetX", this.finalTargetPos.x);
+            tag.putDouble("TargetY", this.finalTargetPos.y);
+            tag.putDouble("TargetZ", this.finalTargetPos.z);
+        }
+        if (!this.routePoints.isEmpty()) {
+            ListTag route = new ListTag();
+            for (BlockPos point : this.routePoints) {
+                CompoundTag rp = new CompoundTag();
+                rp.putInt("X", point.getX());
+                rp.putInt("Y", point.getY());
+                rp.putInt("Z", point.getZ());
+                route.add(rp);
+            }
+            tag.put("Route", route);
+        }
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        this.launchY = tag.getDouble("LaunchY");
+        if (tag.contains("Health")) this.health = tag.getFloat("Health");
+        this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
+        this.entityData.set(DATA_DAMAGED, tag.getBoolean("Damaged"));
+        this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
+        this.routeIndex = tag.getInt("RouteIndex");
+        this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), getProfile().defaultWarhead());
+        this.handLaunched = tag.getBoolean("HandLaunched");
+        if (tag.hasUUID("SyncedOwnerUUID")) {
+            this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));
+        }
+        if (tag.contains("TargetX")) {
+            this.finalTargetPos = new Vec3(tag.getDouble("TargetX"), tag.getDouble("TargetY"), tag.getDouble("TargetZ"));
+        }
+        this.routePoints.clear();
+        String routeKey = tag.contains("Route", 9) ? "Route" : (tag.contains("RoutePoints", 9) ? "RoutePoints" : null);
+        if (routeKey != null) {
+            ListTag route = tag.getList(routeKey, 10);
+            for (int i = 0; i < route.size() && i < 8; i++) {
+                CompoundTag p = route.getCompound(i);
+                this.routePoints.add(new BlockPos(p.getInt("X"), p.getInt("Y"), p.getInt("Z")));
+            }
+        }
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getAddEntityPacket() {
+        return NetworkHooks.getEntitySpawningPacket(this);
+    }
+}

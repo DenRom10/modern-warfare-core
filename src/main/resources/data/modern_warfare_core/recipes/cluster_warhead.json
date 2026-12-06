@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IFI",
+    "FTF",
+    "IFI"
+  ],
+  "key": {
+    "I": {
+      "item": "minecraft:iron_nugget"
+    },
+    "F": {
+      "item": "modern_warfare_core:fragmentation_warhead"
+    },
+    "T": {
+      "item": "minecraft:tnt"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:cluster_warhead",
+    "count": 1
+  }
+}

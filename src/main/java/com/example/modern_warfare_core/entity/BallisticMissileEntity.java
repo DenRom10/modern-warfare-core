@@ -4,6 +4,9 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import com.example.modern_warfare_core.physics.AtmosphereModel;
+import com.example.modern_warfare_core.physics.BallisticsOverpressure;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.particles.ParticleTypes;
@@ -14,6 +17,8 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
@@ -173,21 +178,37 @@ public class BallisticMissileEntity extends Projectile {
             }
 
             if (phase == 0) {
-                // Phase 0: Vertical booster liftoff
-                this.setDeltaMovement(0.0D, 2.2D, 0.0D);
-                double handoffY = Math.min(this.apexAltitude - 8.0D, this.launchPosition.y + 30.0D);
-                if (current.y >= handoffY || this.tickCount >= 18) {
+                // Phase 0: Stage-1 solid booster vertical liftoff with progressive acceleration
+                double liftSpeed = Mth.clamp(0.85D + this.tickCount * 0.11D, 0.85D, 2.35D);
+                double dx = this.targetPosition.x - current.x;
+                double dz = this.targetPosition.z - current.z;
+                double hLen = Math.hypot(dx, dz);
+                // Begin subtle gravity-turn pitch-over after tick 10
+                double pitchTilt = this.tickCount > 10 && hLen > 1.0D ? Math.min(0.28D, (this.tickCount - 10) * 0.035D) : 0.0D;
+                Vec3 dir = hLen > 1.0D
+                        ? new Vec3((dx / hLen) * pitchTilt, 1.0D, (dz / hLen) * pitchTilt).normalize()
+                        : new Vec3(0.0D, 1.0D, 0.0D);
+                this.setDeltaMovement(dir.scale(liftSpeed));
+                double handoffY = Math.min(this.apexAltitude - 8.0D, this.launchPosition.y + 34.0D);
+                if (current.y >= handoffY || this.tickCount >= 20) {
                     this.entityData.set(DATA_PHASE, 1);
+                    if (this.level() instanceof ServerLevel sl) {
+                        // Stage-1 booster separation flash & smoke ring
+                        sl.sendParticles(ParticleTypes.EXPLOSION, current.x, current.y - 1.2D, current.z, 2, 0.4D, 0.4D, 0.4D, 0.0D);
+                        sl.sendParticles(ParticleTypes.CLOUD, current.x, current.y - 1.2D, current.z, 16, 0.8D, 0.5D, 0.8D, 0.12D);
+                        sl.playSound(null, current.x, current.y, current.z,
+                                SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.HOSTILE, 2.2F, 0.55F);
+                    }
                 }
             } else if (phase == 1) {
-                // Phase 1: Parabolic ballistic arc toward target XZ
+                // Phase 1: Stage-2 parabolic ballistic arc accelerated in thin upper-atmosphere air
                 double dx = this.targetPosition.x - current.x;
                 double dz = this.targetPosition.z - current.z;
                 double remHoriz = Math.sqrt(dx * dx + dz * dz);
 
                 double progress = Mth.clamp(1.0D - (remHoriz / Math.max(1.0D, this.totalHorizDist)), 0.0D, 1.0D);
-                double baseLineY = Mth.lerp(progress, this.launchPosition.y + 30.0D, this.targetPosition.y + 32.0D);
-                double arcHeight = Math.max(20.0D, this.apexAltitude - Math.max(this.launchPosition.y, this.targetPosition.y));
+                double baseLineY = Mth.lerp(progress, this.launchPosition.y + 34.0D, this.targetPosition.y + 34.0D);
+                double arcHeight = Math.max(24.0D, this.apexAltitude - Math.max(this.launchPosition.y, this.targetPosition.y));
                 double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
                 double desiredY = Math.min(maxAlt, baseLineY + Math.sin(progress * Math.PI) * arcHeight);
 
@@ -195,45 +216,39 @@ public class BallisticMissileEntity extends Projectile {
                     this.entityData.set(DATA_PHASE, 2);
                 } else {
                     Vec3 aimPoint = new Vec3(
-                            current.x + (dx / Math.max(0.01D, remHoriz)) * 24.0D,
+                            current.x + (dx / Math.max(0.01D, remHoriz)) * 28.0D,
                             desiredY,
-                            current.z + (dz / Math.max(0.01D, remHoriz)) * 24.0D
+                            current.z + (dz / Math.max(0.01D, remHoriz)) * 28.0D
                     );
-                    Vec3 toAim = aimPoint.subtract(current);
-                    if (toAim.lengthSqr() > 1.0E-6D) {
-                        Vec3 desiredDir = toAim.normalize();
-                        Vec3 curVel = this.getDeltaMovement();
-                        Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-                        Vec3 blended = curDir.lerp(desiredDir, 0.20D);
-                        Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
-                        double speed = Mth.lerp(0.20D, curVel.length(), 2.15D);
-                        this.setDeltaMovement(newDir.scale(speed));
-                    }
+                    double rho = AtmosphereModel.airDensity(current.y);
+                    double thinAirBoost = 2.15D + (1.0D - rho) * 0.65D;
+                    Vec3 nextVel = AeroFlightSolver.stepFixedWing(
+                            this.level(), current, this.getDeltaMovement(), aimPoint,
+                            thinAirBoost, 0.18D, 0.009D, 0.88D, 0.048D, 0.145D, 0.15D);
+                    this.setDeltaMovement(nextVel);
                 }
             } else {
-                // Phase 2: Supersonic terminal re-entry
+                // Phase 2: Supersonic kinetic terminal re-entry (gravity accelerates dive!)
                 if (!this.gpsDriftApplied && this.level() instanceof ServerLevel sl) {
-                    // Inertial guidance reduces EW drift to 50% compared to cruise/Shahed
                     Vec3 drifted = ElectronicWarfareManager.applyGpsJamming(sl, this.targetPosition, getSyncedOwnerUUID());
                     this.targetPosition = this.targetPosition.lerp(drifted, 0.5D);
                     this.gpsDriftApplied = true;
                 }
-                Vec3 toTarget = this.targetPosition.subtract(current);
-                if (toTarget.lengthSqr() > 1.0E-5D) {
-                    Vec3 desiredDir = toTarget.normalize();
-                    Vec3 curVel = this.getDeltaMovement();
-                    Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-                    Vec3 blended = curDir.lerp(desiredDir, 0.38D);
-                    Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
-                    double speed = Mth.lerp(0.25D, curVel.length(), 2.75D);
-                    this.setDeltaMovement(newDir.scale(speed));
+                Vec3 nextVel = AeroFlightSolver.stepFixedWing(
+                        this.level(), current, this.getDeltaMovement(), this.targetPosition,
+                        3.05D, 0.22D, 0.008D, 0.75D, 0.068D, 0.24D, 0.08D);
+                this.setDeltaMovement(nextVel);
+
+                if (this.tickCount % 20 == 0 && this.level() instanceof ServerLevel sl
+                        && AtmosphereModel.isSupersonic(nextVel.length())) {
+                    BallisticsOverpressure.spawnSonicBoomCone(sl, current, nextVel, ModConfig.COMMON.lowPowerMode.get());
                 }
             }
         }
 
         if (this.tickCount > 8) {
-            HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
-            if (hitResult.getType() != HitResult.Type.MISS) {
+            HitResult hitResult = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 4);
+            if (hitResult != null && hitResult.getType() != HitResult.Type.MISS) {
                 this.onHit(hitResult);
                 if (this.isRemoved()) return;
             }
@@ -241,7 +256,7 @@ public class BallisticMissileEntity extends Projectile {
 
         Vec3 motion = this.getDeltaMovement();
         this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
-        updateRotation();
+        AeroFlightSolver.updateAeroRotation(this, motion);
     }
 
     private void spawnClientEffects() {

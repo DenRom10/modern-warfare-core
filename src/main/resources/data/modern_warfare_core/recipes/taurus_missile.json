@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " O ",
+    "ACA",
+    "DGD"
+  ],
+  "key": {
+    "O": {
+      "item": "minecraft:obsidian"
+    },
+    "A": {
+      "item": "modern_warfare_core:shaped_charge_warhead"
+    },
+    "C": {
+      "item": "modern_warfare_core:cruise_missile"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "G": {
+      "item": "minecraft:gold_ingot"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:taurus_missile",
+    "count": 1
+  }
+}

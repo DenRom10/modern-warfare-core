@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.client.renderer;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.client.model.GuidedMissileModel;
+import com.example.modern_warfare_core.entity.GuidedMissileEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -10,12 +11,10 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.projectile.Projectile;
-
-public class GuidedMissileRenderer<T extends Projectile> extends EntityRenderer<T> {
+public class GuidedMissileRenderer extends EntityRenderer<GuidedMissileEntity> {
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/guided_missile.png");
-    private final GuidedMissileModel<T> model;
+    private final GuidedMissileModel<GuidedMissileEntity> model;
 
     public GuidedMissileRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -23,7 +22,7 @@ public class GuidedMissileRenderer<T extends Projectile> extends EntityRenderer<
     }
 
     @Override
-    public void render(T entity, float entityYaw, float partialTicks, PoseStack poseStack,
+    public void render(GuidedMissileEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight) {
         poseStack.pushPose();
         poseStack.translate(0.0D, 0.25D, 0.0D);
@@ -44,7 +43,7 @@ public class GuidedMissileRenderer<T extends Projectile> extends EntityRenderer<
     }
 
     @Override
-    public ResourceLocation getTextureLocation(T entity) {
+    public ResourceLocation getTextureLocation(GuidedMissileEntity entity) {
         return TEXTURE;
     }
 }

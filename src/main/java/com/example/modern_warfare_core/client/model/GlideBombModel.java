@@ -8,7 +8,6 @@ import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.model.geom.ModelLayerLocation;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.CubeDeformation;
 import net.minecraft.client.model.geom.builders.CubeListBuilder;
 import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.model.geom.builders.MeshDefinition;
@@ -17,8 +16,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 /**
- * KAB-500 / JDAM-ER winged precision glide bomb with UMPK dorsal wing saddle
- * and animated folding long-span swept glide wings. Nose points -Z, tail +Z.
+ * Upgraded FAB-500 / Mk-84 JDAM-ER guided glide bomb with dorsal UMPK wing kit, animated unfolding swept glide wings, yellow HE nose band, fuse cap, and cruciform tail fins.
  */
 public class GlideBombModel<T extends GlideBombEntity> extends EntityModel<T> {
     public static final ModelLayerLocation LAYER_LOCATION =
@@ -38,69 +36,84 @@ public class GlideBombModel<T extends GlideBombEntity> extends EntityModel<T> {
         MeshDefinition mesh = new MeshDefinition();
         PartDefinition partDef = mesh.getRoot();
 
-        // Heavy forged steel bomb casing
         PartDefinition main = partDef.addOrReplaceChild("main",
                 CubeListBuilder.create()
-                        .texOffs(0, 0).addBox(-2.8F, -2.5F, -9.0F, 5.6F, 5.0F, 18.0F, new CubeDeformation(0.0F)),
+                .texOffs(2, 2).addBox(-2.2F, -2.1F, -9.5F, 4.4F, 4.2F, 18.5F),
                 PartPose.ZERO);
-
-        // Hardened ballistic nose fairing + yellow HE band + fuse probe
-        main.addOrReplaceChild("he_band",
-                CubeListBuilder.create().texOffs(0, 25).addBox(-2.95F, -2.65F, -9.8F, 5.9F, 5.3F, 1.8F),
+        main.addOrReplaceChild("oct_h",
+                CubeListBuilder.create()
+                .texOffs(2, 2).addBox(-2.6F, -1.45F, -8.8F, 5.2F, 2.9F, 17.2F),
                 PartPose.ZERO);
-        main.addOrReplaceChild("nose_cone",
-                CubeListBuilder.create().texOffs(18, 25).addBox(-2.1F, -1.9F, -13.6F, 4.2F, 3.8F, 3.8F),
+        main.addOrReplaceChild("oct_v",
+                CubeListBuilder.create()
+                .texOffs(2, 2).addBox(-1.45F, -2.6F, -8.8F, 2.9F, 5.2F, 17.2F),
                 PartPose.ZERO);
-        main.addOrReplaceChild("nose_cap",
-                CubeListBuilder.create().texOffs(36, 25).addBox(-1.15F, -1.15F, -16.0F, 2.3F, 2.3F, 2.4F),
+        main.addOrReplaceChild("he_band_1",
+                CubeListBuilder.create()
+                .texOffs(66, 74).addBox(-2.68F, -1.6F, -8.6F, 5.36F, 3.2F, 1.8F)
+                .texOffs(66, 74).addBox(-1.6F, -2.68F, -8.6F, 3.2F, 5.36F, 1.8F),
                 PartPose.ZERO);
-
-        // Dorsal UMPK / JDAM-ER guidance kit saddle + attachment straps
-        main.addOrReplaceChild("wing_saddle",
-                CubeListBuilder.create().texOffs(0, 34).addBox(-1.8F, -3.7F, -6.5F, 3.6F, 1.3F, 14.0F),
+        main.addOrReplaceChild("nose_1",
+                CubeListBuilder.create()
+                .texOffs(2, 74).addBox(-1.8F, -1.8F, -12.6F, 3.6F, 3.6F, 3.3F),
                 PartPose.ZERO);
-        main.addOrReplaceChild("strap_front",
-                CubeListBuilder.create().texOffs(36, 34).addBox(-3.0F, -2.7F, -3.5F, 6.0F, 5.4F, 1.1F),
+        main.addOrReplaceChild("nose_2",
+                CubeListBuilder.create()
+                .texOffs(2, 74).addBox(-1.2F, -1.2F, -15.0F, 2.4F, 2.4F, 2.6F),
                 PartPose.ZERO);
-        main.addOrReplaceChild("strap_rear",
-                CubeListBuilder.create().texOffs(36, 34).addBox(-3.0F, -2.7F, 3.5F, 6.0F, 5.4F, 1.1F),
+        main.addOrReplaceChild("fuse_cap",
+                CubeListBuilder.create()
+                .texOffs(2, 98).addBox(-0.65F, -0.65F, -16.2F, 1.3F, 1.3F, 1.4F),
                 PartPose.ZERO);
-
-        // Unfolding long-span swept glide wings
+        main.addOrReplaceChild("umpk_spine",
+                CubeListBuilder.create()
+                .texOffs(2, 45).addBox(-1.35F, -3.55F, -7.0F, 2.7F, 1.25F, 16.5F),
+                PartPose.ZERO);
+        main.addOrReplaceChild("clamp_1",
+                CubeListBuilder.create()
+                .texOffs(2, 98).addBox(-2.72F, -2.72F, -4.5F, 5.44F, 5.44F, 0.9F),
+                PartPose.ZERO);
+        main.addOrReplaceChild("clamp_2",
+                CubeListBuilder.create()
+                .texOffs(2, 98).addBox(-2.72F, -2.72F, 3.8F, 5.44F, 5.44F, 0.9F),
+                PartPose.ZERO);
         main.addOrReplaceChild("wing_left",
                 CubeListBuilder.create()
-                        .texOffs(0, 51).addBox(0.0F, -0.35F, -1.9F, 14.5F, 0.7F, 3.4F),
-                PartPose.offsetAndRotation(1.3F, -3.2F, -1.2F, 0.0F, -0.24F, 0.06F));
+                .texOffs(2, 45).addBox(0.0F, -0.28F, -1.5F, 14.5F, 0.56F, 2.9F),
+                PartPose.offset(1.2F, -3.0F, -1.2F));
         main.addOrReplaceChild("wing_right",
                 CubeListBuilder.create()
-                        .texOffs(0, 51).addBox(-14.5F, -0.35F, -1.9F, 14.5F, 0.7F, 3.4F),
-                PartPose.offsetAndRotation(-1.3F, -3.2F, -1.2F, 0.0F, 0.24F, -0.06F));
-
-        // Tail cone + cruciform steering fins + V-tail stabilizers
+                .texOffs(2, 45).addBox(-14.5F, -0.28F, -1.5F, 14.5F, 0.56F, 2.9F),
+                PartPose.offset(-1.2F, -3.0F, -1.2F));
         main.addOrReplaceChild("tail_cone",
-                CubeListBuilder.create().texOffs(38, 44).addBox(-2.0F, -1.8F, 8.8F, 4.0F, 3.6F, 4.2F),
+                CubeListBuilder.create()
+                .texOffs(2, 98).addBox(-1.75F, -1.75F, 8.8F, 3.5F, 3.5F, 4.2F)
+                .texOffs(2, 98).addBox(-1.25F, -1.25F, 12.8F, 2.5F, 2.5F, 2.4F),
                 PartPose.ZERO);
-        main.addOrReplaceChild("fin_top",
-                CubeListBuilder.create().texOffs(0, 56).addBox(-0.35F, -5.2F, 8.6F, 0.7F, 3.4F, 4.2F),
-                PartPose.ZERO);
-        main.addOrReplaceChild("fin_bot",
-                CubeListBuilder.create().texOffs(0, 56).addBox(-0.35F, 1.8F, 8.6F, 0.7F, 3.4F, 4.2F),
-                PartPose.ZERO);
-        main.addOrReplaceChild("fin_left",
-                CubeListBuilder.create().texOffs(14, 56).addBox(1.8F, -0.35F, 8.6F, 4.2F, 0.7F, 4.0F),
-                PartPose.ZERO);
-        main.addOrReplaceChild("fin_right",
-                CubeListBuilder.create().texOffs(14, 56).addBox(-6.0F, -0.35F, 8.6F, 4.2F, 0.7F, 4.0F),
-                PartPose.ZERO);
+        main.addOrReplaceChild("tf_1",
+                CubeListBuilder.create()
+                .texOffs(2, 45).addBox(-0.22F, -4.6F, -1.4F, 0.44F, 3.2F, 3.2F),
+                PartPose.offsetAndRotation(0.0F, 0.0F, 12.8F, 0.0F, 0.0F, 0.785F));
+        main.addOrReplaceChild("tf_2",
+                CubeListBuilder.create()
+                .texOffs(2, 45).addBox(-0.22F, -4.6F, -1.4F, 0.44F, 3.2F, 3.2F),
+                PartPose.offsetAndRotation(0.0F, 0.0F, 12.8F, 0.0F, 0.0F, 2.356F));
+        main.addOrReplaceChild("tf_3",
+                CubeListBuilder.create()
+                .texOffs(2, 45).addBox(-0.22F, -4.6F, -1.4F, 0.44F, 3.2F, 3.2F),
+                PartPose.offsetAndRotation(0.0F, 0.0F, 12.8F, 0.0F, 0.0F, -0.785F));
+        main.addOrReplaceChild("tf_4",
+                CubeListBuilder.create()
+                .texOffs(2, 45).addBox(-0.22F, -4.6F, -1.4F, 0.44F, 3.2F, 3.2F),
+                PartPose.offsetAndRotation(0.0F, 0.0F, 12.8F, 0.0F, 0.0F, -2.356F));
 
-        return LayerDefinition.create(mesh, 64, 64);
+        return LayerDefinition.create(mesh, 128, 128);
     }
 
     @Override
     public void setupAnim(T entity, float limbSwing, float limbSwingAmount, float ageInTicks, float netHeadYaw, float headPitch) {
-        // Snap-unfold glide wings smoothly between ticks 2 and 8
-        float deploy = Mth.clamp((ageInTicks - 2.0F) / 6.0F, 0.0F, 1.0F);
-        float sweep = Mth.lerp(deploy, 1.38F, 0.24F);
+        float deploy = Mth.clamp((ageInTicks - 3.0F) / 8.0F, 0.0F, 1.0F);
+        float sweep = Mth.lerp(deploy, 1.42F, 0.16F);
         this.wingLeft.yRot = -sweep;
         this.wingRight.yRot = sweep;
     }
@@ -108,6 +121,6 @@ public class GlideBombModel<T extends GlideBombEntity> extends EntityModel<T> {
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay,
                                float red, float green, float blue, float alpha) {
-        root.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
+        this.root.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
     }
 }

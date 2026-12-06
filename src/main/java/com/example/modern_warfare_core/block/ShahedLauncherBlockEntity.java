@@ -1,9 +1,29 @@
 package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.entity.BayraktarDroneEntity;
+import com.example.modern_warfare_core.entity.BoberDroneEntity;
+import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.GerberaDroneEntity;
+import com.example.modern_warfare_core.entity.HaropDroneEntity;
+import com.example.modern_warfare_core.entity.JetShahedDroneEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
+import com.example.modern_warfare_core.entity.LyutyiDroneEntity;
+import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
 import com.example.modern_warfare_core.entity.ShahedDroneEntity;
+import com.example.modern_warfare_core.entity.SwitchbladeDroneEntity;
+import com.example.modern_warfare_core.entity.TrembitaMissileEntity;
+import com.example.modern_warfare_core.item.BoberItem;
+import com.example.modern_warfare_core.item.FpvDroneItem;
+import com.example.modern_warfare_core.item.GerberaItem;
+import com.example.modern_warfare_core.item.HaropItem;
+import com.example.modern_warfare_core.item.JetShahedItem;
 import com.example.modern_warfare_core.item.LancetItem;
+import com.example.modern_warfare_core.item.LyutyiItem;
+import com.example.modern_warfare_core.item.ReconDroneItem;
+import com.example.modern_warfare_core.item.Shahed131Item;
 import com.example.modern_warfare_core.item.ShahedItem;
 import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
@@ -13,6 +33,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -20,8 +41,9 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 
 /**
- * 4-rail dual-tier pneumatic catapult rack for Shahed-136 delta-wing drones AND Lancet-3 X-wing loitering munitions.
- * Tracks each rail independently so docked 3D models match the actual loaded munitions.
+ * 4-rail dual-tier pneumatic catapult rack supporting all UAVs, FPVs, and missile-drones:
+ * Shahed-136/131, Jet Shahed-238, Bober, Lyutyi, Harop, Gerbera, Lancet-3,
+ * Switchblade 600, Bayraktar TB2, Palianytsia, Trembita, Recon UAV, Radio & Fiber-Optic FPV.
  */
 public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEntity {
     public ShahedLauncherBlockEntity(BlockPos pos, BlockState state) {
@@ -64,36 +86,90 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
     }
 
     @Override
+    protected boolean requiresTargetForSlot(byte slotType) {
+        return slotType != SLOT_FPV && slotType != SLOT_FIBER_FPV && slotType != SLOT_RECON;
+    }
+
+    @Override
     protected boolean isMatchingAmmo(ItemStack stack) {
-        return stack.getItem() instanceof ShahedItem || stack.getItem() instanceof LancetItem;
+        return resolveSlotType(stack) != SLOT_EMPTY;
     }
 
     @Override
     protected byte resolveSlotType(ItemStack stack) {
-        if (stack.getItem() instanceof LancetItem) return SLOT_SECONDARY;
-        if (stack.getItem() instanceof ShahedItem) return SLOT_PRIMARY;
+        Item item = stack.getItem();
+        if (item instanceof LancetItem) return SLOT_SECONDARY;
+        if (item instanceof JetShahedItem) return SLOT_JET_SHAHED;
+        if (item instanceof BoberItem) return SLOT_BOBER;
+        if (item instanceof GerberaItem) return SLOT_GERBERA;
+        if (item instanceof ReconDroneItem) return SLOT_RECON;
+        if (item instanceof LyutyiItem) return SLOT_LYUTYI;
+        if (item instanceof Shahed131Item) return SLOT_SHAHED_131;
+        if (item instanceof HaropItem) return SLOT_HAROP;
+        if (item instanceof ShahedItem) return SLOT_PRIMARY;
+        if (item instanceof FpvDroneItem fpv) return fpv.isFiberOptic() ? SLOT_FIBER_FPV : SLOT_FPV;
+        if (item == ModernWarfareCore.SWITCHBLADE_DRONE_ITEM.get()) return SLOT_SWITCHBLADE;
+        if (item == ModernWarfareCore.BAYRAKTAR_DRONE_ITEM.get()) return SLOT_BAYRAKTAR;
+        if (item == ModernWarfareCore.PALIANYTSIA_MISSILE_ITEM.get()) return SLOT_PALIANYTSIA;
+        if (item == ModernWarfareCore.TREMBITA_MISSILE_ITEM.get()) return SLOT_TREMBITA;
         return SLOT_EMPTY;
     }
 
     @Override
     protected ItemStack createDropStackForSlot(byte slotType) {
-        return slotType == SLOT_SECONDARY
-                ? new ItemStack(ModernWarfareCore.LANCET_ITEM.get())
-                : new ItemStack(ModernWarfareCore.SHAHED_ITEM.get());
+        return switch (slotType) {
+            case SLOT_SECONDARY -> new ItemStack(ModernWarfareCore.LANCET_ITEM.get());
+            case SLOT_JET_SHAHED -> new ItemStack(ModernWarfareCore.JET_SHAHED_ITEM.get());
+            case SLOT_BOBER -> new ItemStack(ModernWarfareCore.BOBER_ITEM.get());
+            case SLOT_GERBERA -> new ItemStack(ModernWarfareCore.GERBERA_ITEM.get());
+            case SLOT_RECON -> new ItemStack(ModernWarfareCore.RECON_DRONE_ITEM.get());
+            case SLOT_LYUTYI -> new ItemStack(ModernWarfareCore.LYUTYI_ITEM.get());
+            case SLOT_SHAHED_131 -> new ItemStack(ModernWarfareCore.SHAHED_131_ITEM.get());
+            case SLOT_HAROP -> new ItemStack(ModernWarfareCore.HAROP_ITEM.get());
+            case SLOT_SWITCHBLADE -> new ItemStack(ModernWarfareCore.SWITCHBLADE_DRONE_ITEM.get());
+            case SLOT_BAYRAKTAR -> new ItemStack(ModernWarfareCore.BAYRAKTAR_DRONE_ITEM.get());
+            case SLOT_PALIANYTSIA -> new ItemStack(ModernWarfareCore.PALIANYTSIA_MISSILE_ITEM.get());
+            case SLOT_TREMBITA -> new ItemStack(ModernWarfareCore.TREMBITA_MISSILE_ITEM.get());
+            case SLOT_FPV -> new ItemStack(ModernWarfareCore.FPV_DRONE_ITEM.get());
+            case SLOT_FIBER_FPV -> new ItemStack(ModernWarfareCore.FIBER_FPV_DRONE_ITEM.get());
+            default -> new ItemStack(ModernWarfareCore.SHAHED_ITEM.get());
+        };
     }
 
     @Override
     public String getHudAmmoSummary() {
-        int shd = 0;
-        int lnc = 0;
+        if (this.ammo == 0) return "0/" + getMaxAmmo() + " EMPTY";
+        byte uniform = SLOT_EMPTY;
+        boolean mixed = false;
         for (int i = 0; i < getMaxAmmo(); i++) {
             byte s = getSlotType(i);
-            if (s == SLOT_PRIMARY) shd++;
-            else if (s == SLOT_SECONDARY) lnc++;
+            if (s == SLOT_EMPTY) continue;
+            if (uniform == SLOT_EMPTY) uniform = s;
+            else if (uniform != s) {
+                mixed = true;
+                break;
+            }
         }
-        if (lnc == 0) return shd + "/" + getMaxAmmo() + " SHD";
-        if (shd == 0) return lnc + "/" + getMaxAmmo() + " LNC";
-        return this.ammo + "/" + getMaxAmmo() + " (" + shd + "S+" + lnc + "L)";
+        if (mixed) return this.ammo + "/" + getMaxAmmo() + " MIX";
+        String tag = switch (uniform) {
+            case SLOT_PRIMARY -> "SHD";
+            case SLOT_SHAHED_131 -> "S131";
+            case SLOT_JET_SHAHED -> "J-SHD";
+            case SLOT_BOBER -> "BBR";
+            case SLOT_LYUTYI -> "LYU";
+            case SLOT_HAROP -> "HRP";
+            case SLOT_GERBERA -> "GRB";
+            case SLOT_RECON -> "RCN";
+            case SLOT_SECONDARY -> "LNC";
+            case SLOT_SWITCHBLADE -> "SWB";
+            case SLOT_BAYRAKTAR -> "TB2";
+            case SLOT_PALIANYTSIA -> "PLN";
+            case SLOT_TREMBITA -> "TRM";
+            case SLOT_FPV -> "FPV";
+            case SLOT_FIBER_FPV -> "F-FPV";
+            default -> "UAV";
+        };
+        return this.ammo + "/" + getMaxAmmo() + " " + tag;
     }
 
     @Override
@@ -103,9 +179,23 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
 
     @Override
     protected String getLaunchedTranslationKey(byte slotType) {
-        return slotType == SLOT_SECONDARY
-                ? "message.modern_warfare_core.lancet_launcher_fired"
-                : "message.modern_warfare_core.shahed_launched";
+        return switch (slotType) {
+            case SLOT_SECONDARY -> "message.modern_warfare_core.lancet_launcher_fired";
+            case SLOT_JET_SHAHED -> "message.modern_warfare_core.jet_shahed_launcher_fired";
+            case SLOT_BOBER -> "message.modern_warfare_core.bober_launcher_fired";
+            case SLOT_GERBERA -> "message.modern_warfare_core.gerbera_launcher_fired";
+            case SLOT_RECON -> "message.modern_warfare_core.recon_deployed";
+            case SLOT_LYUTYI -> "message.modern_warfare_core.lyutyi_launcher_fired";
+            case SLOT_SHAHED_131 -> "message.modern_warfare_core.shahed_131_launcher_fired";
+            case SLOT_HAROP -> "message.modern_warfare_core.harop_launcher_fired";
+            case SLOT_SWITCHBLADE -> "message.modern_warfare_core.switchblade_drone_launcher_fired";
+            case SLOT_BAYRAKTAR -> "message.modern_warfare_core.bayraktar_drone_launcher_fired";
+            case SLOT_PALIANYTSIA -> "message.modern_warfare_core.palianytsia_missile_launcher_fired";
+            case SLOT_TREMBITA -> "message.modern_warfare_core.trembita_missile_launcher_fired";
+            case SLOT_FPV -> "message.modern_warfare_core.fpv_launcher_fired";
+            case SLOT_FIBER_FPV -> "message.modern_warfare_core.fiber_fpv_launcher_fired";
+            default -> "message.modern_warfare_core.shahed_launched";
+        };
     }
 
     @Override
@@ -115,7 +205,22 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
 
     @Override
     protected float getLaunchSoundPitch(byte slotType) {
-        return slotType == SLOT_SECONDARY ? 1.38F : 0.96F;
+        return switch (slotType) {
+            case SLOT_SECONDARY -> 1.38F;
+            case SLOT_JET_SHAHED -> 1.62F;
+            case SLOT_BOBER -> 0.88F;
+            case SLOT_LYUTYI -> 0.78F;
+            case SLOT_SHAHED_131 -> 1.32F;
+            case SLOT_HAROP -> 1.15F;
+            case SLOT_GERBERA -> 1.22F;
+            case SLOT_RECON -> 1.45F;
+            case SLOT_SWITCHBLADE -> 1.52F;
+            case SLOT_BAYRAKTAR -> 0.82F;
+            case SLOT_PALIANYTSIA -> 1.26F;
+            case SLOT_TREMBITA -> 1.42F;
+            case SLOT_FPV, SLOT_FIBER_FPV -> 1.72F;
+            default -> 0.96F;
+        };
     }
 
     @Override
@@ -135,11 +240,26 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
                 this.worldPosition.getY() + upOff,
                 this.worldPosition.getZ() + 0.5D + fwd.z * 0.65D + right.z * sideOff
         );
-        if (slotType == SLOT_SECONDARY) {
-            Vec3 boost = fwd.scale(0.84D).add(0.0D, 0.54D, 0.0D);
-            return new LancetDroneEntity(level, shooter, launchPos, targetPos, boost);
+        if (slotType == SLOT_FPV || slotType == SLOT_FIBER_FPV) {
+            FpvDroneEntity fpv = new FpvDroneEntity(level, launchPos.x, launchPos.y, launchPos.z, shooter);
+            fpv.setFiberOptic(slotType == SLOT_FIBER_FPV);
+            fpv.setDeltaMovement(fwd.scale(0.45D).add(0.0D, 0.35D, 0.0D));
+            return fpv;
         }
-        Vec3 boost = fwd.scale(0.68D).add(0.0D, 0.48D, 0.0D);
-        return new ShahedDroneEntity(level, shooter, launchPos, targetPos, boost);
+        return switch (slotType) {
+            case SLOT_SECONDARY -> new LancetDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.84D).add(0.0D, 0.54D, 0.0D));
+            case SLOT_JET_SHAHED -> new JetShahedDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(1.1D).add(0.0D, 0.62D, 0.0D));
+            case SLOT_BOBER -> new BoberDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.72D).add(0.0D, 0.45D, 0.0D));
+            case SLOT_GERBERA -> new GerberaDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.8D).add(0.0D, 0.5D, 0.0D));
+            case SLOT_LYUTYI -> new LyutyiDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.76D).add(0.0D, 0.56D, 0.0D));
+            case SLOT_SHAHED_131 -> new Shahed131DroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.80D).add(0.0D, 0.46D, 0.0D));
+            case SLOT_HAROP -> new HaropDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.86D).add(0.0D, 0.54D, 0.0D));
+            case SLOT_RECON -> new ReconDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.7D).add(0.0D, 0.52D, 0.0D));
+            case SLOT_SWITCHBLADE -> new SwitchbladeDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.92D).add(0.0D, 0.54D, 0.0D));
+            case SLOT_BAYRAKTAR -> new BayraktarDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.74D).add(0.0D, 0.58D, 0.0D));
+            case SLOT_PALIANYTSIA -> new PalianytsiaMissileEntity(level, shooter, launchPos, targetPos, fwd.scale(1.12D).add(0.0D, 0.62D, 0.0D));
+            case SLOT_TREMBITA -> new TrembitaMissileEntity(level, shooter, launchPos, targetPos, fwd.scale(0.95D).add(0.0D, 0.56D, 0.0D));
+            default -> new ShahedDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.68D).add(0.0D, 0.48D, 0.0D));
+        };
     }
 }

@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " H ",
+    "IBI",
+    "TBT"
+  ],
+  "key": {
+    "H": {
+      "item": "modern_warfare_core:high_explosive_warhead"
+    },
+    "I": {
+      "item": "minecraft:iron_block"
+    },
+    "B": {
+      "item": "modern_warfare_core:ballistic_missile"
+    },
+    "T": {
+      "item": "minecraft:tnt"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:sapsan_missile",
+    "count": 1
+  }
+}

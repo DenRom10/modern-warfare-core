@@ -1,5 +1,6 @@
 package com.example.modern_warfare_core.block;
 
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.SyncCommandNetworkPacket;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
@@ -15,6 +16,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.network.PacketDistributor;
 
@@ -92,14 +94,42 @@ public class CommandCenterBlock extends Block {
                 supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
                         nodePos, type.ordinal(), repeater.isActive(), 0
                 ));
+            } else if (be instanceof SigintStationBlockEntity sigint) {
+                if (sigint.isActive()) {
+                    sigint.scanFrequencies(level);
+                }
+                supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
+                        nodePos, type.ordinal(), sigint.isActive(), sigint.getActiveSignals().size()
+                ));
             }
+        }
+
+        // Collect friendly airborne Recon Drones streaming live moving-target telemetry
+        List<SyncCommandNetworkPacket.ReconEntry> reconDrones = new ArrayList<>();
+        AABB reconBox = new AABB(centerPos).inflate(384.0D);
+        for (ReconDroneEntity recon : level.getEntitiesOfClass(ReconDroneEntity.class, reconBox,
+                r -> r.isAlive() && r.isOwnedBy(player))) {
+            reconDrones.add(new SyncCommandNetworkPacket.ReconEntry(
+                    recon.getId(),
+                    recon.blockPosition(),
+                    Math.round(recon.getBatteryPercent() * 100.0F),
+                    recon.hasLockedTarget(),
+                    recon.getLockedTargetPos(),
+                    recon.getLockedTargetName(),
+                    recon.getLockedTargetSpeed(),
+                    recon.isAutoBroadcast()
+            ));
         }
 
         launchers.sort(Comparator.comparingDouble(e -> e.pos().distSqr(centerPos)));
         turrets.sort(Comparator.comparingDouble(e -> e.pos().distSqr(centerPos)));
         supportNodes.sort(Comparator.comparingDouble(e -> e.pos().distSqr(centerPos)));
+        reconDrones.sort(Comparator
+                .comparing((SyncCommandNetworkPacket.ReconEntry e) -> !e.hasLock())
+                .thenComparingDouble(e -> e.dronePos().distSqr(centerPos)));
 
-        SyncCommandNetworkPacket packet = new SyncCommandNetworkPacket(centerPos, openScreen, launchers, turrets, supportNodes);
+        SyncCommandNetworkPacket packet = new SyncCommandNetworkPacket(
+                centerPos, openScreen, launchers, turrets, supportNodes, reconDrones);
         NetworkHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 }

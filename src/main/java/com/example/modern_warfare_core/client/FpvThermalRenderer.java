@@ -3,7 +3,8 @@ package com.example.modern_warfare_core.client;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
-import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
@@ -31,17 +32,25 @@ public class FpvThermalRenderer {
 
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
-        FpvDroneEntity drone = ClientFpvHandler.getActiveDrone();
-        if (drone == null) return;
+        Entity camEntity = ClientFpvHandler.getActiveCameraEntity();
+        if (camEntity == null) return;
 
-        double maxRange = ModConfig.COMMON.lowPowerMode.get() ? 90.0D : 140.0D;
-        AABB scan = drone.getBoundingBox().inflate(maxRange);
-        List<Entity> hotEntities = mc.level.getEntities(drone, scan,
+        Vec3 camPos = event.getCamera().getPosition();
+        // If the camera itself is inside a thermal aerosol smoke dome, FLIR is completely blinded
+        if (ThermalSmokeCloudEntity.isPointObscured(mc.level, camPos)) {
+            return;
+        }
+
+        boolean isRecon = camEntity instanceof ReconDroneEntity;
+        double maxRange = ModConfig.COMMON.lowPowerMode.get()
+                ? (isRecon ? 130.0D : 90.0D)
+                : (isRecon ? 210.0D : 140.0D);
+        AABB scan = camEntity.getBoundingBox().inflate(maxRange);
+        List<Entity> hotEntities = mc.level.getEntities(camEntity, scan,
                 e -> e.isAlive() && !e.isSpectator()
                         && (e instanceof LivingEntity || TargetClassifier.isAirThreat(e)));
         if (hotEntities.isEmpty()) return;
 
-        Vec3 camPos = event.getCamera().getPosition();
         PoseStack poseStack = event.getPoseStack();
         float partialTick = event.getPartialTick();
 
@@ -52,7 +61,15 @@ public class FpvThermalRenderer {
         poseStack.translate(-camPos.x, -camPos.y, -camPos.z);
 
         for (Entity entity : hotEntities) {
-            if (entity.distanceToSqr(drone) > maxRange * maxRange) continue;
+            if (entity.distanceToSqr(camEntity) > maxRange * maxRange) continue;
+
+            // Aerosol/thermal smoke screen blocks FLIR infrared signatures
+            Vec3 entityCenter = entity.position().add(0.0D, entity.getBbHeight() * 0.5D, 0.0D);
+            if (ThermalSmokeCloudEntity.isPointObscured(mc.level, entityCenter)
+                    || ThermalSmokeCloudEntity.isLineObscured(mc.level, camPos, entityCenter)) {
+                continue;
+            }
+
             double ix = Mth.lerp(partialTick, entity.xo, entity.getX()) - entity.getX();
             double iy = Mth.lerp(partialTick, entity.yo, entity.getY()) - entity.getY();
             double iz = Mth.lerp(partialTick, entity.zo, entity.getZ()) - entity.getZ();

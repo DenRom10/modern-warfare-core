@@ -23,6 +23,15 @@ public class ModConfig {
         public final ForgeConfigSpec.IntValue turretMaxAmmo;
         public final ForgeConfigSpec.IntValue turretReloadTicks;
         public final ForgeConfigSpec.IntValue turretFireCooldown;
+        public final ForgeConfigSpec.BooleanValue enableWindPhysics;
+        public final ForgeConfigSpec.DoubleValue windStrength;
+        public final ForgeConfigSpec.BooleanValue enableAirDensity;
+        public final ForgeConfigSpec.BooleanValue enableCoverOcclusion;
+        public final ForgeConfigSpec.BooleanValue enableKineticDamageBonus;
+        public final ForgeConfigSpec.BooleanValue enableDamagedSpiral;
+        public final ForgeConfigSpec.DoubleValue interceptorProNavGain;
+        public final ForgeConfigSpec.BooleanValue enableGroundEffect;
+        public final ForgeConfigSpec.BooleanValue enableSonicBoomEffects;
         public final ForgeConfigSpec.DoubleValue ballisticBlastRadius;
         public final ForgeConfigSpec.DoubleValue cruiseBlastRadius;
         public final ForgeConfigSpec.DoubleValue shahedBlastRadius;
@@ -86,6 +95,27 @@ public class ModConfig {
             turretMaxAmmo = builder.defineInRange("maxAmmo", 4, 1, 64);
             turretReloadTicks = builder.defineInRange("reloadTicks", 30, 1, 1200);
             turretFireCooldown = builder.defineInRange("fireCooldownTicks", 8, 1, 200);
+            builder.pop();
+
+            builder.push("physics");
+            enableWindPhysics = builder.comment("Enables dynamic world wind, altitude shear, and rain/storm gusts affecting drones, bombs, and smoke plumes.")
+                    .define("enableWindPhysics", true);
+            windStrength = builder.comment("Global wind strength multiplier (1.0 = realistic default).")
+                    .defineInRange("windStrength", 1.0D, 0.0D, 3.0D);
+            enableAirDensity = builder.comment("Scales aerodynamic drag, lift, and fin authority with altitude air density rho(y) and weather.")
+                    .define("enableAirDensity", true);
+            enableCoverOcclusion = builder.comment("Solid walls and bunkers shield infantry from blast/frag via 3-ray raycast (thermobaric waves still wrap around corners).")
+                    .define("enableCoverOcclusion", true);
+            enableKineticDamageBonus = builder.comment("Scales warhead damage and penetration with actual terminal impact velocity (Mach/dive kinetic energy).")
+                    .define("enableKineticDamageBonus", true);
+            enableDamagedSpiral = builder.comment("Damaged OWA strike drones (<35% HP) trail heavy smoke, sputter, and wobble erratically.")
+                    .define("enableDamagedSpiral", true);
+            interceptorProNavGain = builder.comment("Proportional Navigation constant N for SAM interceptors and homing seekers (3.0-6.0 realistic).")
+                    .defineInRange("interceptorProNavGain", 4.2D, 2.0D, 7.5D);
+            enableGroundEffect = builder.comment("Enables FPV quadrotor downwash ground-effect lift cushion and swirling dust within 2.5m of ground.")
+                    .define("enableGroundEffect", true);
+            enableSonicBoomEffects = builder.comment("Spawns Mach-cone shock rings and acoustic thunder booms for supersonic/hypersonic weapons.")
+                    .define("enableSonicBoomEffects", true);
             builder.pop();
         }
     }

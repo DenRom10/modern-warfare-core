@@ -34,7 +34,11 @@ public class MissileHudOverlay implements IGuiOverlay {
         boolean entityLock = ClientMissileHandler.hasEntityLock();
         Vec3 targetPos = ClientMissileHandler.getTargetPos();
 
-        int color = targetPos == null ? 0xFF889988 : (locked ? 0xFFFF3333 : (entityLock ? 0xFFFFBB22 : 0xFF33FF88));
+        boolean smokeBlocked = ClientMissileHandler.isSmokeBlocked();
+        if (smokeBlocked) {
+            g.fill(0, 0, width, height, 0x33DCE6EC);
+        }
+        int color = smokeBlocked ? 0xFFFFCC44 : (targetPos == null ? 0xFF889988 : (locked ? 0xFFFF3333 : (entityLock ? 0xFFFFBB22 : 0xFF33FF88)));
         int box = locked ? 20 : (int) (34 - progress * 14);
 
         g.fill(cx - box, cy - box, cx - box + 8, cy - box + 2, color);
@@ -78,11 +82,13 @@ public class MissileHudOverlay implements IGuiOverlay {
         g.fill(barX - 1, barY - 1, barX + barW + 1, barY + 5, 0xAA000000);
         g.fill(barX, barY, barX + (int) (barW * progress), barY + 4, color);
 
-        Component status = targetPos == null
-                ? Component.translatable("hud.modern_warfare_core.atgm.aim")
-                : (locked
-                    ? Component.translatable("hud.modern_warfare_core.atgm.locked")
-                    : Component.translatable("hud.modern_warfare_core.atgm.acquiring", Math.round(progress * 100.0F)));
+        Component status = smokeBlocked
+                ? Component.translatable("hud.modern_warfare_core.atgm.smoke_jammed")
+                : (targetPos == null
+                    ? Component.translatable("hud.modern_warfare_core.atgm.aim")
+                    : (locked
+                        ? Component.translatable("hud.modern_warfare_core.atgm.locked")
+                        : Component.translatable("hud.modern_warfare_core.atgm.acquiring", Math.round(progress * 100.0F))));
         g.drawString(font, status, cx - font.width(status) / 2, barY + 9, color, true);
     }
 }

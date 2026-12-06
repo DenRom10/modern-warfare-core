@@ -168,8 +168,21 @@ public class ShahedLauncherModel extends Model {
         float propSpin = armingOrSalvo ? (ageTicks * 1.6F) : Mth.sin(ageTicks * 0.05F) * 0.2F;
         for (int i = 0; i < 4; i++) {
             byte s = i < slots.length ? slots[i] : AbstractStrategicLauncherBlockEntity.SLOT_EMPTY;
-            this.shahedDrones[i].visible = (s == AbstractStrategicLauncherBlockEntity.SLOT_PRIMARY);
-            this.lancetDrones[i].visible = (s == AbstractStrategicLauncherBlockEntity.SLOT_SECONDARY);
+            boolean isDelta = (s == AbstractStrategicLauncherBlockEntity.SLOT_PRIMARY
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_SHAHED_131
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_JET_SHAHED
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_BOBER
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_LYUTYI
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_HAROP
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_GERBERA
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_BAYRAKTAR);
+            boolean isJetLike = (s == AbstractStrategicLauncherBlockEntity.SLOT_JET_SHAHED
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_PALIANYTSIA
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_TREMBITA);
+            boolean isSlender = (s != AbstractStrategicLauncherBlockEntity.SLOT_EMPTY && !isDelta);
+            this.shahedDrones[i].visible = isDelta;
+            this.shahedProps[i].visible = isDelta && !isJetLike;
+            this.lancetDrones[i].visible = isSlender;
             this.shahedProps[i].zRot = propSpin + i * 0.9F;
         }
     }

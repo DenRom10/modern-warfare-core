@@ -34,7 +34,7 @@ public class HypersonicMissileRenderer extends EntityRenderer<HypersonicMissileE
 
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
-        poseStack.scale(-1.32F, -1.32F, 1.32F);
+        poseStack.scale(-1.65F, -1.65F, 1.65F);
 
         this.model.setupAnim(entity, 0.0F, 0.0F, entity.tickCount + partialTicks, 0.0F, 0.0F);
         int renderLight = entity.getPhase() >= 1 ? LightTexture.FULL_BRIGHT : packedLight;

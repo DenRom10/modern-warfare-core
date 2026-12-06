@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
@@ -164,20 +165,37 @@ public class GuidedMissileEntity extends Projectile {
             return;
         }
 
+        Vec3 trackedTargetVel = Vec3.ZERO;
         if (this.targetEntityUUID != null && this.level() instanceof ServerLevel serverLevel) {
             Entity target = serverLevel.getEntity(this.targetEntityUUID);
             if (target != null && target.isAlive()) {
-                this.targetPosition = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+                Vec3 candidate = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+                if (ThermalSmokeCloudEntity.isPointObscured(serverLevel, candidate)
+                        || ThermalSmokeCloudEntity.isLineObscured(serverLevel, this.position(), candidate)) {
+                    // Aerosol screen breaks IR/laser homing lock; missile flies to last known spot
+                    this.targetEntityUUID = null;
+                } else {
+                    this.targetPosition = candidate;
+                    trackedTargetVel = target.getDeltaMovement();
+                }
             }
         }
 
         int stage = getStage();
+        boolean motorBurning = this.tickCount >= 4 && this.tickCount <= 115;
         if (this.tickCount < 4) {
+            // Stage 0: Soft-launch cold-eject drops realistically under gravity before main motor ignites
             this.entityData.set(DATA_STAGE, 0);
+            Vec3 v = this.getDeltaMovement();
+            this.setDeltaMovement(v.x * 0.96D, v.y - 0.048D, v.z * 0.96D);
         } else {
             if (this.tickCount == 4) {
                 this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                         SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 1.4F, 0.65F);
+                if (this.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY() + 0.15D, this.getZ(), 10, 0.2D, 0.2D, 0.2D, 0.12D);
+                    sl.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY() + 0.15D, this.getZ(), 8, 0.3D, 0.2D, 0.3D, 0.08D);
+                }
             }
 
             if (this.targetPosition != null) {
@@ -186,18 +204,15 @@ public class GuidedMissileEntity extends Projectile {
                 double dz = this.targetPosition.z - currentPos.z;
                 double horizDist = Math.sqrt(dx * dx + dz * dz);
 
+                boolean lofting = false;
                 Vec3 aimPoint = this.targetPosition;
-                double targetSpeed = 1.95D;
-                double turnRate = 0.30D;
-
                 if (isTopAttack() && stage != 2) {
                     double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
                     double apexY = Math.min(maxAlt, Math.max(this.launchY + 26.0D, this.targetPosition.y + 24.0D));
-                    if (horizDist > 13.0D && currentPos.y < apexY - 1.5D) {
+                    if (horizDist > 14.0D && currentPos.y < apexY - 1.5D) {
                         this.entityData.set(DATA_STAGE, 1);
                         aimPoint = new Vec3(this.targetPosition.x, apexY, this.targetPosition.z);
-                        targetSpeed = 1.50D;
-                        turnRate = 0.24D;
+                        lofting = true;
                     } else {
                         this.entityData.set(DATA_STAGE, 2);
                     }
@@ -205,34 +220,39 @@ public class GuidedMissileEntity extends Projectile {
                     this.entityData.set(DATA_STAGE, 2);
                 }
 
-                Vec3 toAim = aimPoint.subtract(currentPos);
-                double aimDist = toAim.length();
-                if (getStage() == 2 && aimDist < 1.85D) {
+                if (getStage() == 2 && currentPos.distanceToSqr(this.targetPosition) < 3.6D) {
                     explode(null);
                     return;
                 }
 
-                if (aimDist > 1.0E-4D) {
-                    Vec3 desiredDir = toAim.normalize();
-                    Vec3 curVel = this.getDeltaMovement();
-                    Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-                    Vec3 blended = curDir.lerp(desiredDir, turnRate);
-                    Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
-                    double nextSpeed = Mth.lerp(0.26D, curVel.length(), targetSpeed);
-                    this.setDeltaMovement(newDir.scale(nextSpeed));
+                if (lofting) {
+                    Vec3 nextVel = AeroFlightSolver.stepFixedWing(
+                            this.level(), currentPos, this.getDeltaMovement(), aimPoint,
+                            1.56D, 0.26D, 0.016D, 0.88D, 0.032D, 0.22D, 0.22D);
+                    this.setDeltaMovement(nextVel);
+                } else {
+                    // True Proportional Navigation lead on moving armored targets
+                    double navGain = Math.max(3.4D, ModConfig.COMMON.interceptorProNavGain.get() * 0.95D);
+                    Vec3 nextVel = AeroFlightSolver.stepProportionalNavigation(
+                            this.level(), currentPos, this.getDeltaMovement(), this.targetPosition, trackedTargetVel,
+                            navGain, motorBurning ? 0.56D : 0.34D, 2.02D, 0.30D,
+                            0.016D, motorBurning, 0.022D);
+                    this.setDeltaMovement(nextVel);
                 }
             } else {
                 this.entityData.set(DATA_STAGE, 1);
                 Vec3 vel = this.getDeltaMovement();
                 if (vel.lengthSqr() > 1.0E-6D) {
-                    double spd = Math.min(1.9D, Math.max(0.6D, vel.length() * 1.12D));
-                    this.setDeltaMovement(vel.normalize().scale(spd));
+                    double spd = motorBurning
+                            ? Math.min(1.95D, Math.max(0.65D, vel.length() + 0.14D))
+                            : Math.max(0.35D, vel.length() * 0.965D);
+                    this.setDeltaMovement(vel.normalize().scale(spd).add(0.0D, -0.024D, 0.0D));
                 }
             }
         }
 
-        HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
-        if (hitResult.getType() != HitResult.Type.MISS) {
+        HitResult hitResult = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 2);
+        if (hitResult != null && hitResult.getType() != HitResult.Type.MISS) {
             if (hitResult.getType() != HitResult.Type.BLOCK || this.tickCount >= 4) {
                 this.onHit(hitResult);
                 if (this.isRemoved()) return;
@@ -241,7 +261,7 @@ public class GuidedMissileEntity extends Projectile {
 
         Vec3 vel = this.getDeltaMovement();
         this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
-        updateRotationFromVelocity();
+        AeroFlightSolver.updateAeroRotation(this, vel);
     }
 
     private void spawnClientTrail() {

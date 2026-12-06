@@ -85,6 +85,9 @@ public class TurretHudOverlay implements IGuiOverlay {
             String whShort = switch (wh) {
                 case FRAGMENTATION -> "FRAG";
                 case SHAPED_CHARGE -> "AP";
+                case THERMOBARIC -> "THRM";
+                case CLUSTER -> "CLST";
+                case SMOKE_SCREEN -> "SMK";
                 default -> "HE";
             };
             String modeShort = launcher.isSalvoMode()

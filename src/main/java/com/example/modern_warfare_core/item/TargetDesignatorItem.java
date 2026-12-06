@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.item;
 
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
 import com.example.modern_warfare_core.client.TargetMapClientHandler;
+import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -101,6 +102,15 @@ public class TargetDesignatorItem extends Item {
             return InteractionResult.FAIL;
         }
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    public static void setTarget(ItemStack stack, BlockPos pos) {
+        if (stack.isEmpty() || !(stack.getItem() instanceof TargetDesignatorItem) || pos == null) return;
+        CompoundTag tag = stack.getOrCreateTag();
+        tag.putInt(TAG_TARGET_X, pos.getX());
+        tag.putInt(TAG_TARGET_Y, pos.getY());
+        tag.putInt(TAG_TARGET_Z, pos.getZ());
+        tag.putBoolean(TAG_HAS_TARGET, true);
     }
 
     public static void clearTarget(ItemStack stack) {
@@ -260,6 +270,14 @@ public class TargetDesignatorItem extends Item {
             Vec3 end = eye.add(player.getLookAngle().scale(LASER_RANGE));
             BlockHitResult hit = level.clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player));
             if (hit.getType() == HitResult.Type.BLOCK) {
+                if (ThermalSmokeCloudEntity.isLineObscured(level, eye, hit.getLocation())) {
+                    player.displayClientMessage(
+                            Component.translatable("message.modern_warfare_core.laser_blocked_smoke").withStyle(ChatFormatting.YELLOW),
+                            true);
+                    level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                            SoundEvents.DISPENSER_FAIL, SoundSource.PLAYERS, 0.7F, 0.85F);
+                    return InteractionResultHolder.fail(stack);
+                }
                 saveTarget(level, player, stack, hit.getBlockPos());
                 return InteractionResultHolder.sidedSuccess(stack, false);
             } else {

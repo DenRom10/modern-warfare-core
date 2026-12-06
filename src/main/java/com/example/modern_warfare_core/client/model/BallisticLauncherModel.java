@@ -193,8 +193,10 @@ public class BallisticLauncherModel extends Model {
         float capOpen = (float) Math.toRadians(hatchOpen * 112.0F);
         for (int i = 0; i < 2; i++) {
             byte s = i < slots.length ? slots[i] : AbstractStrategicLauncherBlockEntity.SLOT_EMPTY;
-            this.ballisticNoses[i].visible = (s == AbstractStrategicLauncherBlockEntity.SLOT_PRIMARY);
-            this.hypersonicNoses[i].visible = (s == AbstractStrategicLauncherBlockEntity.SLOT_SECONDARY);
+            boolean isSleek = (s == AbstractStrategicLauncherBlockEntity.SLOT_SECONDARY
+                    || s == AbstractStrategicLauncherBlockEntity.SLOT_PRSM);
+            this.ballisticNoses[i].visible = (s != AbstractStrategicLauncherBlockEntity.SLOT_EMPTY && !isSleek);
+            this.hypersonicNoses[i].visible = isSleek;
             this.caps[i].xRot = s != AbstractStrategicLauncherBlockEntity.SLOT_EMPTY ? capOpen : (capOpen * 0.2F);
         }
     }

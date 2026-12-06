@@ -1,13 +1,31 @@
 package com.example.modern_warfare_core.combat;
 
+import com.example.modern_warfare_core.entity.AbstractOwaDroneEntity;
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
+import com.example.modern_warfare_core.entity.BayraktarDroneEntity;
+import com.example.modern_warfare_core.entity.BoberDroneEntity;
 import com.example.modern_warfare_core.entity.CruiseMissileEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.GerberaDroneEntity;
 import com.example.modern_warfare_core.entity.GlideBombEntity;
+import com.example.modern_warfare_core.entity.GmlrsMissileEntity;
 import com.example.modern_warfare_core.entity.GuidedMissileEntity;
+import com.example.modern_warfare_core.entity.HaropDroneEntity;
 import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
+import com.example.modern_warfare_core.entity.IskanderMissileEntity;
+import com.example.modern_warfare_core.entity.JetShahedDroneEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
-import com.example.modern_warfare_core.entity.ShahedDroneEntity;
+import com.example.modern_warfare_core.entity.LyutyiDroneEntity;
+import com.example.modern_warfare_core.entity.NeptuneMissileEntity;
+import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
+import com.example.modern_warfare_core.entity.PrsmMissileEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.SapsanMissileEntity;
+import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
+import com.example.modern_warfare_core.entity.SwitchbladeDroneEntity;
+import com.example.modern_warfare_core.entity.TaurusMissileEntity;
+import com.example.modern_warfare_core.entity.TomahawkMissileEntity;
+import com.example.modern_warfare_core.entity.TrembitaMissileEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -27,7 +45,8 @@ public final class TargetClassifier {
                 || entity instanceof BallisticMissileEntity
                 || entity instanceof HypersonicMissileEntity
                 || entity instanceof GlideBombEntity
-                || entity instanceof ShahedDroneEntity
+                || entity instanceof AbstractOwaDroneEntity
+                || entity instanceof ReconDroneEntity
                 || entity instanceof LancetDroneEntity
                 || entity instanceof FpvDroneEntity;
     }
@@ -45,7 +64,8 @@ public final class TargetClassifier {
                 || entity instanceof BallisticMissileEntity
                 || entity instanceof HypersonicMissileEntity
                 || entity instanceof GlideBombEntity
-                || entity instanceof ShahedDroneEntity
+                || entity instanceof AbstractOwaDroneEntity // Includes Gerbera Luneburg decoy, Switchblade 600, TB2
+                || entity instanceof ReconDroneEntity
                 || entity instanceof LancetDroneEntity;
     }
 
@@ -57,7 +77,8 @@ public final class TargetClassifier {
         if (entity instanceof BallisticMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof HypersonicMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof GlideBombEntity b) return b.getSyncedOwnerUUID();
-        if (entity instanceof ShahedDroneEntity s) return s.getSyncedOwnerUUID();
+        if (entity instanceof AbstractOwaDroneEntity d) return d.getSyncedOwnerUUID();
+        if (entity instanceof ReconDroneEntity r) return r.getSyncedOwnerUUID();
         if (entity instanceof LancetDroneEntity l) return l.getSyncedOwnerUUID();
         if (entity instanceof Projectile proj && proj.getOwner() != null) {
             return proj.getOwner().getUUID();
@@ -92,16 +113,39 @@ public final class TargetClassifier {
 
     public static ContactType getContactType(Entity entity) {
         if (isMissile(entity)) return ContactType.MISSILE;
-        if (entity instanceof ShahedDroneEntity || entity instanceof LancetDroneEntity || entity instanceof FpvDroneEntity) {
+        if (entity instanceof AbstractOwaDroneEntity
+                || entity instanceof ReconDroneEntity
+                || entity instanceof LancetDroneEntity
+                || entity instanceof FpvDroneEntity) {
             return ContactType.DRONE;
         }
         return ContactType.OTHER;
     }
 
     public static String getContactLabel(Entity entity) {
-        if (entity instanceof HypersonicMissileEntity) return "HYP";
+        if (entity instanceof HypersonicMissileEntity) return "KNZ";
+        if (entity instanceof NeptuneMissileEntity) return "NPT";
+        if (entity instanceof TaurusMissileEntity) return "TRS";
+        if (entity instanceof TomahawkMissileEntity) return "TMH";
+        if (entity instanceof PalianytsiaMissileEntity) return "PLN";
+        if (entity instanceof TrembitaMissileEntity) return "TRM";
+        if (entity instanceof CruiseMissileEntity) return "STM";
+        if (entity instanceof IskanderMissileEntity) return "ISK";
+        if (entity instanceof GmlrsMissileEntity) return "GML";
+        if (entity instanceof PrsmMissileEntity) return "PRS";
+        if (entity instanceof SapsanMissileEntity) return "SPS";
+        if (entity instanceof BallisticMissileEntity) return "ATC";
         if (entity instanceof GlideBombEntity) return "KAB";
         if (entity instanceof LancetDroneEntity) return "LNC";
+        if (entity instanceof SwitchbladeDroneEntity) return "SWB";
+        if (entity instanceof BayraktarDroneEntity) return "TB2";
+        if (entity instanceof Shahed131DroneEntity) return "S131";
+        if (entity instanceof JetShahedDroneEntity) return "J-SHD";
+        if (entity instanceof BoberDroneEntity) return "BBR";
+        if (entity instanceof LyutyiDroneEntity) return "LYU";
+        if (entity instanceof HaropDroneEntity) return "HRP";
+        if (entity instanceof GerberaDroneEntity) return "STM"; // Spoofed cruise missile radar echo
+        if (entity instanceof ReconDroneEntity) return "RCN";
         return switch (getContactType(entity)) {
             case MISSILE -> "MSL";
             case DRONE -> "DRN";

@@ -6,6 +6,7 @@ import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.StartFpvControlPacket;
+import com.example.modern_warfare_core.physics.AtmosphereModel;
 import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.core.particles.ParticleTypes;
@@ -426,8 +427,37 @@ public class FpvDroneEntity extends Entity {
             this.entityData.set(DATA_RELAYED, false);
         }
 
+        // Water immersion short-circuits ESC electronics and destroys/detonates the FPV quadrotor
+        if (this.isInWater()) {
+            disconnectPilot("message.modern_warfare_core.drone_water_damaged");
+            if (this.level() instanceof ServerLevel sl) {
+                sl.sendParticles(ParticleTypes.BUBBLE, this.getX(), this.getY() + 0.2D, this.getZ(), 10, 0.25D, 0.2D, 0.25D, 0.08D);
+                sl.sendParticles(ParticleTypes.ELECTRIC_SPARK, this.getX(), this.getY() + 0.25D, this.getZ(), 8, 0.2D, 0.2D, 0.2D, 0.06D);
+                sl.playSound(null, this.getX(), this.getY(), this.getZ(), SoundEvents.FIRE_EXTINGUISH, SoundSource.NEUTRAL, 0.9F, 1.4F);
+            }
+            if (isArmed()) {
+                explode(true);
+            } else {
+                this.discard();
+            }
+            return;
+        }
+
         int battery = getBattery();
         boolean hasPower = battery > 0;
+        double rho = AtmosphereModel.airDensity(this.getY());
+        double weatherDrag = AtmosphereModel.weatherDragMultiplier(this.level());
+        Vec3 wind = AtmosphereModel.getWindVector(this.level(), this.getY());
+        double groundEffect = hasPower ? AtmosphereModel.computeGroundEffect(this.level(), this.position()) : 0.0D;
+
+        // Payload mass inertia factor: fiber spool + heavy thermobaric/cluster warheads feel heavier
+        double payloadMass = isFiberOptic() ? 1.18D : 1.0D;
+        WarheadType payload = getWarheadType();
+        if (payload == WarheadType.THERMOBARIC || payload == WarheadType.CLUSTER) {
+            payloadMass += 0.12D;
+        } else if (payload == WarheadType.SMOKE_SCREEN) {
+            payloadMass -= 0.05D;
+        }
 
         if (isPiloted() && hasPower) {
             float jitterYaw = jamming > 0.35F ? (this.random.nextFloat() - 0.5F) * jamming * 8.0F : 0.0F;
@@ -439,27 +469,24 @@ public class FpvDroneEntity extends Entity {
 
             float yawRad = (float) Math.toRadians(this.getYRot());
             Vec3 look3D = this.calculateViewVector(this.getXRot(), this.getYRot());
-            // Minecraft yaw=0 faces +Z (South); right vector (forward x up) is (-cos, 0, -sin)
             Vec3 rightVec = new Vec3(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
 
             boolean boosting = this.inputBoost && (this.inputForward || this.inputBackward || this.inputLeft || this.inputRight);
             this.entityData.set(DATA_BOOSTING, boosting);
 
-            double speed;
-            if (isFiberOptic()) {
-                // Slightly heavier because of fiber-optic spool, immune to EW
-                speed = boosting ? 0.78D : 0.50D;
-            } else {
-                speed = boosting ? 0.96D : 0.58D;
-            }
+            double baseSpeed = isFiberOptic()
+                    ? (boosting ? 0.80D : 0.51D)
+                    : (boosting ? 0.98D : 0.59D);
+            // Thin high-altitude air slightly reduces rotor thrust ceiling
+            double speed = baseSpeed * Mth.clamp(0.86D + 0.14D * rho, 0.82D, 1.04D) / Math.sqrt(payloadMass);
             Vec3 thrust = Vec3.ZERO;
 
             if (this.inputForward) thrust = thrust.add(look3D);
             if (this.inputBackward) thrust = thrust.subtract(look3D);
             if (this.inputRight) thrust = thrust.add(rightVec);
             if (this.inputLeft) thrust = thrust.subtract(rightVec);
-            if (this.inputUp) thrust = thrust.add(0.0D, 0.85D, 0.0D);
-            if (this.inputDown) thrust = thrust.add(0.0D, -0.85D, 0.0D);
+            if (this.inputUp) thrust = thrust.add(0.0D, 0.88D, 0.0D);
+            if (this.inputDown) thrust = thrust.add(0.0D, -0.88D, 0.0D);
 
             if (jamming > 0.45F) {
                 thrust = thrust.add(
@@ -470,21 +497,48 @@ public class FpvDroneEntity extends Entity {
             }
 
             Vec3 currentMotion = this.getDeltaMovement();
+            Vec3 nextMotion;
             if (thrust.lengthSqr() > 1.0E-5D) {
                 Vec3 desired = thrust.normalize().scale(speed);
-                double accel = isFiberOptic() ? (boosting ? 0.22D : 0.19D) : (boosting ? 0.30D : 0.24D);
-                this.setDeltaMovement(currentMotion.lerp(desired, accel));
+                double rawAccel = isFiberOptic() ? (boosting ? 0.22D : 0.18D) : (boosting ? 0.30D : 0.24D);
+                double accel = rawAccel / payloadMass;
+                nextMotion = currentMotion.lerp(desired, accel);
+                // Gravity assists power-dives (momentum carry!)
+                if (nextMotion.y < -0.18D) {
+                    nextMotion = nextMotion.add(0.0D, -0.018D * payloadMass, 0.0D);
+                }
             } else {
-                double drag = isHoverStabilize() ? 0.78D : 0.94D;
-                Vec3 damped = currentMotion.scale(drag);
+                // Quadratic air-relative drag when coasting
+                Vec3 airVel = currentMotion.subtract(wind);
+                double dragFactor = isHoverStabilize() ? 0.77D : Mth.clamp(0.955D - airVel.length() * 0.045D * rho * weatherDrag, 0.84D, 0.96D);
+                nextMotion = currentMotion.scale(dragFactor);
                 if (!isHoverStabilize()) {
-                    damped = damped.add(0.0D, -0.025D, 0.0D);
+                    nextMotion = nextMotion.add(0.0D, -0.028D * payloadMass, 0.0D);
                 }
-                if (damped.lengthSqr() < 1.0E-5D) {
-                    damped = Vec3.ZERO;
-                }
-                this.setDeltaMovement(damped);
             }
+
+            // Rotor-downwash ground-effect cushion near solid blocks (dampens hard sink & adds lift)
+            if (groundEffect > 0.05D && !this.inputDown) {
+                nextMotion = nextMotion.add(0.0D, groundEffect * 0.022D, 0.0D);
+            }
+
+            // Ambient crosswind & storm turbulence drift (stronger in Acro mode than Horizon stabilize)
+            double windSusceptibility = (isHoverStabilize() ? 0.09D : 0.20D) / payloadMass;
+            nextMotion = nextMotion.add(wind.scale(windSusceptibility));
+
+            // Prop-wash slight micro-turbulence when descending vertically into own downwash
+            if (nextMotion.y < -0.25D && nextMotion.horizontalDistanceSqr() < 0.04D) {
+                nextMotion = nextMotion.add(
+                        (this.random.nextDouble() - 0.5D) * 0.018D,
+                        0.0D,
+                        (this.random.nextDouble() - 0.5D) * 0.018D
+                );
+            }
+
+            if (nextMotion.lengthSqr() < 1.0E-5D && thrust.lengthSqr() <= 1.0E-5D) {
+                nextMotion = Vec3.ZERO;
+            }
+            this.setDeltaMovement(nextMotion);
 
             float targetPitchBank = (this.inputForward ? -22.0F : (this.inputBackward ? 18.0F : 0.0F)) * (boosting ? 1.35F : 1.0F);
             float targetRollBank = (this.inputRight ? 24.0F : (this.inputLeft ? -24.0F : 0.0F)) * (boosting ? 1.25F : 1.0F);
@@ -504,9 +558,14 @@ public class FpvDroneEntity extends Entity {
 
             Vec3 motion = this.getDeltaMovement();
             if (!hasPower || (!isHoverStabilize() && !this.onGround())) {
-                motion = motion.add(0.0D, -0.04D, 0.0D);
+                motion = motion.add(0.0D, -0.044D * payloadMass, 0.0D);
+            } else if (groundEffect > 0.05D && !this.onGround()) {
+                motion = motion.add(0.0D, groundEffect * 0.012D, 0.0D);
             }
             motion = motion.scale(0.86D);
+            if (!this.onGround()) {
+                motion = motion.add(wind.scale(0.10D));
+            }
             if (motion.lengthSqr() < 1.0E-5D) {
                 motion = Vec3.ZERO;
             }
@@ -570,6 +629,22 @@ public class FpvDroneEntity extends Entity {
 
         if (isFiberOptic() && isPiloted() && this.tickCount % (lowPower ? 6 : 3) == 0) {
             this.level().addParticle(ParticleTypes.END_ROD, this.getX(), this.getY() + 0.08D, this.getZ(), 0.0D, -0.01D, 0.0D);
+        }
+
+        // Swirling rotor-downwash ground-effect dust ring within 2.5m of ground
+        if (powered && isPiloted() && this.tickCount % (lowPower ? 6 : 2) == 0) {
+            double ge = AtmosphereModel.computeGroundEffect(this.level(), this.position());
+            if (ge > 0.15D) {
+                double ang = (this.tickCount * 1.15D) + this.random.nextDouble() * 1.2D;
+                double rad = 0.45D + ge * 0.45D;
+                this.level().addParticle(ParticleTypes.POOF,
+                        this.getX() + Math.cos(ang) * rad,
+                        this.getY() - Math.max(0.15D, (1.0D - Math.sqrt(ge)) * 1.4D),
+                        this.getZ() + Math.sin(ang) * rad,
+                        Math.cos(ang) * 0.08D * ge,
+                        0.015D,
+                        Math.sin(ang) * 0.08D * ge);
+            }
         }
     }
 

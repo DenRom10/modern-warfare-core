@@ -14,6 +14,13 @@ import java.util.function.Supplier;
 public class SyncMapMarkersPacket {
     private static final int MAX_MARKERS = 256;
 
+    // Synthetic marker ordinals for SIGINT-intercepted hostile emitters & live Recon UAV target locks
+    public static final int MARKER_SIGINT_EW = 100;
+    public static final int MARKER_SIGINT_SAM = 101;
+    public static final int MARKER_SIGINT_FPV_CTRL = 102;
+    public static final int MARKER_SIGINT_REPEATER = 103;
+    public static final int MARKER_RECON_TARGET = 104;
+
     public record Marker(BlockPos pos, int nodeTypeOrdinal, int radius, boolean active) {
     }
 

@@ -4,6 +4,7 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.particles.ParticleTypes;
@@ -214,40 +215,38 @@ public class GlideBombEntity extends Projectile {
             }
 
             Vec3 aimPoint;
-            double desiredSpeed;
-            double turnRate;
+            double liftToDrag;
+            double dragCoeff;
+            double maxTurnRad;
 
+            // Folding UMPK / JDAM-ER wing kit deploys over first 14 ticks after release
+            boolean wingsDeployed = this.tickCount >= 14;
             if (horizDist > 26.0D) {
-                // High-ratio aerodynamic glide curve staying above the target until final dive
-                double altBias = Math.min(44.0D, horizDist * 0.34D);
+                double altBias = Math.min(44.0D, horizDist * 0.30D);
                 double desiredY = Math.min(this.level().getMaxBuildHeight() - 8.0D,
-                        Math.max(this.targetPos.y + altBias, current.y - 1.1D));
+                        Math.max(this.targetPos.y + altBias, current.y - 0.85D));
                 Vec3 hDir = new Vec3(dx / horizDist, 0.0D, dz / horizDist);
-                aimPoint = new Vec3(current.x + hDir.x * 22.0D, desiredY, current.z + hDir.z * 22.0D);
-                desiredSpeed = GLIDE_SPEED;
-                turnRate = 0.14D;
+                aimPoint = new Vec3(current.x + hDir.x * 24.0D, desiredY, current.z + hDir.z * 24.0D);
+                liftToDrag = wingsDeployed ? 8.2D : 2.1D;
+                dragCoeff = wingsDeployed ? 0.011D : 0.022D;
+                maxTurnRad = wingsDeployed ? 0.13D : 0.07D;
             } else {
-                // Steep bunker-buster terminal impact
+                // Steep unpowered kinetic bunker-buster dive (trades all remaining altitude for impact speed)
                 aimPoint = this.targetPos;
-                desiredSpeed = DIVE_SPEED;
-                turnRate = 0.28D;
+                liftToDrag = 2.4D;
+                dragCoeff = 0.0085D;
+                maxTurnRad = 0.24D;
             }
 
-            Vec3 toAim = aimPoint.subtract(current);
-            if (toAim.lengthSqr() > 1.0E-5D) {
-                Vec3 desiredDir = toAim.normalize();
-                Vec3 curVel = this.getDeltaMovement();
-                Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-                Vec3 blended = curDir.lerp(desiredDir, turnRate);
-                Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
-                double nextSpeed = Mth.lerp(0.18D, curVel.length(), desiredSpeed);
-                this.setDeltaMovement(newDir.scale(nextSpeed));
-            }
+            Vec3 nextVel = AeroFlightSolver.stepUnpoweredGlide(
+                    this.level(), current, this.getDeltaMovement(), aimPoint,
+                    dragCoeff, liftToDrag, 0.048D, 0.68D, Math.max(DIVE_SPEED, 2.35D), maxTurnRad, 0.36D);
+            this.setDeltaMovement(nextVel);
         }
 
         if (this.tickCount > 6) {
-            HitResult hitResult = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
-            if (hitResult.getType() != HitResult.Type.MISS) {
+            HitResult hitResult = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 3);
+            if (hitResult != null && hitResult.getType() != HitResult.Type.MISS) {
                 this.onHit(hitResult);
                 if (this.isRemoved()) return;
             }
@@ -255,7 +254,7 @@ public class GlideBombEntity extends Projectile {
 
         Vec3 motion = this.getDeltaMovement();
         this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
-        updateRotation();
+        AeroFlightSolver.updateAeroRotation(this, motion);
     }
 
     private void spawnClientEffects() {

@@ -4,6 +4,7 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
 import com.example.modern_warfare_core.combat.TargetClassifier;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -135,18 +136,26 @@ public class InterceptorProjectileEntity extends Projectile {
             Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
                     ? this.getDeltaMovement().normalize().scale(-0.45D)
                     : Vec3.ZERO;
+            boolean motorBurning = this.tickCount <= 55;
             if (!lowPower || this.tickCount % 2 == 0) {
-                this.level().addParticle(ParticleTypes.FLAME,
-                        this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
-                        0.0D, 0.0D, 0.0D);
-                this.level().addParticle(ParticleTypes.CLOUD,
-                        this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
-                        0.0D, 0.01D, 0.0D);
+                if (motorBurning) {
+                    this.level().addParticle(ParticleTypes.FLAME,
+                            this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
+                            0.0D, 0.0D, 0.0D);
+                    this.level().addParticle(ParticleTypes.CLOUD,
+                            this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
+                            0.0D, 0.01D, 0.0D);
+                } else {
+                    // Unpowered aerodynamic coast trail after solid-rocket burnout
+                    this.level().addParticle(ParticleTypes.SMOKE,
+                            this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
+                            0.0D, 0.01D, 0.0D);
+                }
             }
             return;
         }
 
-        if (this.tickCount > 120) {
+        if (this.tickCount > 135) {
             this.discard();
             return;
         }
@@ -156,30 +165,35 @@ public class InterceptorProjectileEntity extends Projectile {
             target = sl.getEntity(this.targetUUID);
         }
 
+        // Solid-rocket motor phases: boost (0..18t), sustain (18..55t), coast (55..135t)
+        boolean boostPhase = this.tickCount <= 18;
+        boolean motorBurning = this.tickCount <= 55;
+        double baseSpeed = ModConfig.COMMON.interceptorSpeed.get();
+        double motorTargetSpeed = boostPhase ? baseSpeed * 1.12D : baseSpeed * 0.98D;
+        double motorAccel = boostPhase ? 0.52D : 0.24D;
+        double navGain = ModConfig.COMMON.interceptorProNavGain.get();
+
         if (target != null && target.isAlive()) {
             Vec3 currentPos = this.position();
             Vec3 targetCenter = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+            Vec3 targetVel = target.getDeltaMovement();
             double dist = targetCenter.distanceTo(currentPos);
 
             Vec3 curVel = this.getDeltaMovement();
-            Vec3 relVel = curVel.subtract(target.getDeltaMovement());
-            double sweptDistSqr = pointToSegmentDistSqr(targetCenter, currentPos, currentPos.add(relVel));
+            Vec3 relVel = curVel.subtract(targetVel);
+            double sweptDistSqr = AeroFlightSolver.pointToSegmentDistSqr(targetCenter, currentPos, currentPos.add(relVel));
             if (dist <= PROXIMITY_FUSE_RADIUS || sweptDistSqr <= PROXIMITY_FUSE_RADIUS * PROXIMITY_FUSE_RADIUS) {
                 detonateIntercept(target);
                 return;
             }
 
-            double interceptSpeed = ModConfig.COMMON.interceptorSpeed.get();
-            double leadTicks = Math.min(8.0D, dist / Math.max(0.5D, interceptSpeed));
-            Vec3 predictedPos = targetCenter.add(target.getDeltaMovement().scale(leadTicks));
-
-            Vec3 toPred = predictedPos.subtract(currentPos);
-            Vec3 desiredDir = toPred.lengthSqr() > 1.0E-6D ? toPred.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
-            Vec3 curDir = curVel.lengthSqr() > 1.0E-5D ? curVel.normalize() : desiredDir;
-            Vec3 blended = curDir.lerp(desiredDir, 0.52D);
-            Vec3 newDir = blended.lengthSqr() > 1.0E-6D ? blended.normalize() : desiredDir;
-            double speed = Mth.lerp(0.42D, curVel.length(), interceptSpeed);
-            this.setDeltaMovement(newDir.scale(speed));
+            // High-G True 3D Proportional Navigation (32G equivalent ceiling scaled by air density)
+            double maxAccelG = motorBurning ? 0.92D : 0.62D;
+            Vec3 nextVel = AeroFlightSolver.stepProportionalNavigation(
+                    this.level(), currentPos, curVel, targetCenter, targetVel,
+                    navGain, maxAccelG, motorTargetSpeed, motorAccel,
+                    0.012D, motorBurning, 0.014D);
+            this.setDeltaMovement(nextVel);
         } else {
             AABB proximity = this.getBoundingBox().inflate(PROXIMITY_FUSE_RADIUS);
             List<Entity> nearby = this.level().getEntitiesOfClass(Entity.class, proximity,
@@ -188,14 +202,17 @@ public class InterceptorProjectileEntity extends Projectile {
                 detonateIntercept(nearby.get(0));
                 return;
             }
-            if (this.tickCount > 15) {
+            // Apply ballistic drag & gravity when coasting unguided
+            Vec3 curVel = this.getDeltaMovement();
+            this.setDeltaMovement(curVel.scale(0.965D).add(0.0D, -0.025D, 0.0D));
+            if (this.tickCount > 18) {
                 this.discard();
                 return;
             }
         }
 
-        HitResult hit = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
-        if (hit.getType() != HitResult.Type.MISS) {
+        HitResult hit = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 3);
+        if (hit != null && hit.getType() != HitResult.Type.MISS) {
             if (hit.getType() != HitResult.Type.BLOCK || this.tickCount >= 2) {
                 this.onHit(hit);
                 if (this.isRemoved()) return;
@@ -204,18 +221,7 @@ public class InterceptorProjectileEntity extends Projectile {
 
         Vec3 vel = this.getDeltaMovement();
         this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
-        updateRotationFromVelocity();
-    }
-
-    private static double pointToSegmentDistSqr(Vec3 p, Vec3 a, Vec3 b) {
-        Vec3 ab = b.subtract(a);
-        double lenSqr = ab.lengthSqr();
-        if (lenSqr < 1.0E-8D) {
-            return p.distanceToSqr(a);
-        }
-        double t = Mth.clamp(p.subtract(a).dot(ab) / lenSqr, 0.0D, 1.0D);
-        Vec3 closest = a.add(ab.scale(t));
-        return p.distanceToSqr(closest);
+        AeroFlightSolver.updateAeroRotation(this, vel);
     }
 
     @Override

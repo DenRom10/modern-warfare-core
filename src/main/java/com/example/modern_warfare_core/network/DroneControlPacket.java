@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -60,7 +61,7 @@ public class DroneControlPacket {
                 buf.readBoolean(),
                 buf.readBoolean(),
                 Mth.wrapDegrees(buf.readFloat()),
-                Mth.clamp(buf.readFloat(), -85.0F, 85.0F)
+                Mth.clamp(buf.readFloat(), -89.0F, 89.0F)
         );
     }
 
@@ -74,6 +75,12 @@ public class DroneControlPacket {
             if (entity instanceof FpvDroneEntity drone && drone.isOwnedBy(player)
                     && ElectronicWarfareManager.isWithinFpvLink(player.level(), player.position(), drone.position(), drone.isFiberOptic())) {
                 drone.applyControlInputs(
+                        player, msg.forward, msg.backward, msg.left, msg.right,
+                        msg.up, msg.down, msg.boost, msg.yRot, Mth.clamp(msg.xRot, -85.0F, 85.0F)
+                );
+            } else if (entity instanceof ReconDroneEntity recon && recon.isOwnedBy(player)
+                    && recon.distanceToSqr(player) <= ReconDroneEntity.LINK_RANGE * ReconDroneEntity.LINK_RANGE) {
+                recon.applyPilotInputs(
                         player, msg.forward, msg.backward, msg.left, msg.right,
                         msg.up, msg.down, msg.boost, msg.yRot, msg.xRot
                 );

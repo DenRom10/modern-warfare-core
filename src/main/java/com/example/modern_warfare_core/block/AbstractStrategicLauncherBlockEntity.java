@@ -1,11 +1,14 @@
 package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.entity.AbstractOwaDroneEntity;
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
 import com.example.modern_warfare_core.entity.CruiseMissileEntity;
+import com.example.modern_warfare_core.entity.FpvDroneEntity;
 import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
-import com.example.modern_warfare_core.entity.ShahedDroneEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.item.DroneControllerItem;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
 import com.example.modern_warfare_core.item.WarheadItem;
 import com.example.modern_warfare_core.item.WarheadType;
@@ -54,6 +57,26 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     public static final byte SLOT_EMPTY = 0;
     public static final byte SLOT_PRIMARY = 1;
     public static final byte SLOT_SECONDARY = 2;
+    public static final byte SLOT_JET_SHAHED = 3;
+    public static final byte SLOT_BOBER = 4;
+    public static final byte SLOT_GERBERA = 5;
+    public static final byte SLOT_RECON = 6;
+    public static final byte SLOT_LYUTYI = 7;
+    public static final byte SLOT_SHAHED_131 = 8;
+    public static final byte SLOT_HAROP = 9;
+    public static final byte SLOT_NEPTUNE = 10;
+    public static final byte SLOT_TAURUS = 11;
+    public static final byte SLOT_TOMAHAWK = 12;
+    public static final byte SLOT_PALIANYTSIA = 13;
+    public static final byte SLOT_TREMBITA = 14;
+    public static final byte SLOT_ISKANDER = 15;
+    public static final byte SLOT_GMLRS = 16;
+    public static final byte SLOT_PRSM = 17;
+    public static final byte SLOT_SAPSAN = 18;
+    public static final byte SLOT_SWITCHBLADE = 19;
+    public static final byte SLOT_BAYRAKTAR = 20;
+    public static final byte SLOT_FPV = 21;
+    public static final byte SLOT_FIBER_FPV = 22;
 
     protected int targetX;
     protected int targetY;
@@ -169,6 +192,16 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
 
     protected byte resolveSlotType(ItemStack stack) {
         return isMatchingAmmo(stack) ? SLOT_PRIMARY : SLOT_EMPTY;
+    }
+
+    protected boolean requiresTargetForSlot(byte slotType) {
+        return true;
+    }
+
+    protected boolean isTargetSatisfiedForNextSlot() {
+        if (this.hasTarget) return true;
+        int next = findNextLoadedSlot();
+        return next >= 0 && !requiresTargetForSlot(this.slotTypes[next]);
     }
 
     protected abstract ItemStack createDropStackForSlot(byte slotType);
@@ -426,8 +459,37 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         return true;
     }
 
+    /**
+     * Live target coordinate update pushed from a friendly orbiting Recon Drone ("Shark" / "Leleka-100").
+     * Preserves any manual waypoint route and ignores launchers currently arming or mid-salvo.
+     */
+    public boolean setReconTarget(BlockPos pos, @Nullable UUID ownerId) {
+        if (this.level == null || this.level.isClientSide || pos == null) return false;
+        if (this.armingTicks > 0 || this.salvoRemaining > 0) return false;
+        if (pos.getY() < this.level.getMinBuildHeight() || pos.getY() > this.level.getMaxBuildHeight()) return false;
+        double targetDistance = Math.sqrt(this.worldPosition.distSqr(pos));
+        if (targetDistance > TargetDesignatorItem.LASER_RANGE) return false;
+
+        boolean changed = !this.hasTarget
+                || this.targetX != pos.getX()
+                || this.targetY != pos.getY()
+                || this.targetZ != pos.getZ();
+        this.targetX = pos.getX();
+        this.targetY = pos.getY();
+        this.targetZ = pos.getZ();
+        this.hasTarget = true;
+        if (this.ownerUUID == null && ownerId != null) {
+            this.ownerUUID = ownerId;
+        }
+        if (changed) {
+            this.setChanged();
+            syncToClients();
+        }
+        return true;
+    }
+
     public boolean triggerNetworkLaunch(@Nullable ServerPlayer commander) {
-        if (!(this.level instanceof ServerLevel) || !this.hasTarget || this.ammo <= 0
+        if (!(this.level instanceof ServerLevel) || !isTargetSatisfiedForNextSlot() || this.ammo <= 0
                 || this.cooldown > 0 || this.armingTicks > 0 || this.salvoRemaining > 0) {
             return false;
         }
@@ -509,7 +571,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
 
         // Active arming countdown sequence
         if (be.armingTicks > 0) {
-            if (!be.hasTarget || be.ammo <= 0) {
+            if (!be.isTargetSatisfiedForNextSlot() || be.ammo <= 0) {
                 be.armingTicks = 0;
                 be.salvoRemaining = 0;
                 be.pendingShooterUUID = null;
@@ -546,7 +608,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
                 }
             }
         } else if (be.salvoRemaining > 0) {
-            if (!be.hasTarget || be.ammo <= 0) {
+            if (!be.isTargetSatisfiedForNextSlot() || be.ammo <= 0) {
                 be.salvoRemaining = 0;
                 be.pendingShooterUUID = null;
                 be.cooldown = be.getCooldownTicks();
@@ -737,7 +799,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     }
 
     public void tryRedstoneLaunch() {
-        if (this.level instanceof ServerLevel serverLevel && this.hasTarget && this.ammo > 0
+        if (this.level instanceof ServerLevel serverLevel && isTargetSatisfiedForNextSlot() && this.ammo > 0
                 && this.cooldown <= 0 && this.armingTicks <= 0 && this.salvoRemaining <= 0) {
             Player owner = this.ownerUUID != null ? serverLevel.getPlayerByUUID(this.ownerUUID) : null;
             beginLaunchSequence(owner);
@@ -793,18 +855,18 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     protected boolean beginLaunchSequence(@Nullable Player player) {
         if (!(this.level instanceof ServerLevel serverLevel)) return false;
 
-        if (!this.hasTarget) {
-            if (player != null) {
-                player.displayClientMessage(
-                        Component.translatable("message.modern_warfare_core.error_no_target").withStyle(ChatFormatting.RED),
-                        true);
-            }
-            return false;
-        }
         if (this.ammo <= 0) {
             if (player != null) {
                 player.displayClientMessage(
                         Component.translatable("message.modern_warfare_core.error_no_ammo").withStyle(ChatFormatting.RED),
+                        true);
+            }
+            return false;
+        }
+        if (!isTargetSatisfiedForNextSlot()) {
+            if (player != null) {
+                player.displayClientMessage(
+                        Component.translatable("message.modern_warfare_core.error_no_target").withStyle(ChatFormatting.RED),
                         true);
             }
             return false;
@@ -853,7 +915,16 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
                 ? getBlockState().getValue(AbstractStrategicLauncherBlock.FACING)
                 : Direction.NORTH;
 
-        Vec3 targetPos = new Vec3(this.targetX + 0.5D, this.targetY + 0.5D, this.targetZ + 0.5D);
+        int tx = this.targetX;
+        int ty = this.targetY;
+        int tz = this.targetZ;
+        if (!this.hasTarget) {
+            Vec3 fwd = computeHorizontalAimDir();
+            tx = this.worldPosition.getX() + (int) Math.round(fwd.x * 64.0D);
+            ty = this.worldPosition.getY() + 16;
+            tz = this.worldPosition.getZ() + (int) Math.round(fwd.z * 64.0D);
+        }
+        Vec3 targetPos = new Vec3(tx + 0.5D, ty + 0.5D, tz + 0.5D);
         Entity projectile = createProjectileForSlot(serverLevel, player, targetPos, facing, slot, slotType);
         UUID effectiveOwner = player != null ? player.getUUID() : this.ownerUUID;
 
@@ -867,14 +938,18 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         } else if (projectile instanceof HypersonicMissileEntity hypersonicMissile) {
             hypersonicMissile.setWarheadType(this.warheadType);
             if (effectiveOwner != null) hypersonicMissile.setSyncedOwnerUUID(effectiveOwner);
-        } else if (projectile instanceof ShahedDroneEntity shahedDrone) {
-            shahedDrone.setRoute(this.routePoints);
-            shahedDrone.setWarheadType(this.warheadType);
-            if (effectiveOwner != null) shahedDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof AbstractOwaDroneEntity owaDrone) {
+            owaDrone.setRoute(this.routePoints);
+            owaDrone.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) owaDrone.setSyncedOwnerUUID(effectiveOwner);
         } else if (projectile instanceof LancetDroneEntity lancetDrone) {
             lancetDrone.setRoute(this.routePoints);
             lancetDrone.setWarheadType(this.warheadType);
             if (effectiveOwner != null) lancetDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof ReconDroneEntity reconDrone) {
+            if (effectiveOwner != null) reconDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof FpvDroneEntity fpvDrone) {
+            fpvDrone.setWarheadType(this.warheadType);
         }
 
         serverLevel.addFreshEntity(projectile);
@@ -896,9 +971,26 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         updateLoadedBlockState();
         syncToClients();
 
+        if (player instanceof ServerPlayer sp) {
+            if (projectile instanceof FpvDroneEntity fpv) {
+                for (int i = 0; i < sp.getInventory().getContainerSize(); i++) {
+                    ItemStack invStack = sp.getInventory().getItem(i);
+                    if (invStack.getItem() instanceof DroneControllerItem) {
+                        DroneControllerItem.bindDrone(invStack, fpv);
+                        break;
+                    }
+                }
+                if (!this.salvoMode || this.ammo == 0) {
+                    fpv.startPiloting(sp);
+                }
+            } else if (projectile instanceof ReconDroneEntity recon && (!this.salvoMode || this.ammo == 0)) {
+                recon.startViewing(sp);
+            }
+        }
+
         if (player != null) {
             player.displayClientMessage(
-                    Component.translatable(getLaunchedTranslationKey(slotType), this.targetX, this.targetY, this.targetZ)
+                    Component.translatable(getLaunchedTranslationKey(slotType), tx, ty, tz)
                             .withStyle(ChatFormatting.GOLD),
                     true);
         }

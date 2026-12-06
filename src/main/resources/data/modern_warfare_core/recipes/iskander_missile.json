@@ -1,0 +1,29 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " D ",
+    "OBO",
+    "RNR"
+  ],
+  "key": {
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "O": {
+      "item": "minecraft:obsidian"
+    },
+    "B": {
+      "item": "modern_warfare_core:ballistic_missile"
+    },
+    "R": {
+      "item": "minecraft:redstone_block"
+    },
+    "N": {
+      "item": "minecraft:blaze_powder"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:iskander_missile",
+    "count": 1
+  }
+}

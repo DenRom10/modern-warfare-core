@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " O ",
+    "LWL",
+    " I "
+  ],
+  "key": {
+    "O": {
+      "item": "minecraft:observer"
+    },
+    "L": {
+      "item": "modern_warfare_core:lancet_drone"
+    },
+    "W": {
+      "item": "modern_warfare_core:shaped_charge_warhead"
+    },
+    "I": {
+      "item": "minecraft:iron_block"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:bober_drone",
+    "count": 1
+  }
+}

@@ -3,13 +3,8 @@ package com.example.modern_warfare_core.block;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.item.AirstrikeMarkerItem;
 import com.example.modern_warfare_core.item.AtgmMissileItem;
-import com.example.modern_warfare_core.item.BallisticMissileItem;
-import com.example.modern_warfare_core.item.CruiseMissileItem;
-import com.example.modern_warfare_core.item.FpvDroneItem;
 import com.example.modern_warfare_core.item.GlideBombItem;
-import com.example.modern_warfare_core.item.HypersonicMissileItem;
-import com.example.modern_warfare_core.item.LancetItem;
-import com.example.modern_warfare_core.item.ShahedItem;
+import com.example.modern_warfare_core.item.LauncherOnlyMunitionItem;
 import com.example.modern_warfare_core.item.WarheadItem;
 import com.example.modern_warfare_core.menu.MissileDepotMenu;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
@@ -69,15 +64,10 @@ public class MissileDepotBlockEntity extends BlockEntity implements MenuProvider
     public static boolean isAllowedItem(ItemStack stack) {
         if (stack.isEmpty()) return false;
         Item item = stack.getItem();
-        return item instanceof CruiseMissileItem
-                || item instanceof BallisticMissileItem
-                || item instanceof HypersonicMissileItem
-                || item instanceof ShahedItem
-                || item instanceof LancetItem
+        return item instanceof LauncherOnlyMunitionItem
                 || item instanceof GlideBombItem
                 || item instanceof AirstrikeMarkerItem
                 || item instanceof AtgmMissileItem
-                || item instanceof FpvDroneItem
                 || item instanceof WarheadItem;
     }
 

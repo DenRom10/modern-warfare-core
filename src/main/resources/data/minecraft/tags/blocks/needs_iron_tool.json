@@ -8,6 +8,7 @@
     "modern_warfare_core:command_center",
     "modern_warfare_core:missile_depot",
     "modern_warfare_core:ew_jammer",
-    "modern_warfare_core:fpv_repeater"
+    "modern_warfare_core:fpv_repeater",
+    "modern_warfare_core:sigint_station"
   ]
 }

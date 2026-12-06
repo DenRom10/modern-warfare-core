@@ -100,6 +100,7 @@ public class ClusterBombletEntity extends Projectile {
     @Override
     protected boolean canHitEntity(Entity entity) {
         if (entity instanceof ClusterBombletEntity) return false;
+        if (entity instanceof AbstractOwaDroneEntity && this.tickCount < 12) return false;
         if (entity == this.getOwner() && this.tickCount < 10) return false;
         return super.canHitEntity(entity);
     }

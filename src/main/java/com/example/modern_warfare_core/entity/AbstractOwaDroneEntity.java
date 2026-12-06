@@ -94,6 +94,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     protected final List<BlockPos> routePoints = new ArrayList<>(8);
     protected int routeIndex;
     protected WarheadType warheadType;
+    protected boolean warheadExplicitlySet = false;
     protected boolean handLaunched = false;
     protected final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
@@ -168,7 +169,15 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     }
 
     public void setWarheadType(WarheadType warheadType) {
-        this.warheadType = warheadType != null ? warheadType : getProfile().defaultWarhead();
+        if (warheadType == null) return;
+        // Preserve specialized default warheads (e.g. Harop / Switchblade 600 AP) if launcher is on generic HE
+        if (!this.warheadExplicitlySet && warheadType == WarheadType.HIGH_EXPLOSIVE
+                && getProfile().defaultWarhead() != WarheadType.HIGH_EXPLOSIVE) {
+            this.warheadType = getProfile().defaultWarhead();
+            return;
+        }
+        this.warheadType = warheadType;
+        this.warheadExplicitlySet = true;
     }
 
     public void setHandLaunched(boolean handLaunched) {

@@ -182,17 +182,23 @@ public class ClientFpvHandler {
         activeIsRecon = true;
         controlTicks = 0;
         zoomActive = false;
-        reconZoomStep = 1; // Start optics at comfortable 2.5x gimbal view
+        boolean climbing = recon.isClimbing();
+        reconZoomStep = climbing ? 0 : 1; // Wide 1.0x during launch climb, 2.5x when already at altitude
         thermalActive = false;
         recon.clientViewed = true;
 
-        // Point belly gimbal down toward the orbit center initially
-        double dx = (recon.getOrbitCenter().getX() + 0.5D) - recon.getX();
-        double dy = (recon.getOrbitCenter().getY() + 0.5D) - recon.getY();
-        double dz = (recon.getOrbitCenter().getZ() + 0.5D) - recon.getZ();
-        double horiz = Math.sqrt(dx * dx + dz * dz);
-        droneYRot = horiz > 0.5D ? (float) (Mth.atan2(-dx, dz) * (180.0D / Math.PI)) : recon.getYRot();
-        droneXRot = Mth.clamp((float) (Mth.atan2(-dy, Math.max(0.5D, horiz)) * (180.0D / Math.PI)), 10.0F, 82.0F);
+        if (climbing) {
+            droneYRot = recon.getFlightYaw();
+            droneXRot = 6.0F;
+        } else {
+            // Point belly gimbal down toward the orbit center initially
+            double dx = (recon.getOrbitCenter().getX() + 0.5D) - recon.getX();
+            double dy = (recon.getOrbitCenter().getY() + 0.5D) - recon.getY();
+            double dz = (recon.getOrbitCenter().getZ() + 0.5D) - recon.getZ();
+            double horiz = Math.sqrt(dx * dx + dz * dz);
+            droneYRot = horiz > 0.5D ? (float) (Mth.atan2(-dx, dz) * (180.0D / Math.PI)) : recon.getFlightYaw();
+            droneXRot = Mth.clamp((float) (Mth.atan2(-dy, Math.max(0.5D, horiz)) * (180.0D / Math.PI)), 10.0F, 82.0F);
+        }
 
         player.setYRot(savedPlayerYRot);
         player.setXRot(0.0F);
@@ -450,7 +456,7 @@ public class ClientFpvHandler {
             boolean boost = !hasScreen && mc.options.keySprint.isDown();
             boolean anyInput = forward || backward || left || right || up || down;
 
-            if (recon.isManualPilotMode() || anyInput) {
+            if (!recon.isClimbing() && (recon.isManualPilotMode() || anyInput)) {
                 NetworkHandler.INSTANCE.sendToServer(new DroneControlPacket(
                         activeDroneId, forward, backward, left, right, up, down, boost, droneYRot, droneXRot
                 ));

@@ -34,7 +34,7 @@ public class CruiseMissileRenderer extends EntityRenderer<CruiseMissileEntity> {
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
         float yawRate = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
-        poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.clamp(yawRate * 2.8F, -32.0F, 32.0F)));
+        poseStack.mulPose(Axis.ZP.rotationDegrees(Mth.clamp(-yawRate * 2.8F, -32.0F, 32.0F)));
         poseStack.scale(-1.38F, -1.38F, 1.38F);
 
         this.model.setupAnim(entity, 0.0F, 0.0F, entity.tickCount + partialTicks, 0.0F, 0.0F);

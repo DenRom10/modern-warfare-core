@@ -48,6 +48,7 @@ public class DroneControllerItem extends Item {
             UUID boundId = tag.getUUID(TAG_BOUND_DRONE);
             Entity bound = level.getEntity(boundId);
             if (bound instanceof FpvDroneEntity drone && drone.isAlive()
+                    && drone.isOwnedBy(player)
                     && ElectronicWarfareManager.isWithinFpvLink(level, player.position(), drone.position(), drone.isFiberOptic())) {
                 return drone;
             }
@@ -59,7 +60,7 @@ public class DroneControllerItem extends Item {
         AABB search = player.getBoundingBox().inflate(maxSearch);
         List<FpvDroneEntity> owned = level.getEntitiesOfClass(FpvDroneEntity.class, search,
                 d -> d.isAlive()
-                        && player.getUUID().equals(d.getOwnerUUID())
+                        && d.isOwnedBy(player)
                         && ElectronicWarfareManager.isWithinFpvLink(level, player.position(), d.position(), d.isFiberOptic()));
         return owned.stream()
                 .min(Comparator.comparingDouble(d -> d.distanceToSqr(player)))

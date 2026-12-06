@@ -35,7 +35,7 @@ public class ReconDroneRenderer extends EntityRenderer<ReconDroneEntity> {
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
         float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
-        float bankRoll = Mth.clamp(yawDelta * 3.2F, -28.0F, 28.0F);
+        float bankRoll = Mth.clamp(-yawDelta * 3.2F, -28.0F, 28.0F);
 
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));

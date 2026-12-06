@@ -31,7 +31,7 @@ public class BoberRenderer extends EntityRenderer<BoberDroneEntity> {
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
         float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
-        float bankRoll = Mth.clamp(yawDelta * 3.6F, -35.0F, 35.0F);
+        float bankRoll = Mth.clamp(-yawDelta * 3.6F, -35.0F, 35.0F);
 
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));

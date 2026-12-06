@@ -31,7 +31,7 @@ public class GerberaRenderer extends EntityRenderer<GerberaDroneEntity> {
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
         float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
-        float bankRoll = Mth.clamp(yawDelta * 3.5F, -30.0F, 30.0F);
+        float bankRoll = Mth.clamp(-yawDelta * 3.5F, -30.0F, 30.0F);
 
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));

@@ -31,7 +31,7 @@ public class Shahed131Renderer extends EntityRenderer<Shahed131DroneEntity> {
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
         float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
-        float bankRoll = Mth.clamp(yawDelta * 4.4F, -42.0F, 42.0F);
+        float bankRoll = Mth.clamp(-yawDelta * 4.4F, -42.0F, 42.0F);
 
         poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));

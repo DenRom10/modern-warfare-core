@@ -45,7 +45,7 @@ public abstract class AbstractAeroRenderer<T extends Entity, M extends EntityMod
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
         if (this.bankOnTurn) {
             float yawRate = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
-            float bank = Mth.clamp(yawRate * 2.8F, -34.0F, 34.0F);
+            float bank = Mth.clamp(-yawRate * 2.8F, -34.0F, 34.0F);
             poseStack.mulPose(Axis.ZP.rotationDegrees(bank));
         }
         poseStack.scale(-this.scale, -this.scale, this.scale);

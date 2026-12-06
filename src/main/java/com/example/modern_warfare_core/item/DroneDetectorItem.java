@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.item;
 
 import com.example.modern_warfare_core.combat.TargetClassifier;
+import com.example.modern_warfare_core.entity.BayraktarDroneEntity;
 import com.example.modern_warfare_core.entity.BoberDroneEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
 import com.example.modern_warfare_core.entity.GerberaDroneEntity;
@@ -8,8 +9,11 @@ import com.example.modern_warfare_core.entity.HaropDroneEntity;
 import com.example.modern_warfare_core.entity.JetShahedDroneEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
 import com.example.modern_warfare_core.entity.LyutyiDroneEntity;
+import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
+import com.example.modern_warfare_core.entity.SwitchbladeDroneEntity;
+import com.example.modern_warfare_core.entity.TrembitaMissileEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -183,7 +187,11 @@ public class DroneDetectorItem extends Item {
             return fpv.isFiberOptic() ? "ACOUSTIC" : "5.8GHz ELRS";
         }
         if (e instanceof LancetDroneEntity) return "868MHz Mesh";
+        if (e instanceof SwitchbladeDroneEntity) return "2.4GHz DDL";
+        if (e instanceof BayraktarDroneEntity) return "5.2GHz SatLink";
         if (e instanceof ReconDroneEntity) return "1.4GHz HD";
+        if (e instanceof PalianytsiaMissileEntity) return "1.6GHz Turbojet";
+        if (e instanceof TrembitaMissileEntity) return "433MHz Pulsejet";
         if (e instanceof JetShahedDroneEntity) return "433MHz CRPA";
         if (e instanceof BoberDroneEntity) return "915MHz CRPA";
         if (e instanceof LyutyiDroneEntity) return "915MHz SatLink";

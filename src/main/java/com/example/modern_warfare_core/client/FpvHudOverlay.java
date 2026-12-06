@@ -24,6 +24,7 @@ import net.minecraftforge.client.gui.overlay.IGuiOverlay;
 public class FpvHudOverlay implements IGuiOverlay {
     public static final FpvHudOverlay INSTANCE = new FpvHudOverlay();
 
+    private int lastRangeEntityId = -1;
     private int lastRangeTick = -100;
     private String cachedRangeLabel = "RNG: >150m";
     private int cachedRangeColor = 0xFF33FF77;
@@ -128,7 +129,8 @@ public class FpvHudOverlay implements IGuiOverlay {
 
         // Cached Laser Rangefinder under crosshair (throttled in lowPowerMode)
         int refreshEvery = ModConfig.COMMON.lowPowerMode.get() ? 4 : 1;
-        if (Math.abs(drone.tickCount - lastRangeTick) >= refreshEvery) {
+        if (lastRangeEntityId != drone.getId() || Math.abs(drone.tickCount - lastRangeTick) >= refreshEvery) {
+            lastRangeEntityId = drone.getId();
             lastRangeTick = drone.tickCount;
             Vec3 eye = drone.getEyePosition(partialTick);
             Vec3 look = drone.getViewVector(partialTick);
@@ -280,7 +282,8 @@ public class FpvHudOverlay implements IGuiOverlay {
 
         // Live laser rangefinder & smoke check
         int refreshEvery = ModConfig.COMMON.lowPowerMode.get() ? 4 : 1;
-        if (Math.abs(recon.tickCount - lastRangeTick) >= refreshEvery) {
+        if (lastRangeEntityId != recon.getId() || Math.abs(recon.tickCount - lastRangeTick) >= refreshEvery) {
+            lastRangeEntityId = recon.getId();
             lastRangeTick = recon.tickCount;
             Vec3 maxEnd = eye.add(look.scale(ReconDroneEntity.LASER_RANGE));
             HitResult blockHit = mc.level.clip(new ClipContext(eye, maxEnd, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, recon));
@@ -327,10 +330,14 @@ public class FpvHudOverlay implements IGuiOverlay {
         // Top-Left: Optics Zoom, FLIR, Link, Battery, Flight Mode
         double dist = recon.distanceTo(player);
         int batPct = Math.round(recon.getBatteryPercent() * 100.0F);
+        boolean climbing = recon.isClimbing();
         boolean manualPilot = recon.isManualPilotMode();
-        Component modeComp = Component.translatable(manualPilot
-                ? "hud.modern_warfare_core.recon.mode_pilot"
-                : "hud.modern_warfare_core.recon.mode_orbit");
+        Component modeComp = climbing
+                ? Component.translatable("hud.modern_warfare_core.recon.mode_climb",
+                        Math.round(recon.getY()), Math.round(recon.getClimbTargetY()))
+                : Component.translatable(manualPilot
+                        ? "hud.modern_warfare_core.recon.mode_pilot"
+                        : "hud.modern_warfare_core.recon.mode_orbit");
         g.drawString(font, String.format("OPTICS: %.1fx%s", zoomMult, thermal ? " [FLIR]" : " [EO]"),
                 m + 8, m + 8, zoomMult >= 10.0F ? warnAmber : hudColor, true);
         g.drawString(font, String.format("DATALINK: %dm / %dm", Math.round(dist), (int) ReconDroneEntity.LINK_RANGE),
@@ -338,14 +345,33 @@ public class FpvHudOverlay implements IGuiOverlay {
         g.drawString(font, String.format("BAT: %d%%", batPct),
                 m + 8, m + 32, batPct > 25 ? hudColor : dangerRed, true);
         g.drawString(font, modeComp,
-                m + 8, m + 44, manualPilot ? accentGreen : hudColor, true);
+                m + 8, m + 44, climbing ? warnAmber : (manualPilot ? accentGreen : hudColor), true);
 
-        // Top-Right: Altitude, Speed, Heading, Orbit Center, Auto-Broadcast status
+        // Center auto-climb banner while ascending off catapult
+        if (climbing) {
+            int rem = Math.max(1, (int) Math.ceil(recon.getClimbTargetY() - recon.getY()));
+            String climbBanner = Component.translatable("hud.modern_warfare_core.recon.climbing_banner",
+                    Math.round(recon.getY()), Math.round(recon.getClimbTargetY()), rem).getString();
+            int bw = font.width(climbBanner) + 14;
+            int by = cy - 58;
+            g.fill(cx - bw / 2, by, cx + bw / 2, by + 15, 0xBB1E1605);
+            g.renderOutline(cx - bw / 2, by, bw, 15, warnAmber);
+            g.drawString(font, climbBanner, cx - font.width(climbBanner) / 2, by + 4, warnAmber, true);
+            float progress = Mth.clamp(1.0F - (float) ((recon.getClimbTargetY() - recon.getY()) / ReconDroneEntity.LAUNCH_CLIMB_GAIN), 0.05F, 1.0F);
+            int barW = bw - 8;
+            g.fill(cx - barW / 2, by + 17, cx + barW / 2, by + 20, 0x88111111);
+            g.fill(cx - barW / 2, by + 17, cx - barW / 2 + Math.round(barW * progress), by + 20, warnAmber);
+        }
+
+        // Top-Right: Altitude, Speed, Airframe & Gimbal Heading, Orbit Center, Auto-Broadcast status
         BlockPos orbit = recon.getOrbitCenter();
-        double speedMps = recon.getDeltaMovement().length() * 20.0D;
-        int hdg = Math.floorMod(Math.round(ClientFpvHandler.getGimbalYaw() + 180.0F), 360);
-        String altStr = String.format("ALT: Y %.0f  HDG: %03d°", recon.getY(), hdg);
-        String spdStr = String.format("SPD: %.1f m/s  GIMBAL: %.0f°", speedMps, ClientFpvHandler.getGimbalPitch());
+        double speedMps = recon.getSyncedAirspeedMps() > 0.1F
+                ? recon.getSyncedAirspeedMps()
+                : recon.getDeltaMovement().length() * 20.0D;
+        int airHdg = Math.floorMod(Math.round(recon.getFlightYaw() + 180.0F), 360);
+        int camHdg = Math.floorMod(Math.round(ClientFpvHandler.getGimbalYaw() + 180.0F), 360);
+        String altStr = String.format("ALT: Y %.0f  HDG: %03d°", recon.getY(), airHdg);
+        String spdStr = String.format("SPD: %.1f m/s  CAM: %03d° / %.0f°", speedMps, camHdg, ClientFpvHandler.getGimbalPitch());
         String orbStr = String.format("ORBIT: %d, %d", orbit.getX(), orbit.getZ());
         Component linkComp = Component.translatable(recon.isAutoBroadcast()
                 ? "hud.modern_warfare_core.recon.autolink_on"

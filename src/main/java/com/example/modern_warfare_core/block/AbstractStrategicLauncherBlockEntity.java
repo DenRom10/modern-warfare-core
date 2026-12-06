@@ -950,6 +950,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
             if (effectiveOwner != null) reconDrone.setSyncedOwnerUUID(effectiveOwner);
         } else if (projectile instanceof FpvDroneEntity fpvDrone) {
             fpvDrone.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) fpvDrone.setOwnerUUID(effectiveOwner);
         }
 
         serverLevel.addFreshEntity(projectile);
@@ -971,6 +972,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         updateLoadedBlockState();
         syncToClients();
 
+        boolean cameraAutoLinked = false;
         if (player instanceof ServerPlayer sp) {
             if (projectile instanceof FpvDroneEntity fpv) {
                 for (int i = 0; i < sp.getInventory().getContainerSize(); i++) {
@@ -982,13 +984,15 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
                 }
                 if (!this.salvoMode || this.ammo == 0) {
                     fpv.startPiloting(sp);
+                    cameraAutoLinked = true;
                 }
             } else if (projectile instanceof ReconDroneEntity recon && (!this.salvoMode || this.ammo == 0)) {
                 recon.startViewing(sp);
+                cameraAutoLinked = true;
             }
         }
 
-        if (player != null) {
+        if (player != null && !cameraAutoLinked) {
             player.displayClientMessage(
                     Component.translatable(getLaunchedTranslationKey(slotType), tx, ty, tz)
                             .withStyle(ChatFormatting.GOLD),

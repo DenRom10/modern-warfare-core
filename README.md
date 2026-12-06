@@ -1,4 +1,4 @@
-# Modern Warfare Core (v3.5.0)
+# Modern Warfare Core (v3.6.0)
 
 Minecraft Forge mod for **1.20.1** (Forge `47.2.0+`, Java 17, Official Mojang Mappings).
 

@@ -3,6 +3,8 @@ package com.example.modern_warfare_core.entity;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
 import com.example.modern_warfare_core.block.EwJammerBlockEntity;
+import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
+import com.example.modern_warfare_core.block.RadarStationBlockEntity;
 import com.example.modern_warfare_core.block.SigintStationBlockEntity;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.item.WarheadType;
@@ -98,8 +100,14 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
     private boolean isEmitterActiveAndHostile(ServerLevel sl, BlockPos pos, @Nullable UUID myOwner) {
         if (!sl.isLoaded(pos)) return false;
         BlockEntity be = sl.getBlockEntity(pos);
+        if (be instanceof RadarStationBlockEntity radar) {
+            return radar.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, radar.getOwnerUUID());
+        }
         if (be instanceof AirDefenseTurretBlockEntity turret) {
             return turret.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, turret.getOwnerUUID());
+        }
+        if (be instanceof FlakTurretBlockEntity flak) {
+            return flak.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, flak.getOwnerUUID());
         }
         if (be instanceof EwJammerBlockEntity jammer) {
             return jammer.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, jammer.getOwnerUUID());
@@ -139,7 +147,13 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
         }
 
         BlockPos center = this.blockPosition();
-        BlockPos found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.TURRET, myOwner);
+        BlockPos found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.RADAR_STATION, myOwner);
+        if (found == null) {
+            found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.TURRET, myOwner);
+        }
+        if (found == null) {
+            found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.FLAK_TURRET, myOwner);
+        }
         if (found == null) {
             found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.EW_JAMMER, myOwner);
         }

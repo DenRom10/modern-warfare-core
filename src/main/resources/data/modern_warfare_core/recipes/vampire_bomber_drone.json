@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "FDF",
+    "IBI",
+    "FDF"
+  ],
+  "key": {
+    "F": {
+      "item": "modern_warfare_core:fpv_drone"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "I": {
+      "item": "minecraft:iron_block"
+    },
+    "B": {
+      "item": "minecraft:barrel"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:vampire_bomber_drone",
+    "count": 1
+  }
+}

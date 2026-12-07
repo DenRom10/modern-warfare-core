@@ -2,10 +2,14 @@ package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
+import com.example.modern_warfare_core.block.AirRaidSirenBlockEntity;
 import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.EwJammerBlockEntity;
+import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
 import com.example.modern_warfare_core.block.FpvRepeaterBlockEntity;
+import com.example.modern_warfare_core.block.HowitzerBlockEntity;
 import com.example.modern_warfare_core.block.MissileDepotBlockEntity;
+import com.example.modern_warfare_core.block.RadarStationBlockEntity;
 import com.example.modern_warfare_core.block.SigintStationBlockEntity;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
@@ -34,6 +38,7 @@ public class CommandCenterActionPacket {
         REFRESH,
         LAUNCH_ONE,
         SALVO_ALL,
+        SALVO_TOT,
         CYCLE_TURRET,
         CYCLE_ALL_TURRETS,
         UPLOAD_GPS_ALL,
@@ -124,11 +129,76 @@ public class CommandCenterActionPacket {
                                 && canCommand(level, player, launcher.getOwnerUUID())
                                 && launcher.triggerNetworkLaunch(player)) {
                             fired++;
+                        } else if (be instanceof HowitzerBlockEntity howitzer
+                                && canCommand(level, player, howitzer.getOwnerUUID())
+                                && howitzer.triggerFire(player, 0)) {
+                            fired++;
                         }
                     }
                     player.displayClientMessage(
                             Component.translatable("message.modern_warfare_core.cc_salvo_result", fired)
                                     .withStyle(fired > 0 ? ChatFormatting.GOLD : ChatFormatting.RED),
+                            true);
+                }
+                case SALVO_TOT -> {
+                    // Time-on-Target: calculate maximum flight ETA across all ready launchers & howitzers,
+                    // then launch each with delay = maxEta - eta so every missile, decoy, and artillery shell hits SIMULTANEOUSLY!
+                    List<Map.Entry<BlockPos, TacticalNetworkManager.NodeType>> allNodes =
+                            TacticalNetworkManager.getAllNodesInRadius(level, msg.centerPos, CommandCenterBlock.COMMAND_RADIUS);
+                    int maxFlightTicks = 0;
+                    List<AbstractStrategicLauncherBlockEntity> readyLaunchers = new ArrayList<>();
+                    List<Integer> launcherEtas = new ArrayList<>();
+                    List<HowitzerBlockEntity> readyHowitzers = new ArrayList<>();
+                    List<Integer> howitzerEtas = new ArrayList<>();
+
+                    for (Map.Entry<BlockPos, TacticalNetworkManager.NodeType> entry : allNodes) {
+                        BlockEntity be = level.getBlockEntity(entry.getKey());
+                        if (be instanceof AbstractStrategicLauncherBlockEntity launcher
+                                && canCommand(level, player, launcher.getOwnerUUID())
+                                && launcher.hasTarget() && launcher.getAmmo() > 0 && launcher.getCooldownRemaining() == 0) {
+                            int eta = launcher.estimateFlightTicksToTarget();
+                            readyLaunchers.add(launcher);
+                            launcherEtas.add(eta);
+                            if (eta > maxFlightTicks) maxFlightTicks = eta;
+                        } else if (be instanceof HowitzerBlockEntity howitzer
+                                && canCommand(level, player, howitzer.getOwnerUUID())
+                                && howitzer.hasTarget() && howitzer.getShellCount() > 0 && howitzer.getCooldownRemaining() == 0) {
+                            int eta = howitzer.estimateFlightTicksToTarget();
+                            readyHowitzers.add(howitzer);
+                            howitzerEtas.add(eta);
+                            if (eta > maxFlightTicks) maxFlightTicks = eta;
+                        }
+                    }
+
+                    int totalUnits = readyLaunchers.size() + readyHowitzers.size();
+                    if (totalUnits == 0) {
+                        player.displayClientMessage(
+                                Component.translatable("message.modern_warfare_core.cc_tot_no_ready")
+                                        .withStyle(ChatFormatting.RED), true);
+                        break;
+                    }
+
+                    int launched = 0;
+                    for (int i = 0; i < readyLaunchers.size(); i++) {
+                        AbstractStrategicLauncherBlockEntity launcher = readyLaunchers.get(i);
+                        int delay = Math.max(0, maxFlightTicks - launcherEtas.get(i));
+                        if (launcher.triggerDelayedNetworkLaunch(player, delay)) {
+                            launched++;
+                        }
+                    }
+                    for (int i = 0; i < readyHowitzers.size(); i++) {
+                        HowitzerBlockEntity howitzer = readyHowitzers.get(i);
+                        int delay = Math.max(0, maxFlightTicks - howitzerEtas.get(i));
+                        if (howitzer.triggerFire(player, delay)) {
+                            launched++;
+                        }
+                    }
+
+                    double maxSec = maxFlightTicks / 20.0D;
+                    player.displayClientMessage(
+                            Component.translatable("message.modern_warfare_core.cc_tot_synced",
+                                    launched, String.format("%.1f", maxSec))
+                                    .withStyle(ChatFormatting.GREEN),
                             true);
                 }
                 case CYCLE_TURRET -> {
@@ -137,6 +207,9 @@ public class CommandCenterActionPacket {
                         if (be instanceof AirDefenseTurretBlockEntity turret
                                 && canCommand(level, player, turret.getOwnerUUID())) {
                             turret.cycleMode();
+                        } else if (be instanceof FlakTurretBlockEntity flak
+                                && canCommand(level, player, flak.getOwnerUUID())) {
+                            flak.cycleMode();
                         }
                     }
                 }
@@ -226,6 +299,9 @@ public class CommandCenterActionPacket {
                         } else if (be instanceof SigintStationBlockEntity sigint
                                 && canCommand(level, player, sigint.getOwnerUUID())) {
                             sigint.toggleEnabled();
+                        } else if (be instanceof RadarStationBlockEntity radar
+                                && canCommand(level, player, radar.getOwnerUUID())) {
+                            radar.toggleEnabled();
                         }
                     }
                 }

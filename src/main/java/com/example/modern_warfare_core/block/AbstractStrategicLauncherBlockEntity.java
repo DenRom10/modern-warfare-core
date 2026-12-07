@@ -5,9 +5,11 @@ import com.example.modern_warfare_core.entity.AbstractOwaDroneEntity;
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
 import com.example.modern_warfare_core.entity.CruiseMissileEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.HarmMissileEntity;
 import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import com.example.modern_warfare_core.item.DroneControllerItem;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
 import com.example.modern_warfare_core.item.WarheadItem;
@@ -77,6 +79,9 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     public static final byte SLOT_BAYRAKTAR = 20;
     public static final byte SLOT_FPV = 21;
     public static final byte SLOT_FIBER_FPV = 22;
+    public static final byte SLOT_HARM = 23;
+    public static final byte SLOT_INTERCEPTOR_FPV = 24;
+    public static final byte SLOT_VAMPIRE = 25;
 
     protected int targetX;
     protected int targetY;
@@ -489,11 +494,86 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     }
 
     public boolean triggerNetworkLaunch(@Nullable ServerPlayer commander) {
+        return triggerDelayedNetworkLaunch(commander, 0);
+    }
+
+    /**
+     * Triggers a launcher with an optional Time-on-Target (TOT) synchronization delay
+     * so heterogeneous missiles, drones, and artillery reach the target simultaneously.
+     */
+    public boolean triggerDelayedNetworkLaunch(@Nullable ServerPlayer commander, int extraDelayTicks) {
         if (!(this.level instanceof ServerLevel) || !isTargetSatisfiedForNextSlot() || this.ammo <= 0
                 || this.cooldown > 0 || this.armingTicks > 0 || this.salvoRemaining > 0) {
             return false;
         }
-        return beginLaunchSequence(commander);
+        if (!beginLaunchSequence(commander)) {
+            return false;
+        }
+        if (extraDelayTicks > 0) {
+            this.armingTicks += Math.min(480, extraDelayTicks);
+            this.setChanged();
+            syncToClients();
+        }
+        return true;
+    }
+
+    /**
+     * Estimates total flight ticks (arming + route polyline cruise) for Time-on-Target swarm syncing.
+     */
+    public int estimateFlightTicksToTarget() {
+        int nextSlot = findNextLoadedSlot();
+        if (nextSlot < 0 || !this.hasTarget) return 0;
+        byte st = this.slotTypes[nextSlot];
+        if (!requiresTargetForSlot(st) && st != SLOT_HARM) return 0;
+
+        double totalDist = 0.0D;
+        double px = this.worldPosition.getX() + 0.5D;
+        double py = this.worldPosition.getY() + 1.0D;
+        double pz = this.worldPosition.getZ() + 0.5D;
+        for (BlockPos wp : this.routePoints) {
+            totalDist += Math.sqrt(Math.pow(wp.getX() + 0.5D - px, 2) + Math.pow(wp.getZ() + 0.5D - pz, 2));
+            px = wp.getX() + 0.5D;
+            py = wp.getY() + 0.5D;
+            pz = wp.getZ() + 0.5D;
+        }
+        totalDist += Math.sqrt(Math.pow(this.targetX + 0.5D - px, 2)
+                + Math.pow((this.targetY + 0.5D - py) * 0.5D, 2)
+                + Math.pow(this.targetZ + 0.5D - pz, 2));
+
+        double nominalSpeed = estimateNominalSpeedBlocksPerTick(st);
+        int climbOverhead = (getNetworkNodeType() == TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER) ? 45 : 22;
+        return getArmingDurationTicks() + climbOverhead + Mth.clamp((int) Math.round(totalDist / Math.max(0.45D, nominalSpeed)), 15, 720);
+    }
+
+    protected double estimateNominalSpeedBlocksPerTick(byte slotType) {
+        if (getNetworkNodeType() == TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER) {
+            return switch (slotType) {
+                case SLOT_SECONDARY -> 3.45D; // Hypersonic
+                case SLOT_PRSM -> 2.75D;
+                case SLOT_ISKANDER, SLOT_SAPSAN -> 2.55D;
+                case SLOT_GMLRS -> 2.10D;
+                default -> 2.40D;
+            };
+        }
+        if (getNetworkNodeType() == TacticalNetworkManager.NodeType.CRUISE_LAUNCHER) {
+            return switch (slotType) {
+                case SLOT_HARM -> 2.35D;
+                case SLOT_PALIANYTSIA -> 1.65D;
+                case SLOT_NEPTUNE, SLOT_TAURUS, SLOT_TOMAHAWK -> 1.48D;
+                case SLOT_TREMBITA -> 1.25D;
+                default -> 1.42D;
+            };
+        }
+        return switch (slotType) {
+            case SLOT_PALIANYTSIA -> 1.65D;
+            case SLOT_JET_SHAHED -> 1.45D;
+            case SLOT_TREMBITA -> 1.25D;
+            case SLOT_HAROP, SLOT_SWITCHBLADE -> 1.08D;
+            case SLOT_SECONDARY -> 0.96D; // Lancet
+            case SLOT_GERBERA -> 0.86D;
+            case SLOT_BAYRAKTAR -> 0.88D;
+            default -> 0.80D; // Shahed / Bober / Lyutyi
+        };
     }
 
     public static void clientTick(Level level, BlockPos pos, BlockState state, AbstractStrategicLauncherBlockEntity be) {
@@ -946,6 +1026,9 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
             lancetDrone.setRoute(this.routePoints);
             lancetDrone.setWarheadType(this.warheadType);
             if (effectiveOwner != null) lancetDrone.setSyncedOwnerUUID(effectiveOwner);
+        } else if (projectile instanceof HarmMissileEntity harmMissile) {
+            harmMissile.setWarheadType(this.warheadType);
+            if (effectiveOwner != null) harmMissile.setSyncedOwnerUUID(effectiveOwner);
         } else if (projectile instanceof ReconDroneEntity reconDrone) {
             if (effectiveOwner != null) reconDrone.setSyncedOwnerUUID(effectiveOwner);
         } else if (projectile instanceof FpvDroneEntity fpvDrone) {
@@ -988,6 +1071,9 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
                 }
             } else if (projectile instanceof ReconDroneEntity recon && (!this.salvoMode || this.ammo == 0)) {
                 recon.startViewing(sp);
+                cameraAutoLinked = true;
+            } else if (projectile instanceof VampireBomberEntity vampire && (!this.salvoMode || this.ammo == 0)) {
+                vampire.startPiloting(sp);
                 cameraAutoLinked = true;
             }
         }

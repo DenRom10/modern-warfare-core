@@ -2,6 +2,9 @@ package com.example.modern_warfare_core.item;
 
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.SeaDroneEntity;
+import com.example.modern_warfare_core.entity.UgvRobotEntity;
+import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
@@ -22,13 +25,13 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 
 import javax.annotation.Nullable;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Ground Control Station (GCS) handheld remote for piloting already-launched FPV and Recon UAVs.
- * As of v5.0.0, drones must be launched from a UAV Catapult first — auto-spawning from hand is disabled.
+ * Ground Control Station (GCS) handheld remote for piloting already-deployed
+ * FPV / Interceptor FPV drones, Vampire bombers, Magura V5 sea drones,
+ * Termit UGVs, and Recon UAVs.
  */
 public class DroneControllerItem extends Item {
     private static final String TAG_BOUND_DRONE = "BoundDroneUUID";
@@ -37,34 +40,84 @@ public class DroneControllerItem extends Item {
         super(properties);
     }
 
-    public static void bindDrone(ItemStack controller, FpvDroneEntity drone) {
+    public static void bindDrone(ItemStack controller, Entity drone) {
         controller.getOrCreateTag().putUUID(TAG_BOUND_DRONE, drone.getUUID());
     }
 
     @Nullable
-    private static FpvDroneEntity findBoundOrNearestDrone(ServerLevel level, Player player, ItemStack stack) {
+    private static Entity findNearestControllable(ServerLevel level, Player player, ItemStack stack) {
         CompoundTag tag = stack.getTag();
         if (tag != null && tag.hasUUID(TAG_BOUND_DRONE)) {
             UUID boundId = tag.getUUID(TAG_BOUND_DRONE);
             Entity bound = level.getEntity(boundId);
-            if (bound instanceof FpvDroneEntity drone && drone.isAlive()
-                    && drone.isOwnedBy(player)
-                    && ElectronicWarfareManager.isWithinFpvLink(level, player.position(), drone.position(), drone.isFiberOptic())) {
-                return drone;
+            if (isValidLink(level, player, bound)) {
+                return bound;
             }
         }
 
-        double maxSearch = Math.max(
+        double maxSearch = Math.max(SeaDroneEntity.MAX_RANGE, Math.max(
                 ElectronicWarfareManager.getMaxPossibleLinkRange(false),
-                ElectronicWarfareManager.getMaxPossibleLinkRange(true));
+                ElectronicWarfareManager.getMaxPossibleLinkRange(true)));
         AABB search = player.getBoundingBox().inflate(maxSearch);
-        List<FpvDroneEntity> owned = level.getEntitiesOfClass(FpvDroneEntity.class, search,
-                d -> d.isAlive()
-                        && d.isOwnedBy(player)
-                        && ElectronicWarfareManager.isWithinFpvLink(level, player.position(), d.position(), d.isFiberOptic()));
-        return owned.stream()
-                .min(Comparator.comparingDouble(d -> d.distanceToSqr(player)))
-                .orElse(null);
+
+        Entity best = null;
+        double bestDistSq = Double.MAX_VALUE;
+
+        List<FpvDroneEntity> fpvs = level.getEntitiesOfClass(FpvDroneEntity.class, search,
+                d -> isValidLink(level, player, d));
+        for (FpvDroneEntity d : fpvs) {
+            double ds = d.distanceToSqr(player);
+            if (ds < bestDistSq) {
+                bestDistSq = ds;
+                best = d;
+            }
+        }
+        List<VampireBomberEntity> vampires = level.getEntitiesOfClass(VampireBomberEntity.class, search,
+                d -> isValidLink(level, player, d));
+        for (VampireBomberEntity d : vampires) {
+            double ds = d.distanceToSqr(player);
+            if (ds < bestDistSq) {
+                bestDistSq = ds;
+                best = d;
+            }
+        }
+        List<SeaDroneEntity> boats = level.getEntitiesOfClass(SeaDroneEntity.class, search,
+                d -> isValidLink(level, player, d));
+        for (SeaDroneEntity d : boats) {
+            double ds = d.distanceToSqr(player);
+            if (ds < bestDistSq) {
+                bestDistSq = ds;
+                best = d;
+            }
+        }
+        List<UgvRobotEntity> ugvs = level.getEntitiesOfClass(UgvRobotEntity.class, search,
+                d -> isValidLink(level, player, d));
+        for (UgvRobotEntity d : ugvs) {
+            double ds = d.distanceToSqr(player);
+            if (ds < bestDistSq) {
+                bestDistSq = ds;
+                best = d;
+            }
+        }
+        return best;
+    }
+
+    private static boolean isValidLink(ServerLevel level, Player player, @Nullable Entity entity) {
+        if (entity == null || !entity.isAlive()) return false;
+        if (entity instanceof FpvDroneEntity fpv) {
+            return fpv.isOwnedBy(player)
+                    && ElectronicWarfareManager.isWithinFpvLink(level, player.position(), fpv.position(), fpv.isFiberOptic());
+        }
+        if (entity instanceof VampireBomberEntity v) {
+            return v.isOwnedBy(player) && v.distanceToSqr(player) <= VampireBomberEntity.MAX_RANGE * VampireBomberEntity.MAX_RANGE;
+        }
+        if (entity instanceof SeaDroneEntity s) {
+            return s.isOwnedBy(player) && s.distanceToSqr(player) <= SeaDroneEntity.MAX_RANGE * SeaDroneEntity.MAX_RANGE;
+        }
+        if (entity instanceof UgvRobotEntity u) {
+            return u.isOwnedBy(player) && u.distanceToSqr(player) <= UgvRobotEntity.MAX_RANGE * UgvRobotEntity.MAX_RANGE;
+        }
+        return false;
     }
 
     @Override
@@ -72,14 +125,18 @@ public class DroneControllerItem extends Item {
         ItemStack controller = player.getItemInHand(hand);
 
         if (!level.isClientSide && level instanceof ServerLevel serverLevel && player instanceof ServerPlayer serverPlayer) {
-            FpvDroneEntity drone = findBoundOrNearestDrone(serverLevel, player, controller);
+            Entity unit = findNearestControllable(serverLevel, player, controller);
 
-            // Shift + Right-Click: remote detonate bound FPV drone, or connect to airborne Recon Drone
+            // Shift + Right-Click: remote detonate bound FPV/SeaDrone, drop bomb on Vampire, or link Recon UAV
             if (player.isShiftKeyDown()) {
-                if (drone != null) {
-                    drone.triggerManualDetonation(player);
+                if (unit instanceof FpvDroneEntity fpv) {
+                    fpv.triggerManualDetonation(player);
                     level.playSound(null, player.getX(), player.getY(), player.getZ(),
                             SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.8F, 1.5F);
+                    return InteractionResultHolder.sidedSuccess(controller, false);
+                }
+                if (unit instanceof SeaDroneEntity sea) {
+                    sea.triggerDetonate(serverPlayer);
                     return InteractionResultHolder.sidedSuccess(controller, false);
                 }
                 ReconDroneEntity recon = ReconDroneItem.findNearestOwnedRecon(serverLevel, player);
@@ -93,12 +150,26 @@ public class DroneControllerItem extends Item {
                 return InteractionResultHolder.fail(controller);
             }
 
-            // Connect to active airborne FPV drone first, otherwise nearest airborne Recon drone
-            if (drone != null) {
-                bindDrone(controller, drone);
-                drone.startPiloting(serverPlayer);
+            if (unit instanceof FpvDroneEntity fpv) {
+                bindDrone(controller, fpv);
+                fpv.startPiloting(serverPlayer);
                 level.playSound(null, player.getX(), player.getY(), player.getZ(),
                         SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.5F, 1.6F);
+            } else if (unit instanceof VampireBomberEntity vampire) {
+                bindDrone(controller, vampire);
+                vampire.startPiloting(serverPlayer);
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.5F, 1.35F);
+            } else if (unit instanceof SeaDroneEntity sea) {
+                bindDrone(controller, sea);
+                sea.startPiloting(serverPlayer);
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.5F, 1.2F);
+            } else if (unit instanceof UgvRobotEntity ugv) {
+                bindDrone(controller, ugv);
+                ugv.startPiloting(serverPlayer);
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 0.5F, 1.1F);
             } else {
                 ReconDroneEntity recon = ReconDroneItem.findNearestOwnedRecon(serverLevel, player);
                 if (recon != null) {

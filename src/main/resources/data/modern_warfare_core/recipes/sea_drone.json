@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " B ",
+    "IWI",
+    " R "
+  ],
+  "key": {
+    "B": {
+      "item": "minecraft:boat"
+    },
+    "I": {
+      "item": "minecraft:iron_block"
+    },
+    "W": {
+      "item": "modern_warfare_core:high_explosive_warhead"
+    },
+    "R": {
+      "item": "minecraft:repeater"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:sea_drone",
+    "count": 1
+  }
+}

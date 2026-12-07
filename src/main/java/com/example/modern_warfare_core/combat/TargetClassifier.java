@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.combat;
 
 import com.example.modern_warfare_core.entity.AbstractOwaDroneEntity;
+import com.example.modern_warfare_core.entity.ArtilleryShellEntity;
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
 import com.example.modern_warfare_core.entity.BayraktarDroneEntity;
 import com.example.modern_warfare_core.entity.BoberDroneEntity;
@@ -10,12 +11,14 @@ import com.example.modern_warfare_core.entity.GerberaDroneEntity;
 import com.example.modern_warfare_core.entity.GlideBombEntity;
 import com.example.modern_warfare_core.entity.GmlrsMissileEntity;
 import com.example.modern_warfare_core.entity.GuidedMissileEntity;
+import com.example.modern_warfare_core.entity.HarmMissileEntity;
 import com.example.modern_warfare_core.entity.HaropDroneEntity;
 import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
 import com.example.modern_warfare_core.entity.IskanderMissileEntity;
 import com.example.modern_warfare_core.entity.JetShahedDroneEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
 import com.example.modern_warfare_core.entity.LyutyiDroneEntity;
+import com.example.modern_warfare_core.entity.ManpadsMissileEntity;
 import com.example.modern_warfare_core.entity.NeptuneMissileEntity;
 import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
 import com.example.modern_warfare_core.entity.PrsmMissileEntity;
@@ -26,6 +29,7 @@ import com.example.modern_warfare_core.entity.SwitchbladeDroneEntity;
 import com.example.modern_warfare_core.entity.TaurusMissileEntity;
 import com.example.modern_warfare_core.entity.TomahawkMissileEntity;
 import com.example.modern_warfare_core.entity.TrembitaMissileEntity;
+import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -42,37 +46,54 @@ public final class TargetClassifier {
     public static boolean isAirThreat(Entity entity) {
         return entity instanceof GuidedMissileEntity
                 || entity instanceof CruiseMissileEntity
+                || entity instanceof HarmMissileEntity
                 || entity instanceof BallisticMissileEntity
                 || entity instanceof HypersonicMissileEntity
                 || entity instanceof GlideBombEntity
                 || entity instanceof AbstractOwaDroneEntity
                 || entity instanceof ReconDroneEntity
                 || entity instanceof LancetDroneEntity
-                || entity instanceof FpvDroneEntity;
+                || entity instanceof FpvDroneEntity
+                || entity instanceof VampireBomberEntity
+                || entity instanceof ArtilleryShellEntity;
     }
 
     public static boolean isMissile(Entity entity) {
         return entity instanceof GuidedMissileEntity
                 || entity instanceof CruiseMissileEntity
+                || entity instanceof HarmMissileEntity
                 || entity instanceof BallisticMissileEntity
                 || entity instanceof HypersonicMissileEntity
-                || entity instanceof GlideBombEntity;
+                || entity instanceof GlideBombEntity
+                || entity instanceof ManpadsMissileEntity;
+    }
+
+    public static boolean isCheapDroneThreat(Entity entity) {
+        return entity instanceof FpvDroneEntity
+                || entity instanceof VampireBomberEntity
+                || entity instanceof AbstractOwaDroneEntity
+                || entity instanceof ReconDroneEntity
+                || entity instanceof LancetDroneEntity;
     }
 
     public static boolean isStrategicThreat(Entity entity) {
         return entity instanceof CruiseMissileEntity
+                || entity instanceof HarmMissileEntity
                 || entity instanceof BallisticMissileEntity
                 || entity instanceof HypersonicMissileEntity
                 || entity instanceof GlideBombEntity
-                || entity instanceof AbstractOwaDroneEntity // Includes Gerbera Luneburg decoy, Switchblade 600, TB2
+                || entity instanceof AbstractOwaDroneEntity
                 || entity instanceof ReconDroneEntity
-                || entity instanceof LancetDroneEntity;
+                || entity instanceof LancetDroneEntity
+                || entity instanceof VampireBomberEntity;
     }
 
     @Nullable
     public static UUID getOwnerUUID(Entity entity) {
         if (entity instanceof FpvDroneEntity drone) return drone.getOwnerUUID();
+        if (entity instanceof VampireBomberEntity bomber) return bomber.getOwnerUUID();
         if (entity instanceof GuidedMissileEntity m) return m.getSyncedOwnerUUID();
+        if (entity instanceof HarmMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof CruiseMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof BallisticMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof HypersonicMissileEntity m) return m.getSyncedOwnerUUID();
@@ -80,6 +101,7 @@ public final class TargetClassifier {
         if (entity instanceof AbstractOwaDroneEntity d) return d.getSyncedOwnerUUID();
         if (entity instanceof ReconDroneEntity r) return r.getSyncedOwnerUUID();
         if (entity instanceof LancetDroneEntity l) return l.getSyncedOwnerUUID();
+        if (entity instanceof ArtilleryShellEntity a) return a.getSyncedOwnerUUID();
         if (entity instanceof Projectile proj && proj.getOwner() != null) {
             return proj.getOwner().getUUID();
         }
@@ -116,7 +138,8 @@ public final class TargetClassifier {
         if (entity instanceof AbstractOwaDroneEntity
                 || entity instanceof ReconDroneEntity
                 || entity instanceof LancetDroneEntity
-                || entity instanceof FpvDroneEntity) {
+                || entity instanceof FpvDroneEntity
+                || entity instanceof VampireBomberEntity) {
             return ContactType.DRONE;
         }
         return ContactType.OTHER;
@@ -124,6 +147,8 @@ public final class TargetClassifier {
 
     public static String getContactLabel(Entity entity) {
         if (entity instanceof HypersonicMissileEntity) return "KNZ";
+        if (entity instanceof HarmMissileEntity) return "HRM";
+        if (entity instanceof ManpadsMissileEntity) return "MNP";
         if (entity instanceof NeptuneMissileEntity) return "NPT";
         if (entity instanceof TaurusMissileEntity) return "TRS";
         if (entity instanceof TomahawkMissileEntity) return "TMH";
@@ -136,6 +161,9 @@ public final class TargetClassifier {
         if (entity instanceof SapsanMissileEntity) return "SPS";
         if (entity instanceof BallisticMissileEntity) return "ATC";
         if (entity instanceof GlideBombEntity) return "KAB";
+        if (entity instanceof ArtilleryShellEntity) return "ART";
+        if (entity instanceof VampireBomberEntity) return "VMP";
+        if (entity instanceof FpvDroneEntity fpv && fpv.isInterceptor()) return "FPV-I";
         if (entity instanceof LancetDroneEntity) return "LNC";
         if (entity instanceof SwitchbladeDroneEntity) return "SWB";
         if (entity instanceof BayraktarDroneEntity) return "TB2";

@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " G ",
+    " W ",
+    " R "
+  ],
+  "key": {
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "W": {
+      "item": "modern_warfare_core:fragmentation_warhead"
+    },
+    "R": {
+      "item": "minecraft:firework_rocket"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:manpads_missile",
+    "count": 2
+  }
+}

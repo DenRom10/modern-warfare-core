@@ -1,0 +1,213 @@
+package com.example.modern_warfare_core.entity;
+
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
+import com.example.modern_warfare_core.combat.TargetClassifier;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.network.NetworkHooks;
+
+import javax.annotation.Nullable;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * 35mm AHEAD programmable airburst tracer shell fired by {@link FlakTurretBlockEntity}.
+ * Detonates non-destructively in mid-air near hostile drones & missiles with tungsten shrapnel puff.
+ */
+public class FlakTracerEntity extends Projectile {
+    private static final double AIRBURST_RADIUS = 3.6D;
+
+    @Nullable
+    private BlockPos turretPos;
+    @Nullable
+    private UUID ownerUUID;
+    private boolean allAirMode = false;
+    private int fuseTicks = 28;
+
+    public FlakTracerEntity(EntityType<? extends FlakTracerEntity> type, Level level) {
+        super(type, level);
+    }
+
+    public FlakTracerEntity(Level level, Vec3 pos, Vec3 velocity, @Nullable BlockPos turretPos,
+                            @Nullable UUID ownerUUID, boolean allAirMode, int fuseTicks) {
+        this(ModernWarfareCore.FLAK_TRACER_ENTITY.get(), level);
+        this.setPos(pos.x, pos.y, pos.z);
+        this.setDeltaMovement(velocity);
+        this.turretPos = turretPos;
+        this.ownerUUID = ownerUUID;
+        this.allAirMode = allAirMode;
+        this.fuseTicks = Math.max(4, Math.min(48, fuseTicks));
+        AeroFlightSolver.updateAeroRotationImmediate(this, velocity);
+    }
+
+    @Override
+    protected void defineSynchedData() {
+    }
+
+    @Override
+    public boolean isPickable() {
+        return false;
+    }
+
+    private boolean isFriendly(Entity e) {
+        if (e instanceof Player p) {
+            return this.ownerUUID != null && TargetClassifier.isOwnerFriendly(this.level(), this.ownerUUID, p.getUUID());
+        }
+        if (TargetClassifier.isAirThreat(e)) {
+            if (this.allAirMode) return false;
+            return TargetClassifier.isOwnerFriendly(this.level(), this.ownerUUID, TargetClassifier.getOwnerUUID(e));
+        }
+        return false;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        Vec3 vel = this.getDeltaMovement();
+
+        if (this.level().isClientSide) {
+            this.level().addParticle(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
+            if ((this.tickCount & 1) == 0) {
+                this.level().addParticle(ParticleTypes.CRIT, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
+            }
+            this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
+            this.setDeltaMovement(vel.add(0.0D, -0.016D, 0.0D));
+            AeroFlightSolver.updateAeroRotationImmediate(this, vel);
+            return;
+        }
+
+        if (this.tickCount >= this.fuseTicks || this.tickCount > 45) {
+            airburst();
+            return;
+        }
+
+        // Proximity airburst trigger against hostile airborne threats
+        AABB prox = this.getBoundingBox().expandTowards(vel).inflate(2.4D);
+        List<Entity> near = this.level().getEntitiesOfClass(Entity.class, prox,
+                e -> e.isAlive() && TargetClassifier.isAirThreat(e) && !isFriendly(e));
+        if (!near.isEmpty()) {
+            airburst();
+            return;
+        }
+
+        HitResult hit = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 3);
+        if (hit != null && hit.getType() != HitResult.Type.MISS) {
+            if (hit.getType() == HitResult.Type.ENTITY) {
+                airburst();
+                return;
+            } else if (this.tickCount >= 2) {
+                if (this.level() instanceof ServerLevel sl) {
+                    sl.sendParticles(ParticleTypes.SMOKE, hit.getLocation().x, hit.getLocation().y, hit.getLocation().z,
+                            4, 0.1D, 0.1D, 0.1D, 0.02D);
+                }
+                this.discard();
+                return;
+            }
+        }
+
+        this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
+        this.setDeltaMovement(vel.scale(0.992D).add(0.0D, -0.016D, 0.0D));
+        AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
+    }
+
+    private void airburst() {
+        if (this.level().isClientSide || this.isRemoved()) return;
+        AABB area = this.getBoundingBox().inflate(AIRBURST_RADIUS);
+        List<Entity> hits = this.level().getEntitiesOfClass(Entity.class, area,
+                e -> e.isAlive() && e != this && !(e instanceof FlakTracerEntity) && !isFriendly(e));
+
+        boolean killed = false;
+        for (Entity e : hits) {
+            if (e instanceof FpvDroneEntity fpv) {
+                fpv.destroyByIntercept();
+                killed = true;
+            } else if (e instanceof VampireBomberEntity bomber) {
+                bomber.hurt(this.damageSources().explosion(this, null), 10.0F);
+                if (bomber.isRemoved()) killed = true;
+            } else if (TargetClassifier.isAirThreat(e)) {
+                e.hurt(this.damageSources().explosion(this, null), 9.5F);
+                if (e.isRemoved()) killed = true;
+            } else if (e instanceof LivingEntity living) {
+                living.hurt(this.damageSources().explosion(this, null), 7.5F);
+                if (!living.isAlive()) killed = true;
+            }
+        }
+
+        if (killed && this.turretPos != null
+                && this.level().getBlockEntity(this.turretPos) instanceof FlakTurretBlockEntity flak) {
+            flak.recordIntercept();
+        }
+
+        if (this.level() instanceof ServerLevel sl) {
+            sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 7, 0.45D, 0.45D, 0.45D, 0.05D);
+            sl.sendParticles(ParticleTypes.CRIT, this.getX(), this.getY(), this.getZ(), 10, 0.55D, 0.55D, 0.55D, 0.25D);
+            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.FIREWORK_ROCKET_TWINKLE, SoundSource.BLOCKS, 0.85F, 1.45F);
+        }
+        this.discard();
+    }
+
+    @Override
+    protected boolean canHitEntity(Entity entity) {
+        return entity.isAlive() && !(entity instanceof FlakTracerEntity)
+                && !(entity instanceof InterceptorProjectileEntity) && !isFriendly(entity);
+    }
+
+    @Override
+    protected void onHitEntity(EntityHitResult result) {
+        super.onHitEntity(result);
+        airburst();
+    }
+
+    @Override
+    protected void onHitBlock(BlockHitResult result) {
+        super.onHitBlock(result);
+        this.discard();
+    }
+
+    @Override
+    protected void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag);
+        if (this.ownerUUID != null) tag.putUUID("OwnerUUID", this.ownerUUID);
+        if (this.turretPos != null) {
+            tag.putInt("TX", this.turretPos.getX());
+            tag.putInt("TY", this.turretPos.getY());
+            tag.putInt("TZ", this.turretPos.getZ());
+        }
+        tag.putBoolean("AllAir", this.allAirMode);
+        tag.putInt("Fuse", this.fuseTicks);
+    }
+
+    @Override
+    protected void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag);
+        if (tag.hasUUID("OwnerUUID")) this.ownerUUID = tag.getUUID("OwnerUUID");
+        if (tag.contains("TX")) this.turretPos = new BlockPos(tag.getInt("TX"), tag.getInt("TY"), tag.getInt("TZ"));
+        this.allAirMode = tag.getBoolean("AllAir");
+        if (tag.contains("Fuse")) this.fuseTicks = tag.getInt("Fuse");
+    }
+
+    @Override
+    public Packet<ClientGamePacketListener> getAddEntityPacket() {
+        return NetworkHooks.getEntitySpawningPacket(this);
+    }
+}

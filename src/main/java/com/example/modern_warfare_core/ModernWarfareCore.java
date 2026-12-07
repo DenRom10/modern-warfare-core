@@ -21,6 +21,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
 import net.minecraftforge.common.extensions.IForgeMenuType;
 import net.minecraftforge.common.world.ForgeChunkManager;
 import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
@@ -173,6 +174,40 @@ public class ModernWarfareCore {
                     "tooltip.modern_warfare_core.bayraktar_drone.stats",
                     ChatFormatting.AQUA));
 
+    // v6.0.0 Layered Air Defense, SEAD, Naval/Ground Drones, FLIR & Artillery Items
+    public static final RegistryObject<Item> FLAK_AMMO_BOX_ITEM = ITEMS.register("flak_ammo_box",
+            () -> new Item(new Item.Properties().stacksTo(16)));
+    public static final RegistryObject<Item> MANPADS_LAUNCHER_ITEM = ITEMS.register("manpads_launcher",
+            () -> new ManpadsLauncherItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> MANPADS_MISSILE_ITEM = ITEMS.register("manpads_missile",
+            () -> new Item(new Item.Properties().stacksTo(8)));
+    public static final RegistryObject<Item> EW_RIFLE_ITEM = ITEMS.register("ew_rifle",
+            () -> new EwRifleItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> HARM_MISSILE_ITEM = ITEMS.register("harm_missile",
+            () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(4),
+                    LauncherOnlyMunitionItem.LauncherTarget.CRUISE,
+                    "tooltip.modern_warfare_core.harm_missile.desc",
+                    "tooltip.modern_warfare_core.harm_missile.stats",
+                    ChatFormatting.RED));
+    public static final RegistryObject<Item> INTERCEPTOR_FPV_ITEM = ITEMS.register("interceptor_fpv_drone",
+            () -> new FpvDroneItem(new Item.Properties().stacksTo(8), false, true));
+    public static final RegistryObject<Item> VAMPIRE_BOMBER_ITEM = ITEMS.register("vampire_bomber_drone",
+            () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(2),
+                    LauncherOnlyMunitionItem.LauncherTarget.UAV_CATAPULT,
+                    "tooltip.modern_warfare_core.vampire_bomber.desc",
+                    "tooltip.modern_warfare_core.vampire_bomber.stats",
+                    ChatFormatting.DARK_PURPLE));
+    public static final RegistryObject<Item> SEA_DRONE_ITEM = ITEMS.register("sea_drone",
+            () -> new SeaDroneItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> UGV_ROBOT_ITEM = ITEMS.register("ugv_robot",
+            () -> new UgvRobotItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> TACTICAL_HELMET_ITEM = ITEMS.register("tactical_helmet",
+            () -> new TacticalHelmetItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> ARTILLERY_SHELL_ITEM = ITEMS.register("artillery_shell",
+            () -> new Item(new Item.Properties().stacksTo(16)));
+    public static final RegistryObject<Item> MINE_ARTILLERY_SHELL_ITEM = ITEMS.register("mine_artillery_shell",
+            () -> new Item(new Item.Properties().stacksTo(8)));
+
     // Command, Logistics & EW Blocks
     public static final RegistryObject<Block> COMMAND_CENTER_BLOCK = BLOCKS.register("command_center",
             () -> new CommandCenterBlock(BlockBehaviour.Properties.of()
@@ -244,6 +279,55 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> SHAHED_LAUNCHER_ITEM = ITEMS.register("shahed_launcher",
             () -> new BlockItem(SHAHED_LAUNCHER_BLOCK.get(), new Item.Properties()));
 
+    // v6.0.0 Layered Air Defense, Radar, Artillery & Fortification Blocks
+    public static final RegistryObject<Block> RADAR_STATION_BLOCK = BLOCKS.register("radar_station",
+            () -> new RadarStationBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(5.0F, 18.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> RADAR_STATION_ITEM = ITEMS.register("radar_station",
+            () -> new BlockItem(RADAR_STATION_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> FLAK_TURRET_BLOCK = BLOCKS.register("flak_turret",
+            () -> new FlakTurretBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(5.0F, 16.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> FLAK_TURRET_ITEM = ITEMS.register("flak_turret",
+            () -> new BlockItem(FLAK_TURRET_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> HOWITZER_BLOCK = BLOCKS.register("howitzer",
+            () -> new HowitzerBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(5.5F, 18.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> HOWITZER_ITEM = ITEMS.register("howitzer",
+            () -> new BlockItem(HOWITZER_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> AIR_RAID_SIREN_BLOCK = BLOCKS.register("air_raid_siren",
+            () -> new AirRaidSirenBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(3.5F, 12.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> AIR_RAID_SIREN_ITEM = ITEMS.register("air_raid_siren",
+            () -> new BlockItem(AIR_RAID_SIREN_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> ANTI_DRONE_NET_BLOCK = BLOCKS.register("anti_drone_net",
+            () -> new AntiDroneNetBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(1.8F, 6.0F).sound(SoundType.CHAIN).noOcclusion()));
+    public static final RegistryObject<Item> ANTI_DRONE_NET_ITEM = ITEMS.register("anti_drone_net",
+            () -> new BlockItem(ANTI_DRONE_NET_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> REINFORCED_CONCRETE_BLOCK = BLOCKS.register("reinforced_concrete",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.STONE).strength(18.0F, 48.0F).requiresCorrectToolForDrops().sound(SoundType.STONE)));
+    public static final RegistryObject<Item> REINFORCED_CONCRETE_ITEM = ITEMS.register("reinforced_concrete",
+            () -> new BlockItem(REINFORCED_CONCRETE_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> BUNKER_DOOR_BLOCK = BLOCKS.register("bunker_door",
+            () -> new BunkerDoorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(14.0F, 42.0F).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion()));
+    public static final RegistryObject<Item> BUNKER_DOOR_ITEM = ITEMS.register("bunker_door",
+            () -> new BlockItem(BUNKER_DOOR_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> LANDMINE_BLOCK = BLOCKS.register("landmine",
+            () -> new LandmineBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.COLOR_GREEN).strength(0.6F, 1.5F).sound(SoundType.METAL).noOcclusion()));
+    public static final RegistryObject<Item> LANDMINE_ITEM = ITEMS.register("landmine",
+            () -> new BlockItem(LANDMINE_BLOCK.get(), new Item.Properties().stacksTo(16)));
+
     // Block Entities
     public static final RegistryObject<BlockEntityType<AirDefenseTurretBlockEntity>> AIR_DEFENSE_TURRET_BE =
             BLOCK_ENTITIES.register("air_defense_turret", () ->
@@ -277,6 +361,26 @@ public class ModernWarfareCore {
             BLOCK_ENTITIES.register("sigint_station", () ->
                     BlockEntityType.Builder.of(SigintStationBlockEntity::new, SIGINT_STATION_BLOCK.get()).build(null));
 
+    public static final RegistryObject<BlockEntityType<RadarStationBlockEntity>> RADAR_STATION_BE =
+            BLOCK_ENTITIES.register("radar_station", () ->
+                    BlockEntityType.Builder.of(RadarStationBlockEntity::new, RADAR_STATION_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<FlakTurretBlockEntity>> FLAK_TURRET_BE =
+            BLOCK_ENTITIES.register("flak_turret", () ->
+                    BlockEntityType.Builder.of(FlakTurretBlockEntity::new, FLAK_TURRET_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<HowitzerBlockEntity>> HOWITZER_BE =
+            BLOCK_ENTITIES.register("howitzer", () ->
+                    BlockEntityType.Builder.of(HowitzerBlockEntity::new, HOWITZER_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<AirRaidSirenBlockEntity>> AIR_RAID_SIREN_BE =
+            BLOCK_ENTITIES.register("air_raid_siren", () ->
+                    BlockEntityType.Builder.of(AirRaidSirenBlockEntity::new, AIR_RAID_SIREN_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<LandmineBlockEntity>> LANDMINE_BE =
+            BLOCK_ENTITIES.register("landmine", () ->
+                    BlockEntityType.Builder.of(LandmineBlockEntity::new, LANDMINE_BLOCK.get()).build(null));
+
     // Menus
     public static final RegistryObject<MenuType<MissileDepotMenu>> MISSILE_DEPOT_MENU =
             MENUS.register("missile_depot", () -> IForgeMenuType.create(MissileDepotMenu::new));
@@ -285,7 +389,7 @@ public class ModernWarfareCore {
     public static final RegistryObject<EntityType<FpvDroneEntity>> FPV_DRONE_ENTITY = ENTITIES.register("fpv_drone", () ->
             EntityType.Builder.<FpvDroneEntity>of(FpvDroneEntity::new, MobCategory.MISC)
                     .sized(0.75F, 0.4F)
-                    .clientTrackingRange(16)
+                    .clientTrackingRange(32)
                     .updateInterval(1)
                     .build("fpv_drone"));
 
@@ -390,7 +494,7 @@ public class ModernWarfareCore {
     public static final RegistryObject<EntityType<ReconDroneEntity>> RECON_DRONE_ENTITY = ENTITIES.register("recon_drone", () ->
             EntityType.Builder.<ReconDroneEntity>of(ReconDroneEntity::new, MobCategory.MISC)
                     .sized(1.3F, 0.35F)
-                    .clientTrackingRange(20)
+                    .clientTrackingRange(36)
                     .updateInterval(1)
                     .build("recon_drone"));
 
@@ -487,6 +591,56 @@ public class ModernWarfareCore {
                     .updateInterval(1)
                     .build("bayraktar_drone"));
 
+    // v6.0.0 Entities
+    public static final RegistryObject<EntityType<FlakTracerEntity>> FLAK_TRACER_ENTITY = ENTITIES.register("flak_tracer", () ->
+            EntityType.Builder.<FlakTracerEntity>of(FlakTracerEntity::new, MobCategory.MISC)
+                    .sized(0.25F, 0.25F)
+                    .clientTrackingRange(24)
+                    .updateInterval(1)
+                    .build("flak_tracer"));
+
+    public static final RegistryObject<EntityType<ManpadsMissileEntity>> MANPADS_MISSILE_ENTITY = ENTITIES.register("manpads_missile", () ->
+            EntityType.Builder.<ManpadsMissileEntity>of(ManpadsMissileEntity::new, MobCategory.MISC)
+                    .sized(0.35F, 0.35F)
+                    .clientTrackingRange(24)
+                    .updateInterval(1)
+                    .build("manpads_missile"));
+
+    public static final RegistryObject<EntityType<HarmMissileEntity>> HARM_MISSILE_ENTITY = ENTITIES.register("harm_missile", () ->
+            EntityType.Builder.<HarmMissileEntity>of(HarmMissileEntity::new, MobCategory.MISC)
+                    .sized(0.65F, 0.45F)
+                    .clientTrackingRange(28)
+                    .updateInterval(1)
+                    .build("harm_missile"));
+
+    public static final RegistryObject<EntityType<VampireBomberEntity>> VAMPIRE_BOMBER_ENTITY = ENTITIES.register("vampire_bomber", () ->
+            EntityType.Builder.<VampireBomberEntity>of(VampireBomberEntity::new, MobCategory.MISC)
+                    .sized(1.35F, 0.55F)
+                    .clientTrackingRange(32)
+                    .updateInterval(1)
+                    .build("vampire_bomber"));
+
+    public static final RegistryObject<EntityType<SeaDroneEntity>> SEA_DRONE_ENTITY = ENTITIES.register("sea_drone", () ->
+            EntityType.Builder.<SeaDroneEntity>of(SeaDroneEntity::new, MobCategory.MISC)
+                    .sized(1.45F, 0.6F)
+                    .clientTrackingRange(32)
+                    .updateInterval(1)
+                    .build("sea_drone"));
+
+    public static final RegistryObject<EntityType<UgvRobotEntity>> UGV_ROBOT_ENTITY = ENTITIES.register("ugv_robot", () ->
+            EntityType.Builder.<UgvRobotEntity>of(UgvRobotEntity::new, MobCategory.MISC)
+                    .sized(1.15F, 0.65F)
+                    .clientTrackingRange(32)
+                    .updateInterval(1)
+                    .build("ugv_robot"));
+
+    public static final RegistryObject<EntityType<ArtilleryShellEntity>> ARTILLERY_SHELL_ENTITY = ENTITIES.register("artillery_shell", () ->
+            EntityType.Builder.<ArtilleryShellEntity>of(ArtilleryShellEntity::new, MobCategory.MISC)
+                    .sized(0.35F, 0.35F)
+                    .clientTrackingRange(28)
+                    .updateInterval(1)
+                    .build("artillery_shell"));
+
     // Creative Mode Tab
     public static final RegistryObject<CreativeModeTab> MODERN_WARFARE_TAB = CREATIVE_MODE_TABS.register("modern_warfare_tab",
             () -> CreativeModeTab.builder()
@@ -540,6 +694,27 @@ public class ModernWarfareCore {
                         output.accept(EW_JAMMER_ITEM.get());
                         output.accept(FPV_REPEATER_ITEM.get());
                         output.accept(SIGINT_STATION_ITEM.get());
+                        // v6.0.0 additions
+                        output.accept(INTERCEPTOR_FPV_ITEM.get());
+                        output.accept(VAMPIRE_BOMBER_ITEM.get());
+                        output.accept(SEA_DRONE_ITEM.get());
+                        output.accept(UGV_ROBOT_ITEM.get());
+                        output.accept(HARM_MISSILE_ITEM.get());
+                        output.accept(MANPADS_LAUNCHER_ITEM.get());
+                        output.accept(MANPADS_MISSILE_ITEM.get());
+                        output.accept(EW_RIFLE_ITEM.get());
+                        output.accept(TACTICAL_HELMET_ITEM.get());
+                        output.accept(RADAR_STATION_ITEM.get());
+                        output.accept(FLAK_TURRET_ITEM.get());
+                        output.accept(FLAK_AMMO_BOX_ITEM.get());
+                        output.accept(HOWITZER_ITEM.get());
+                        output.accept(ARTILLERY_SHELL_ITEM.get());
+                        output.accept(MINE_ARTILLERY_SHELL_ITEM.get());
+                        output.accept(LANDMINE_ITEM.get());
+                        output.accept(AIR_RAID_SIREN_ITEM.get());
+                        output.accept(ANTI_DRONE_NET_ITEM.get());
+                        output.accept(REINFORCED_CONCRETE_ITEM.get());
+                        output.accept(BUNKER_DOOR_ITEM.get());
                     })
                     .build());
 
@@ -619,6 +794,26 @@ public class ModernWarfareCore {
                 event.accept(EW_JAMMER_ITEM.get());
                 event.accept(FPV_REPEATER_ITEM.get());
                 event.accept(SIGINT_STATION_ITEM.get());
+                event.accept(INTERCEPTOR_FPV_ITEM.get());
+                event.accept(VAMPIRE_BOMBER_ITEM.get());
+                event.accept(SEA_DRONE_ITEM.get());
+                event.accept(UGV_ROBOT_ITEM.get());
+                event.accept(HARM_MISSILE_ITEM.get());
+                event.accept(MANPADS_LAUNCHER_ITEM.get());
+                event.accept(MANPADS_MISSILE_ITEM.get());
+                event.accept(EW_RIFLE_ITEM.get());
+                event.accept(TACTICAL_HELMET_ITEM.get());
+                event.accept(RADAR_STATION_ITEM.get());
+                event.accept(FLAK_TURRET_ITEM.get());
+                event.accept(FLAK_AMMO_BOX_ITEM.get());
+                event.accept(HOWITZER_ITEM.get());
+                event.accept(ARTILLERY_SHELL_ITEM.get());
+                event.accept(MINE_ARTILLERY_SHELL_ITEM.get());
+                event.accept(LANDMINE_ITEM.get());
+                event.accept(AIR_RAID_SIREN_ITEM.get());
+                event.accept(ANTI_DRONE_NET_ITEM.get());
+                event.accept(REINFORCED_CONCRETE_ITEM.get());
+                event.accept(BUNKER_DOOR_ITEM.get());
             }
         }
     }

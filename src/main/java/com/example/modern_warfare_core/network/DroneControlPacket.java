@@ -2,6 +2,9 @@ package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.SeaDroneEntity;
+import com.example.modern_warfare_core.entity.UgvRobotEntity;
+import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -84,6 +87,18 @@ public class DroneControlPacket {
                         player, msg.forward, msg.backward, msg.left, msg.right,
                         msg.up, msg.down, msg.boost, msg.yRot, msg.xRot
                 );
+            } else if (entity instanceof VampireBomberEntity vampire && vampire.isOwnedBy(player)
+                    && vampire.distanceToSqr(player) <= VampireBomberEntity.MAX_RANGE * VampireBomberEntity.MAX_RANGE) {
+                vampire.applyControlInputs(
+                        player, msg.forward, msg.backward, msg.left, msg.right,
+                        msg.up, msg.down, msg.boost, msg.yRot, Mth.clamp(msg.xRot, -85.0F, 85.0F)
+                );
+            } else if (entity instanceof SeaDroneEntity sea && sea.isOwnedBy(player)
+                    && sea.distanceToSqr(player) <= SeaDroneEntity.MAX_RANGE * SeaDroneEntity.MAX_RANGE) {
+                sea.applyControlInputs(player, msg.forward, msg.backward, msg.left, msg.right, msg.boost, msg.yRot);
+            } else if (entity instanceof UgvRobotEntity ugv && ugv.isOwnedBy(player)
+                    && ugv.distanceToSqr(player) <= UgvRobotEntity.MAX_RANGE * UgvRobotEntity.MAX_RANGE) {
+                ugv.applyControlInputs(player, msg.forward, msg.backward, msg.left, msg.right, msg.boost, msg.yRot);
             }
         });
         context.setPacketHandled(true);

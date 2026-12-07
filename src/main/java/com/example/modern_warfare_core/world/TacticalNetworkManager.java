@@ -26,7 +26,11 @@ public final class TacticalNetworkManager {
         DEPOT,
         EW_JAMMER,
         FPV_REPEATER,
-        SIGINT_STATION
+        SIGINT_STATION,
+        FLAK_TURRET,
+        RADAR_STATION,
+        HOWITZER,
+        AIR_RAID_SIREN
     }
 
     private static final Map<ResourceKey<Level>, Map<BlockPos, NodeType>> NODES = new ConcurrentHashMap<>();

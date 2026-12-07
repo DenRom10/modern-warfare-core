@@ -2,12 +2,15 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.block.AntiDroneNetBlock;
+import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.StartFpvControlPacket;
 import com.example.modern_warfare_core.physics.AtmosphereModel;
 import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.DroneCameraChunkLoader;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -33,6 +36,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
@@ -82,6 +86,8 @@ public class FpvDroneEntity extends Entity {
             SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<String> DATA_WARHEAD =
             SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> DATA_INTERCEPTOR =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
 
     // Client-only transient flag set by ClientFpvHandler
     public transient boolean clientControlled = false;
@@ -89,6 +95,8 @@ public class FpvDroneEntity extends Entity {
     private float health = 6.0F;
     private int lastControlTick = -100;
     private UUID pilotUUID;
+    private float externalJamStrength = 0.0F;
+    private int externalJamTicks = 0;
 
     private boolean inputForward;
     private boolean inputBackward;
@@ -131,6 +139,12 @@ public class FpvDroneEntity extends Entity {
         }
     }
 
+    public FpvDroneEntity(Level level, double x, double y, double z, @Nullable Player owner,
+                          boolean fiberOptic, boolean interceptor, WarheadType warheadType) {
+        this(level, x, y, z, owner, fiberOptic, warheadType);
+        this.setInterceptor(interceptor);
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_ARMED, true);
@@ -145,6 +159,7 @@ public class FpvDroneEntity extends Entity {
         this.entityData.define(DATA_RELAYED, false);
         this.entityData.define(DATA_JAMMING, 0.0F);
         this.entityData.define(DATA_WARHEAD, WarheadType.SHAPED_CHARGE.name());
+        this.entityData.define(DATA_INTERCEPTOR, false);
     }
 
     @Override
@@ -229,6 +244,21 @@ public class FpvDroneEntity extends Entity {
         this.entityData.set(DATA_WARHEAD, (type != null ? type : WarheadType.SHAPED_CHARGE).name());
     }
 
+    public boolean isInterceptor() {
+        return this.entityData.get(DATA_INTERCEPTOR);
+    }
+
+    public void setInterceptor(boolean interceptor) {
+        this.entityData.set(DATA_INTERCEPTOR, interceptor);
+    }
+
+    public void applyExternalJam(float strength, int ticks) {
+        if (isFiberOptic()) return;
+        this.externalJamStrength = Math.max(this.externalJamStrength, Mth.clamp(strength, 0.0F, 1.0F));
+        this.externalJamTicks = Math.max(this.externalJamTicks, ticks);
+        this.entityData.set(DATA_JAMMING, Math.max(getJammingLevel(), this.externalJamStrength));
+    }
+
     public double getEffectiveNominalRange() {
         if (isFiberOptic()) return getFiberMaxRange();
         return isRelayed()
@@ -268,6 +298,7 @@ public class FpvDroneEntity extends Entity {
                 if (pilot instanceof ServerPlayer serverPlayer) {
                     NetworkHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> serverPlayer),
                             new StartFpvControlPacket(this.getId(), false));
+                    DroneCameraChunkLoader.releasePlayer(serverPlayer);
                 }
             }
             this.pilotUUID = null;
@@ -280,6 +311,7 @@ public class FpvDroneEntity extends Entity {
         this.targetYRot = this.getYRot();
         this.targetXRot = this.getXRot();
         this.entityData.set(DATA_PILOTED, true);
+        DroneCameraChunkLoader.updateCameraChunks(player, this);
         NetworkHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> player),
                 new StartFpvControlPacket(this.getId(), true));
     }
@@ -387,11 +419,18 @@ public class FpvDroneEntity extends Entity {
             return;
         }
 
-        // Electronic warfare jamming check (every 5 ticks to stay weak-PC friendly)
-        if (this.tickCount % 5 == 0) {
-            float jam = isFiberOptic()
+        // Electronic warfare jamming check (includes handheld EW rifle jamming)
+        if (this.externalJamTicks > 0) {
+            this.externalJamTicks--;
+            if (this.externalJamTicks == 0) {
+                this.externalJamStrength = 0.0F;
+            }
+        }
+        if (this.tickCount % 5 == 0 || this.externalJamTicks > 0) {
+            float areaJam = isFiberOptic()
                     ? 0.0F
                     : ElectronicWarfareManager.getJammingStrength(this.level(), this.position(), getOwnerUUID());
+            float jam = isFiberOptic() ? 0.0F : Math.max(areaJam, this.externalJamStrength);
             this.entityData.set(DATA_JAMMING, jam);
         }
         float jamming = getJammingLevel();
@@ -417,11 +456,16 @@ public class FpvDroneEntity extends Entity {
                 disconnectPilot("message.modern_warfare_core.drone_signal_lost");
             } else if (pilot.hurtTime > 0) {
                 disconnectPilot("message.modern_warfare_core.drone_operator_hit");
-            } else if (this.tickCount % 10 == 0) {
-                boolean relayed = !isFiberOptic()
-                        && pilot.distanceToSqr(this) > getMaxRange() * getMaxRange()
-                        && ElectronicWarfareManager.isLinkedViaRepeater(this.level(), pilot.position(), this.position());
-                this.entityData.set(DATA_RELAYED, relayed);
+            } else {
+                if (pilot instanceof ServerPlayer sp) {
+                    DroneCameraChunkLoader.updateCameraChunks(sp, this);
+                }
+                if (this.tickCount % 10 == 0) {
+                    boolean relayed = !isFiberOptic()
+                            && pilot.distanceToSqr(this) > getMaxRange() * getMaxRange()
+                            && ElectronicWarfareManager.isLinkedViaRepeater(this.level(), pilot.position(), this.position());
+                    this.entityData.set(DATA_RELAYED, relayed);
+                }
             }
         } else if (isRelayed()) {
             this.entityData.set(DATA_RELAYED, false);
@@ -462,21 +506,30 @@ public class FpvDroneEntity extends Entity {
         if (isPiloted() && hasPower) {
             float jitterYaw = jamming > 0.35F ? (this.random.nextFloat() - 0.5F) * jamming * 8.0F : 0.0F;
             float jitterPitch = jamming > 0.35F ? (this.random.nextFloat() - 0.5F) * jamming * 5.0F : 0.0F;
-            this.setYRot(Mth.wrapDegrees(this.targetYRot + jitterYaw));
-            this.setXRot(Mth.clamp(this.targetXRot + jitterPitch, -85.0F, 85.0F));
-            this.yRotO = this.getYRot();
-            this.xRotO = this.getXRot();
+            float goalY = Mth.wrapDegrees(this.targetYRot + jitterYaw);
+            float goalX = Mth.clamp(this.targetXRot + jitterPitch, -85.0F, 85.0F);
+            // Smooth gyro attitude filter so drone turns organically instead of snapping
+            float gyroAlpha = isInterceptor() ? 0.50F : 0.38F;
+            this.setYRot(Mth.rotLerp(gyroAlpha, this.getYRot(), goalY));
+            this.setXRot(Mth.lerp(gyroAlpha, this.getXRot(), goalX));
+            while (this.getYRot() - this.yRotO < -180.0F) this.yRotO -= 360.0F;
+            while (this.getYRot() - this.yRotO >= 180.0F) this.yRotO += 360.0F;
 
             float yawRad = (float) Math.toRadians(this.getYRot());
             Vec3 look3D = this.calculateViewVector(this.getXRot(), this.getYRot());
             Vec3 rightVec = new Vec3(-Math.cos(yawRad), 0.0D, -Math.sin(yawRad));
 
-            boolean boosting = this.inputBoost && (this.inputForward || this.inputBackward || this.inputLeft || this.inputRight);
+            boolean boosting = this.inputBoost && (this.inputForward || this.inputBackward || this.inputLeft || this.inputRight || this.inputUp);
             this.entityData.set(DATA_BOOSTING, boosting);
 
-            double baseSpeed = isFiberOptic()
-                    ? (boosting ? 0.80D : 0.51D)
-                    : (boosting ? 0.98D : 0.59D);
+            double baseSpeed;
+            if (isInterceptor()) {
+                baseSpeed = boosting ? 1.42D : 0.86D;
+            } else if (isFiberOptic()) {
+                baseSpeed = boosting ? 0.80D : 0.51D;
+            } else {
+                baseSpeed = boosting ? 0.98D : 0.59D;
+            }
             // Thin high-altitude air slightly reduces rotor thrust ceiling
             double speed = baseSpeed * Mth.clamp(0.86D + 0.14D * rho, 0.82D, 1.04D) / Math.sqrt(payloadMass);
             Vec3 thrust = Vec3.ZERO;
@@ -485,8 +538,9 @@ public class FpvDroneEntity extends Entity {
             if (this.inputBackward) thrust = thrust.subtract(look3D);
             if (this.inputRight) thrust = thrust.add(rightVec);
             if (this.inputLeft) thrust = thrust.subtract(rightVec);
-            if (this.inputUp) thrust = thrust.add(0.0D, 0.88D, 0.0D);
-            if (this.inputDown) thrust = thrust.add(0.0D, -0.88D, 0.0D);
+            double climbAuth = isInterceptor() ? 1.18D : 0.88D;
+            if (this.inputUp) thrust = thrust.add(0.0D, climbAuth, 0.0D);
+            if (this.inputDown) thrust = thrust.add(0.0D, -climbAuth, 0.0D);
 
             if (jamming > 0.45F) {
                 thrust = thrust.add(
@@ -576,12 +630,46 @@ public class FpvDroneEntity extends Entity {
         Vec3 preMoveMotion = this.getDeltaMovement();
         double preMoveSpeed = preMoveMotion.length();
 
-        // Swept block raycast to prevent tunneling through thin blocks at boost speed
+        // AA Interceptor proximity airburst fuse against airborne drones & missiles (non-destructive to blocks!)
+        if (isInterceptor() && isArmed() && this.tickCount > 10 && this.level() instanceof ServerLevel sl) {
+            AABB proxBox = this.getBoundingBox().expandTowards(preMoveMotion).inflate(2.75D);
+            List<Entity> threats = sl.getEntitiesOfClass(Entity.class, proxBox, e -> {
+                if (e == this || !e.isAlive() || !TargetClassifier.isAirThreat(e)) return false;
+                UUID otherOwner = TargetClassifier.getOwnerUUID(e);
+                return otherOwner == null || !TargetClassifier.isOwnerFriendly(sl, getOwnerUUID(), otherOwner);
+            });
+            if (!threats.isEmpty()) {
+                for (Entity t : threats) {
+                    if (t instanceof FpvDroneEntity otherFpv) {
+                        otherFpv.destroyByIntercept();
+                    } else if (t instanceof VampireBomberEntity bomber) {
+                        bomber.destroyByIntercept();
+                    } else {
+                        t.discard();
+                    }
+                }
+                sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 3, 0.45D, 0.45D, 0.45D, 0.0D);
+                sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 18, 0.6D, 0.6D, 0.6D, 0.12D);
+                sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                        SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.PLAYERS, 1.5F, 1.25F);
+                disconnectPilot("message.modern_warfare_core.fpv_intercept_kill");
+                this.discard();
+                return;
+            }
+        }
+
+        // Swept block raycast to prevent tunneling through thin blocks at boost speed (also catches Anti-Drone Nets)
         if (isArmed() && this.tickCount > 15 && preMoveSpeed >= IMPACT_DETONATE_SPEED) {
-            HitResult rayHit = this.level().clip(new ClipContext(
+            BlockHitResult rayHit = this.level().clip(new ClipContext(
                     preMovePos, preMovePos.add(preMoveMotion),
                     ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
             if (rayHit.getType() == HitResult.Type.BLOCK) {
+                if (this.level() instanceof ServerLevel sl
+                        && AntiDroneNetBlock.tryCatchDrone(sl, rayHit.getBlockPos(), this)) {
+                    disconnectPilot("message.modern_warfare_core.drone_caught_net");
+                    this.discard();
+                    return;
+                }
                 this.setPos(rayHit.getLocation().x, rayHit.getLocation().y, rayHit.getLocation().z);
                 explode(true);
                 return;
@@ -589,6 +677,14 @@ public class FpvDroneEntity extends Entity {
         }
 
         this.move(MoverType.SELF, preMoveMotion);
+
+        // Check anti-drone net entanglement at current position too
+        if (this.tickCount > 12 && this.level() instanceof ServerLevel sl
+                && AntiDroneNetBlock.tryCatchDrone(sl, this.blockPosition(), this)) {
+            disconnectPilot("message.modern_warfare_core.drone_caught_net");
+            this.discard();
+            return;
+        }
 
         // Swept entity impact detection
         if (isArmed() && this.tickCount > 12 && preMoveSpeed > 0.22D) {
@@ -679,8 +775,11 @@ public class FpvDroneEntity extends Entity {
 
     @Override
     public void remove(RemovalReason reason) {
-        if (!this.level().isClientSide && isPiloted()) {
-            setPiloted(false);
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel sl) {
+            if (isPiloted()) {
+                setPiloted(false);
+            }
+            DroneCameraChunkLoader.releaseByEntity(sl, this.getId());
         }
         super.remove(reason);
     }
@@ -696,6 +795,7 @@ public class FpvDroneEntity extends Entity {
         compound.putInt("Battery", getBattery());
         compound.putFloat("Health", this.health);
         compound.putBoolean("FiberOptic", isFiberOptic());
+        compound.putBoolean("Interceptor", isInterceptor());
         compound.putString("WarheadType", getWarheadType().name());
     }
 
@@ -718,6 +818,9 @@ public class FpvDroneEntity extends Entity {
         }
         if (compound.contains("FiberOptic")) {
             setFiberOptic(compound.getBoolean("FiberOptic"));
+        }
+        if (compound.contains("Interceptor")) {
+            setInterceptor(compound.getBoolean("Interceptor"));
         }
         if (compound.contains("WarheadType")) {
             setWarheadType(WarheadType.fromNameOrDefault(compound.getString("WarheadType"), WarheadType.SHAPED_CHARGE));

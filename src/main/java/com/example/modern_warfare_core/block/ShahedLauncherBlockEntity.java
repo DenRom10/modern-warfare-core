@@ -15,6 +15,7 @@ import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
 import com.example.modern_warfare_core.entity.ShahedDroneEntity;
 import com.example.modern_warfare_core.entity.SwitchbladeDroneEntity;
 import com.example.modern_warfare_core.entity.TrembitaMissileEntity;
+import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import com.example.modern_warfare_core.item.BoberItem;
 import com.example.modern_warfare_core.item.FpvDroneItem;
 import com.example.modern_warfare_core.item.GerberaItem;
@@ -87,7 +88,9 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
 
     @Override
     protected boolean requiresTargetForSlot(byte slotType) {
-        return slotType != SLOT_FPV && slotType != SLOT_FIBER_FPV && slotType != SLOT_RECON;
+        return slotType != SLOT_FPV && slotType != SLOT_FIBER_FPV
+                && slotType != SLOT_INTERCEPTOR_FPV && slotType != SLOT_VAMPIRE
+                && slotType != SLOT_RECON;
     }
 
     @Override
@@ -107,7 +110,11 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
         if (item instanceof Shahed131Item) return SLOT_SHAHED_131;
         if (item instanceof HaropItem) return SLOT_HAROP;
         if (item instanceof ShahedItem) return SLOT_PRIMARY;
-        if (item instanceof FpvDroneItem fpv) return fpv.isFiberOptic() ? SLOT_FIBER_FPV : SLOT_FPV;
+        if (item instanceof FpvDroneItem fpv) {
+            if (fpv.isInterceptor()) return SLOT_INTERCEPTOR_FPV;
+            return fpv.isFiberOptic() ? SLOT_FIBER_FPV : SLOT_FPV;
+        }
+        if (item == ModernWarfareCore.VAMPIRE_BOMBER_ITEM.get()) return SLOT_VAMPIRE;
         if (item == ModernWarfareCore.SWITCHBLADE_DRONE_ITEM.get()) return SLOT_SWITCHBLADE;
         if (item == ModernWarfareCore.BAYRAKTAR_DRONE_ITEM.get()) return SLOT_BAYRAKTAR;
         if (item == ModernWarfareCore.PALIANYTSIA_MISSILE_ITEM.get()) return SLOT_PALIANYTSIA;
@@ -132,6 +139,8 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
             case SLOT_TREMBITA -> new ItemStack(ModernWarfareCore.TREMBITA_MISSILE_ITEM.get());
             case SLOT_FPV -> new ItemStack(ModernWarfareCore.FPV_DRONE_ITEM.get());
             case SLOT_FIBER_FPV -> new ItemStack(ModernWarfareCore.FIBER_FPV_DRONE_ITEM.get());
+            case SLOT_INTERCEPTOR_FPV -> new ItemStack(ModernWarfareCore.INTERCEPTOR_FPV_ITEM.get());
+            case SLOT_VAMPIRE -> new ItemStack(ModernWarfareCore.VAMPIRE_BOMBER_ITEM.get());
             default -> new ItemStack(ModernWarfareCore.SHAHED_ITEM.get());
         };
     }
@@ -167,6 +176,8 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
             case SLOT_TREMBITA -> "TRM";
             case SLOT_FPV -> "FPV";
             case SLOT_FIBER_FPV -> "F-FPV";
+            case SLOT_INTERCEPTOR_FPV -> "FPV-I";
+            case SLOT_VAMPIRE -> "VMP";
             default -> "UAV";
         };
         return this.ammo + "/" + getMaxAmmo() + " " + tag;
@@ -194,6 +205,8 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
             case SLOT_TREMBITA -> "message.modern_warfare_core.trembita_missile_launcher_fired";
             case SLOT_FPV -> "message.modern_warfare_core.fpv_launcher_fired";
             case SLOT_FIBER_FPV -> "message.modern_warfare_core.fiber_fpv_launcher_fired";
+            case SLOT_INTERCEPTOR_FPV -> "message.modern_warfare_core.interceptor_fpv_launched";
+            case SLOT_VAMPIRE -> "message.modern_warfare_core.vampire_launched";
             default -> "message.modern_warfare_core.shahed_launched";
         };
     }
@@ -218,7 +231,8 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
             case SLOT_BAYRAKTAR -> 0.82F;
             case SLOT_PALIANYTSIA -> 1.26F;
             case SLOT_TREMBITA -> 1.42F;
-            case SLOT_FPV, SLOT_FIBER_FPV -> 1.72F;
+            case SLOT_FPV, SLOT_FIBER_FPV, SLOT_INTERCEPTOR_FPV -> 1.72F;
+            case SLOT_VAMPIRE -> 0.72F;
             default -> 0.96F;
         };
     }
@@ -240,11 +254,17 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
                 this.worldPosition.getY() + upOff,
                 this.worldPosition.getZ() + 0.5D + fwd.z * 0.65D + right.z * sideOff
         );
-        if (slotType == SLOT_FPV || slotType == SLOT_FIBER_FPV) {
-            FpvDroneEntity fpv = new FpvDroneEntity(level, launchPos.x, launchPos.y, launchPos.z, shooter);
-            fpv.setFiberOptic(slotType == SLOT_FIBER_FPV);
+        if (slotType == SLOT_FPV || slotType == SLOT_FIBER_FPV || slotType == SLOT_INTERCEPTOR_FPV) {
+            FpvDroneEntity fpv = new FpvDroneEntity(level, launchPos.x, launchPos.y, launchPos.z, shooter,
+                    slotType == SLOT_FIBER_FPV, slotType == SLOT_INTERCEPTOR_FPV, this.warheadType);
             fpv.setDeltaMovement(fwd.scale(0.45D).add(0.0D, 0.35D, 0.0D));
             return fpv;
+        }
+        if (slotType == SLOT_VAMPIRE) {
+            VampireBomberEntity vampire = new VampireBomberEntity(level, launchPos.x, launchPos.y + 0.35D, launchPos.z,
+                    shooter, this.warheadType);
+            vampire.setDeltaMovement(fwd.scale(0.22D).add(0.0D, 0.28D, 0.0D));
+            return vampire;
         }
         return switch (slotType) {
             case SLOT_SECONDARY -> new LancetDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.84D).add(0.0D, 0.54D, 0.0D));

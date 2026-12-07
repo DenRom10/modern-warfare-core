@@ -1,5 +1,9 @@
 package com.example.modern_warfare_core.block;
 
+import com.example.modern_warfare_core.block.AirRaidSirenBlockEntity;
+import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
+import com.example.modern_warfare_core.block.HowitzerBlockEntity;
+import com.example.modern_warfare_core.block.RadarStationBlockEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.SyncCommandNetworkPacket;
@@ -81,6 +85,39 @@ public class CommandCenterBlock extends Block {
                         AirDefenseTurretBlockEntity.getMaxPodAmmo(),
                         turret.getInterceptCount(),
                         turret.hasActiveTarget()
+                ));
+            } else if (be instanceof FlakTurretBlockEntity flak) {
+                turrets.add(new SyncCommandNetworkPacket.TurretEntry(
+                        nodePos,
+                        flak.getMode().ordinal(),
+                        flak.getAmmo(),
+                        FlakTurretBlockEntity.MAX_AMMO,
+                        flak.getInterceptCount(),
+                        flak.isActive()
+                ));
+            } else if (be instanceof HowitzerBlockEntity howitzer) {
+                BlockPos target = howitzer.getTargetBlockPos();
+                int busy = howitzer.getPendingFireTicks() > 0 ? -howitzer.getPendingFireTicks() : howitzer.getCooldownRemaining();
+                launchers.add(new SyncCommandNetworkPacket.LauncherEntry(
+                        nodePos,
+                        TacticalNetworkManager.NodeType.HOWITZER.ordinal(),
+                        howitzer.getShellCount(),
+                        HowitzerBlockEntity.MAX_SHELLS,
+                        busy,
+                        howitzer.hasTarget(),
+                        target != null ? target.getX() : 0,
+                        target != null ? target.getY() : 0,
+                        target != null ? target.getZ() : 0,
+                        0,
+                        howitzer.getWarheadType().ordinal()
+                ));
+            } else if (be instanceof RadarStationBlockEntity radar) {
+                supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
+                        nodePos, TacticalNetworkManager.NodeType.RADAR_STATION.ordinal(), radar.isActive(), radar.getTrackedContacts()
+                ));
+            } else if (be instanceof AirRaidSirenBlockEntity siren) {
+                supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
+                        nodePos, TacticalNetworkManager.NodeType.AIR_RAID_SIREN.ordinal(), siren.isAlarmActive(), 0
                 ));
             } else if (be instanceof MissileDepotBlockEntity depot) {
                 supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(

@@ -1,0 +1,23 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " E ",
+    " W ",
+    " R "
+  ],
+  "key": {
+    "E": {
+      "item": "minecraft:ender_eye"
+    },
+    "W": {
+      "item": "modern_warfare_core:shaped_charge_warhead"
+    },
+    "R": {
+      "item": "modern_warfare_core:cruise_missile"
+    }
+  },
+  "result": {
+    "item": "modern_warfare_core:harm_missile",
+    "count": 1
+  }
+}

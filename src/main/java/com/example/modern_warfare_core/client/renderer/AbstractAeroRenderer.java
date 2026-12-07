@@ -45,7 +45,9 @@ public abstract class AbstractAeroRenderer<T extends Entity, M extends EntityMod
         poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
         if (this.bankOnTurn) {
             float yawRate = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
-            float bank = Mth.clamp(-yawRate * 2.8F, -34.0F, 34.0F);
+            float targetBank = Mth.clamp(-yawRate * 4.2F, -38.0F, 38.0F);
+            float bank = com.example.modern_warfare_core.physics.AeroFlightSolver.getSmoothedBankRoll(
+                    entity.getId(), targetBank, 0.14F);
             poseStack.mulPose(Axis.ZP.rotationDegrees(bank));
         }
         poseStack.scale(-this.scale, -this.scale, this.scale);

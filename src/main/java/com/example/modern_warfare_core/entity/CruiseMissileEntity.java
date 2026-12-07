@@ -80,6 +80,7 @@ public class CruiseMissileEntity extends Projectile {
     private int routeIndex;
     private WarheadType warheadType;
     private boolean warheadExplicitlySet = false;
+    protected final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
@@ -113,7 +114,7 @@ public class CruiseMissileEntity extends Projectile {
         this.launchY = spawnPos.y;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
         this.setDeltaMovement(initialBoost.lengthSqr() > 1.0E-4D ? initialBoost : new Vec3(0.0D, 0.85D, 0.0D));
-        updateRotation();
+        AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
     }
 
     protected CruiseSpec getSpec() {
@@ -232,7 +233,8 @@ public class CruiseMissileEntity extends Projectile {
             BlockPos routePoint = this.routePoints.get(this.routeIndex);
             double dxWp = (routePoint.getX() + 0.5D) - this.getX();
             double dzWp = (routePoint.getZ() + 0.5D) - this.getZ();
-            if (dxWp * dxWp + dzWp * dzWp < 144.0D) {
+            double leadSqr = AeroFlightSolver.computeLeadTurnDistSqr(spec.cruiseSpeed(), spec.maxTurnRad());
+            if (dxWp * dxWp + dzWp * dzWp < leadSqr) {
                 this.routeIndex++;
             }
             if (this.routeIndex < this.routePoints.size()) {
@@ -270,42 +272,43 @@ public class CruiseMissileEntity extends Projectile {
             double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
             Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : new Vec3(0.0D, 0.0D, 1.0D);
 
-            if (this.tickCount < 11 && (followingWaypoint || horizDist > 26.0D)) {
-                // Phase 0: Booster ejection & pitch-over
+            if (this.tickCount < 13 && (followingWaypoint || horizDist > 26.0D)) {
+                // Phase 0: Smooth booster ejection & gradual pitch-over
                 this.entityData.set(DATA_PHASE, 0);
-                aimPoint = current.add(hDir.scale(10.0D)).add(0.0D, 15.0D, 0.0D);
+                aimPoint = current.add(hDir.scale(14.0D)).add(0.0D, 16.0D, 0.0D);
                 desiredSpeed = Math.max(1.08D, spec.cruiseSpeed() * 0.84D);
-                maxTurnRad = 0.19D;
-            } else if (followingWaypoint || horizDist > 38.0D) {
+                maxTurnRad = 0.16D;
+            } else if (followingWaypoint || horizDist > 42.0D) {
                 // Phase 1: 3-point TERCOM terrain-following nap-of-the-earth cruise
                 this.entityData.set(DATA_PHASE, 1);
                 double terrainY = AeroFlightSolver.sampleTerrainHeightAhead(
-                        this.level(), current, hDir, this.launchY, 14.0D, 28.0D, 46.0D);
+                        this.level(), current, hDir, this.launchY, 18.0D, 36.0D, 54.0D);
                 double cruiseY = Math.min(maxAlt, Math.max(
                         Math.max(this.launchY, activeTarget.y) + spec.cruiseAltAgl(),
                         terrainY + Math.max(11.0D, spec.cruiseAltAgl() - 1.5D)));
-                aimPoint = new Vec3(current.x + hDir.x * 26.0D, cruiseY, current.z + hDir.z * 26.0D);
+                aimPoint = new Vec3(current.x + hDir.x * 36.0D, cruiseY, current.z + hDir.z * 36.0D);
                 desiredSpeed = spec.cruiseSpeed();
                 maxTurnRad = spec.maxTurnRad();
-            } else if (spec.popUpHeight() > 0.0D && horizDist > 19.0D && current.y < activeTarget.y + spec.popUpHeight() - 4.0D) {
-                // Pop-up terminal bunt maneuver for steep top-attack impact angle
+            } else if (spec.popUpHeight() > 0.0D && horizDist > 22.0D && current.y < activeTarget.y + spec.popUpHeight() - 4.0D) {
+                // Smooth pop-up terminal bunt maneuver for steep top-attack impact angle
                 this.entityData.set(DATA_PHASE, 1);
                 double popupY = Math.min(maxAlt, activeTarget.y + spec.popUpHeight());
-                aimPoint = new Vec3(current.x + hDir.x * 18.0D, popupY, current.z + hDir.z * 18.0D);
+                aimPoint = new Vec3(current.x + hDir.x * 24.0D, popupY, current.z + hDir.z * 24.0D);
                 desiredSpeed = spec.cruiseSpeed() * 1.06D;
-                maxTurnRad = 0.25D;
+                maxTurnRad = 0.21D;
             } else {
                 // Phase 2: Steep terminal kinetic dive onto final target
                 this.entityData.set(DATA_PHASE, 2);
                 aimPoint = activeTarget;
                 desiredSpeed = spec.diveSpeed();
-                maxTurnRad = 0.31D;
+                maxTurnRad = 0.28D;
             }
 
-            Vec3 nextVel = AeroFlightSolver.stepFixedWing(
-                    this.level(), current, this.getDeltaMovement(), aimPoint,
-                    desiredSpeed, spec.supersonic() ? 0.21D : 0.175D,
-                    spec.supersonic() ? 0.011D : 0.015D, 0.94D, 0.036D, maxTurnRad, spec.windFactor());
+            Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                    this.turnState, this.level(), current, this.getDeltaMovement(), aimPoint,
+                    desiredSpeed, spec.supersonic() ? 0.20D : 0.165D,
+                    spec.supersonic() ? 0.011D : 0.015D, 0.94D, 0.036D, maxTurnRad, spec.windFactor(),
+                    getPhase() == 2 ? 0.30D : 0.19D);
             this.setDeltaMovement(nextVel);
 
             if (spec.pulsejet() && this.tickCount % 6 == 0 && this.level() instanceof ServerLevel sl) {
@@ -378,21 +381,7 @@ public class CruiseMissileEntity extends Projectile {
     }
 
     protected void updateRotation() {
-        Vec3 vel = this.getDeltaMovement();
-        if (vel.lengthSqr() > 1.0E-6D) {
-            double horiz = vel.horizontalDistance();
-            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
-            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
-            this.setYRot(yaw);
-            this.setXRot(pitch);
-            if (this.tickCount <= 1) {
-                this.yRotO = yaw;
-                this.xRotO = pitch;
-            } else {
-                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
-                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
-            }
-        }
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
     private void explode() {

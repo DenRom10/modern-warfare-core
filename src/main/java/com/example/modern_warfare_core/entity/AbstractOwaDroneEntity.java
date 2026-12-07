@@ -96,6 +96,8 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     protected WarheadType warheadType;
     protected boolean warheadExplicitlySet = false;
     protected boolean handLaunched = false;
+    protected int externalJamTicks = 0;
+    protected final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     protected final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
@@ -119,7 +121,11 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         this.launchY = spawnPos.y;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
         this.setDeltaMovement(initialBoost.lengthSqr() > 1.0E-4D ? initialBoost : new Vec3(0.0D, fallbackBoostY, 0.0D));
-        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
+        AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
+    }
+
+    public void applyExternalJam(int ticks) {
+        this.externalJamTicks = Math.max(this.externalJamTicks, ticks);
     }
 
     protected abstract AeroProfile getProfile();
@@ -311,11 +317,16 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         Vec3 activeTarget = usingDynamic ? dynamicTarget : this.finalTargetPos;
         boolean followingWaypoint = false;
 
+        if (this.externalJamTicks > 0) {
+            this.externalJamTicks--;
+        }
+
         if (!usingDynamic && this.routeIndex < this.routePoints.size()) {
             BlockPos wp = this.routePoints.get(this.routeIndex);
             double dxWp = (wp.getX() + 0.5D) - current.x;
             double dzWp = (wp.getZ() + 0.5D) - current.z;
-            if (dxWp * dxWp + dzWp * dzWp < 144.0D) {
+            double leadSqr = AeroFlightSolver.computeLeadTurnDistSqr(p.cruiseSpeed(), p.maxTurnRad());
+            if (dxWp * dxWp + dzWp * dzWp < leadSqr) {
                 this.routeIndex++;
             }
             if (this.routeIndex < this.routePoints.size()) {
@@ -367,51 +378,59 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                         Math.min(maxAlt, current.y + climbGain),
                         current.z + hDir.z * 16.0D
                 );
-                nextVel = AeroFlightSolver.stepFixedWing(
-                        sl, current, this.getDeltaMovement(), aimPoint,
-                        p.boostSpeed(), p.thrustAccel() * 1.25D, p.dragCoeff(),
-                        p.liftFactor(), p.gravity(), p.maxTurnRad() * 1.05D, p.windFactor());
+                nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                        this.turnState, sl, current, this.getDeltaMovement(), aimPoint,
+                        p.boostSpeed(), p.thrustAccel() * 1.20D, p.dragCoeff(),
+                        p.liftFactor(), p.gravity(), p.maxTurnRad() * 0.95D, p.windFactor(), 0.20D);
             } else if (usingDynamic && shouldUseProNavDive(sl)) {
                 // Phase 2 (SEAD): High-G True Proportional Navigation terminal dive onto RF emitter
                 this.entityData.set(DATA_PHASE, 2);
-                nextVel = AeroFlightSolver.stepProportionalNavigation(
-                        sl, current, this.getDeltaMovement(), activeTarget, Vec3.ZERO,
-                        ModConfig.COMMON.interceptorProNavGain.get() * 0.92D,
-                        0.46D, p.diveSpeed(), p.thrustAccel() * 1.45D,
-                        p.dragCoeff() * 0.85D, true, p.gravity() * 0.4D);
+                nextVel = AeroFlightSolver.stepProportionalNavigationSmooth(
+                        this.turnState, sl, current, this.getDeltaMovement(), activeTarget, Vec3.ZERO,
+                        ModConfig.COMMON.interceptorProNavGain.get() * 0.90D,
+                        0.42D, p.diveSpeed(), p.thrustAccel() * 1.38D,
+                        p.dragCoeff() * 0.85D, true, p.gravity() * 0.4D, 0.34D);
             } else if (!usingDynamic && (followingWaypoint || horizDist > p.diveRange())) {
-                // Phase 1: 3-point TERCOM terrain-following cruise (+ optional S-weave evasion)
+                // Phase 1: 3-point TERCOM terrain-following cruise (+ smooth S-weave evasion)
                 this.entityData.set(DATA_PHASE, 1);
                 double groundAhead = AeroFlightSolver.sampleTerrainHeightAhead(
-                        sl, current, hDir, this.launchY, 14.0D, 28.0D, 42.0D);
+                        sl, current, hDir, this.launchY, 16.0D, 32.0D, 48.0D);
                 double maxAlt = sl.getMaxBuildHeight() - 10.0D;
                 double safeCruiseY = Math.min(maxAlt,
                         Math.max(Math.max(this.launchY, activeTarget.y) + p.cruiseAgl(), groundAhead + p.cruiseAgl() * 0.88D));
 
                 double weaveX = 0.0D;
                 double weaveZ = 0.0D;
-                if (p.weaveAmp() > 0.01D && horizDist > p.diveRange() + 10.0D) {
-                    double offset = Math.sin(this.tickCount * p.weaveFreq() + (this.getId() & 7)) * p.weaveAmp();
+                if (p.weaveAmp() > 0.01D && horizDist > p.diveRange() + 12.0D) {
+                    double offset = Math.sin(this.tickCount * p.weaveFreq() * 0.72D + (this.getId() & 7)) * p.weaveAmp();
                     weaveX = -hDir.z * offset;
                     weaveZ = hDir.x * offset;
                 }
-                Vec3 aimPoint = new Vec3(current.x + hDir.x * 24.0D + weaveX, safeCruiseY, current.z + hDir.z * 24.0D + weaveZ);
-                nextVel = AeroFlightSolver.stepFixedWing(
-                        sl, current, this.getDeltaMovement(), aimPoint,
+                Vec3 aimPoint = new Vec3(current.x + hDir.x * 32.0D + weaveX, safeCruiseY, current.z + hDir.z * 32.0D + weaveZ);
+                nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                        this.turnState, sl, current, this.getDeltaMovement(), aimPoint,
                         p.cruiseSpeed(), p.thrustAccel(), p.dragCoeff(),
-                        p.liftFactor(), p.gravity(), p.maxTurnRad(), p.windFactor());
+                        p.liftFactor(), p.gravity(), p.maxTurnRad(), p.windFactor(), 0.18D);
             } else {
-                // Phase 2: Steep kinetic terminal dive
+                // Phase 2: Smooth kinetic terminal dive
                 this.entityData.set(DATA_PHASE, 2);
-                nextVel = AeroFlightSolver.stepFixedWing(
-                        sl, current, this.getDeltaMovement(), activeTarget,
-                        p.diveSpeed(), p.thrustAccel() * 1.25D, p.dragCoeff() * 0.82D,
-                        p.liftFactor() * 0.85D, p.gravity() * 1.15D, p.diveTurnRad(), p.windFactor() * 0.55D);
+                nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                        this.turnState, sl, current, this.getDeltaMovement(), activeTarget,
+                        p.diveSpeed(), p.thrustAccel() * 1.22D, p.dragCoeff() * 0.82D,
+                        p.liftFactor() * 0.85D, p.gravity() * 1.15D, p.diveTurnRad(), p.windFactor() * 0.55D, 0.28D);
+            }
+
+            // Handheld EW rifle jamming adds drift & gentle slow/sink
+            if (this.externalJamTicks > 0 && p.ewDriftFactor() > 0.02D) {
+                double jf = Math.min(1.0D, p.ewDriftFactor() * 1.35D);
+                double drift = Math.sin(this.tickCount * 0.28D + this.getId()) * 0.045D * jf;
+                Vec3 perp = new Vec3(-hDir.z, 0.0D, hDir.x);
+                nextVel = nextVel.scale(1.0D - 0.10D * jf).add(perp.scale(drift)).add(0.0D, -0.012D * jf, 0.0D);
             }
 
             // Damaged airframe instability: thrust loss, erratic aerodynamic wobble, slight sink
             if (damaged && ModConfig.COMMON.enableDamagedSpiral.get()) {
-                double wobble = Math.sin(this.tickCount * 0.48D + this.getId()) * 0.055D;
+                double wobble = Math.sin(this.tickCount * 0.36D + this.getId()) * 0.048D;
                 Vec3 perp = new Vec3(-hDir.z, 0.0D, hDir.x);
                 nextVel = nextVel.scale(0.92D).add(perp.scale(wobble)).add(0.0D, -0.022D, 0.0D);
             }

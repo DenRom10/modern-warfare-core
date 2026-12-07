@@ -75,6 +75,7 @@ public class BallisticMissileEntity extends Projectile {
     private float health;
     private WarheadType warheadType;
     private boolean warheadExplicitlySet = false;
+    private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
@@ -111,7 +112,7 @@ public class BallisticMissileEntity extends Projectile {
         this.totalHorizDist = Math.max(10.0D, Math.sqrt(dx * dx + dz * dz));
         double arcBoost = Mth.clamp(this.totalHorizDist * spec.apexFactor(), spec.apexMin(), spec.apexMax());
         this.apexAltitude = Math.min(315.0D, Math.max(spawnPos.y, targetPosition.y) + arcBoost);
-        updateRotation();
+        AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
     }
 
     protected BallisticSpec getSpec() {
@@ -271,9 +272,9 @@ public class BallisticMissileEntity extends Projectile {
                     );
                     double rho = AtmosphereModel.airDensity(current.y);
                     double thinAirBoost = spec.arcSpeed() + (1.0D - rho) * 0.68D;
-                    Vec3 nextVel = AeroFlightSolver.stepFixedWing(
-                            this.level(), current, this.getDeltaMovement(), aimPoint,
-                            thinAirBoost, 0.19D, 0.0085D, 0.88D, 0.048D, spec.quasiBallistic() ? 0.19D : 0.145D, 0.12D);
+                    Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                            this.turnState, this.level(), current, this.getDeltaMovement(), aimPoint,
+                            thinAirBoost, 0.18D, 0.0085D, 0.88D, 0.048D, spec.quasiBallistic() ? 0.17D : 0.13D, 0.12D, 0.18D);
                     this.setDeltaMovement(nextVel);
                 }
             } else {
@@ -283,9 +284,9 @@ public class BallisticMissileEntity extends Projectile {
                     this.targetPosition = this.targetPosition.lerp(drifted, Mth.clamp(spec.ewDriftFactor(), 0.0D, 1.0D));
                     this.gpsDriftApplied = true;
                 }
-                Vec3 nextVel = AeroFlightSolver.stepFixedWing(
-                        this.level(), current, this.getDeltaMovement(), this.targetPosition,
-                        spec.reentrySpeed(), 0.24D, 0.0075D, 0.75D, 0.072D, spec.quasiBallistic() ? 0.29D : 0.24D, 0.06D);
+                Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                        this.turnState, this.level(), current, this.getDeltaMovement(), this.targetPosition,
+                        spec.reentrySpeed(), 0.24D, 0.0075D, 0.75D, 0.072D, spec.quasiBallistic() ? 0.26D : 0.22D, 0.06D, 0.28D);
                 this.setDeltaMovement(nextVel);
 
                 if (this.tickCount % 18 == 0 && this.level() instanceof ServerLevel sl
@@ -353,21 +354,7 @@ public class BallisticMissileEntity extends Projectile {
     }
 
     protected void updateRotation() {
-        Vec3 vel = this.getDeltaMovement();
-        if (vel.lengthSqr() > 1.0E-6D) {
-            double horiz = vel.horizontalDistance();
-            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
-            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
-            this.setYRot(yaw);
-            this.setXRot(pitch);
-            if (this.tickCount <= 1) {
-                this.yRotO = yaw;
-                this.xRotO = pitch;
-            } else {
-                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
-                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
-            }
-        }
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
     private void explode() {

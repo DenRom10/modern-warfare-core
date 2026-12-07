@@ -2,8 +2,11 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.block.AntiDroneNetBlock;
+import com.example.modern_warfare_core.block.LandmineBlock;
 import com.example.modern_warfare_core.physics.AtmosphereModel;
 import com.example.modern_warfare_core.physics.BallisticsOverpressure;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
@@ -33,6 +36,7 @@ import javax.annotation.Nullable;
 public class ClusterBombletEntity extends Projectile {
     private float splashDamage = 13.0F;
     private float blastPower = 2.0F;
+    private boolean deployMine = false;
 
     public ClusterBombletEntity(EntityType<? extends ClusterBombletEntity> type, Level level) {
         super(type, level);
@@ -46,6 +50,10 @@ public class ClusterBombletEntity extends Projectile {
         this.setDeltaMovement(velocity);
         this.blastPower = blastPower;
         this.splashDamage = splashDamage;
+    }
+
+    public void setDeployMine(boolean deployMine) {
+        this.deployMine = deployMine;
     }
 
     @Override
@@ -108,6 +116,19 @@ public class ClusterBombletEntity extends Projectile {
     @Override
     protected void onHitBlock(BlockHitResult result) {
         super.onHitBlock(result);
+        if (this.level() instanceof ServerLevel sl) {
+            if (AntiDroneNetBlock.tryCatchDrone(sl, result.getBlockPos(), this)) {
+                this.discard();
+                return;
+            }
+            if (this.deployMine) {
+                BlockPos placeAt = result.getBlockPos().relative(result.getDirection());
+                if (LandmineBlock.tryPlantMine(sl, placeAt, this.getOwner() != null ? this.getOwner().getUUID() : null)) {
+                    this.discard();
+                    return;
+                }
+            }
+        }
         this.setPos(result.getLocation().x, result.getLocation().y + 0.1D, result.getLocation().z);
         detonate();
     }
@@ -157,6 +178,7 @@ public class ClusterBombletEntity extends Projectile {
         super.addAdditionalSaveData(tag);
         tag.putFloat("BlastPower", this.blastPower);
         tag.putFloat("SplashDamage", this.splashDamage);
+        tag.putBoolean("DeployMine", this.deployMine);
     }
 
     @Override
@@ -164,6 +186,7 @@ public class ClusterBombletEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         if (tag.contains("BlastPower")) this.blastPower = tag.getFloat("BlastPower");
         if (tag.contains("SplashDamage")) this.splashDamage = tag.getFloat("SplashDamage");
+        this.deployMine = tag.getBoolean("DeployMine");
     }
 
     @Override

@@ -41,6 +41,7 @@ public class InterceptorProjectileEntity extends Projectile {
     @Nullable
     private UUID ownerUUID;
     private boolean allAirMode = false;
+    private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
 
     private int lerpSteps;
     private double lerpX;
@@ -97,21 +98,7 @@ public class InterceptorProjectileEntity extends Projectile {
     }
 
     public void updateRotationFromVelocity() {
-        Vec3 vel = this.getDeltaMovement();
-        if (vel.lengthSqr() > 1.0E-6D) {
-            double horiz = vel.horizontalDistance();
-            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
-            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
-            this.setYRot(yaw);
-            this.setXRot(pitch);
-            if (this.tickCount <= 1) {
-                this.yRotO = yaw;
-                this.xRotO = pitch;
-            } else {
-                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
-                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
-            }
-        }
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
     @Override
@@ -187,12 +174,12 @@ public class InterceptorProjectileEntity extends Projectile {
                 return;
             }
 
-            // High-G True 3D Proportional Navigation (32G equivalent ceiling scaled by air density)
-            double maxAccelG = motorBurning ? 0.92D : 0.62D;
-            Vec3 nextVel = AeroFlightSolver.stepProportionalNavigation(
-                    this.level(), currentPos, curVel, targetCenter, targetVel,
+            // High-G True 3D Proportional Navigation with smooth fin actuator lag
+            double maxAccelG = motorBurning ? 0.88D : 0.60D;
+            Vec3 nextVel = AeroFlightSolver.stepProportionalNavigationSmooth(
+                    this.turnState, this.level(), currentPos, curVel, targetCenter, targetVel,
                     navGain, maxAccelG, motorTargetSpeed, motorAccel,
-                    0.012D, motorBurning, 0.014D);
+                    0.012D, motorBurning, 0.014D, 0.44D);
             this.setDeltaMovement(nextVel);
         } else {
             AABB proximity = this.getBoundingBox().inflate(PROXIMITY_FUSE_RADIUS);
@@ -262,6 +249,9 @@ public class InterceptorProjectileEntity extends Projectile {
         if (hit instanceof FpvDroneEntity drone) {
             // Non-destructive mid-air intercept so base blocks are preserved
             drone.destroyByIntercept();
+            interceptedThreat = true;
+        } else if (hit instanceof VampireBomberEntity bomber) {
+            bomber.destroyByIntercept();
             interceptedThreat = true;
         } else if (hit != null && TargetClassifier.isAirThreat(hit)) {
             hit.discard();

@@ -59,25 +59,29 @@ public class CommandCenterScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        // Global action bar
+        // Global action bar (5 buttons including TOT Swarm)
         int btnY = top + 24;
-        int btnW = (panelW - 28) / 4;
+        int btnW = (panelW - 32) / 5;
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.salvo"),
                         b -> sendAction(CommandCenterActionPacket.Action.SALVO_ALL, BlockPos.ZERO))
-                .bounds(left + 8, btnY, btnW, 18).build());
+                .bounds(left + 6, btnY, btnW, 18).build());
+        addRenderableWidget(Button.builder(
+                        Component.translatable("screen.modern_warfare_core.command_center.tot"),
+                        b -> sendAction(CommandCenterActionPacket.Action.SALVO_TOT, BlockPos.ZERO))
+                .bounds(left + 10 + btnW, btnY, btnW, 18).build());
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.upload_gps"),
                         b -> sendAction(CommandCenterActionPacket.Action.UPLOAD_GPS_ALL, BlockPos.ZERO))
-                .bounds(left + 12 + btnW, btnY, btnW, 18).build());
+                .bounds(left + 14 + btnW * 2, btnY, btnW, 18).build());
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.sync_sam"),
                         b -> sendAction(CommandCenterActionPacket.Action.CYCLE_ALL_TURRETS, BlockPos.ZERO))
-                .bounds(left + 16 + btnW * 2, btnY, btnW, 18).build());
+                .bounds(left + 18 + btnW * 3, btnY, btnW, 18).build());
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.resupply"),
                         b -> sendAction(CommandCenterActionPacket.Action.RESUPPLY_DEPOTS, BlockPos.ZERO))
-                .bounds(left + 20 + btnW * 3, btnY, btnW, 18).build());
+                .bounds(left + 22 + btnW * 4, btnY, btnW, 18).build());
 
         // Column split
         int colW = (panelW - 24) / 2;
@@ -156,7 +160,8 @@ public class CommandCenterScreen extends Screen {
                     ? nodeTypes[entry.nodeTypeOrdinal()] : TacticalNetworkManager.NodeType.DEPOT;
             if (nt == TacticalNetworkManager.NodeType.EW_JAMMER
                     || nt == TacticalNetworkManager.NodeType.FPV_REPEATER
-                    || nt == TacticalNetworkManager.NodeType.SIGINT_STATION) {
+                    || nt == TacticalNetworkManager.NodeType.SIGINT_STATION
+                    || nt == TacticalNetworkManager.NodeType.RADAR_STATION) {
                 int rowY = supportTop + i * 20;
                 addRenderableWidget(Button.builder(
                                 Component.translatable(entry.active()

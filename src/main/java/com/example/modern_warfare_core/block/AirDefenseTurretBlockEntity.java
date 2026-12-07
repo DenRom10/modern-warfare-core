@@ -246,8 +246,10 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             return;
         }
 
+        boolean radarBoosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, be.ownerUUID);
+        double effectiveRadius = radarBoosted ? getScanRadius() * RadarStationBlockEntity.RANGE_MULTIPLIER : getScanRadius();
         Vec3 turretEye = new Vec3(pos.getX() + 0.5D, pos.getY() + 0.95D, pos.getZ() + 0.5D);
-        AABB searchBox = new AABB(pos).inflate(getScanRadius());
+        AABB searchBox = new AABB(pos).inflate(effectiveRadius);
         List<Entity> candidates = level.getEntitiesOfClass(Entity.class, searchBox,
                 e -> be.isValidTarget(level, turretEye, e));
 
@@ -279,7 +281,8 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
 
         boolean alreadyTracked = be.engagedTargets.containsKey(target.getUUID());
         if (!alreadyTracked && be.fireCooldown <= 0 && be.ammoInPod > 0) {
-            be.fireCooldown = ModConfig.COMMON.turretFireCooldown.get();
+            int baseCd = ModConfig.COMMON.turretFireCooldown.get();
+            be.fireCooldown = radarBoosted ? Math.max(4, (int) Math.round(baseCd * 0.80D)) : baseCd;
             be.ammoInPod--;
             be.engagedTargets.put(target.getUUID(), now + 24L);
 

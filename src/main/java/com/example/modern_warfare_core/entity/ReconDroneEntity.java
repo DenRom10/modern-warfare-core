@@ -3,12 +3,13 @@ package com.example.modern_warfare_core.entity;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
+import com.example.modern_warfare_core.block.HowitzerBlockEntity;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.StartFpvControlPacket;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
-import com.example.modern_warfare_core.physics.AtmosphereModel;
+import com.example.modern_warfare_core.world.DroneCameraChunkLoader;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.ChatFormatting;
@@ -111,7 +112,7 @@ public class ReconDroneEntity extends Projectile {
 
     private float health = 14.0F;
     private double orbitAngle = 0.0D;
-    private double orbitRadius = 38.0D;
+    private double orbitRadius = 54.0D;
     private boolean inputForward;
     private boolean inputBackward;
     private boolean inputLeft;
@@ -121,9 +122,14 @@ public class ReconDroneEntity extends Projectile {
     private boolean inputBoost;
     private float pilotYaw;
     private float flightYaw;
+    private float currentYawRate = 0.0F;
+    private double currentVertCmd = 0.0D;
     private int climbTicks = 0;
     private boolean groundedDepleted = false;
     private int pilotInputTimeout = 0;
+    private int externalJamTicks = 0;
+    @Nullable
+    private UUID activeViewerUUID;
     @Nullable
     private UUID trackedEntityId;
     @Nullable
@@ -132,6 +138,7 @@ public class ReconDroneEntity extends Projectile {
     private BlockPos manualGroundLock;
     private int manualLockTimer = 0;
     private int lastSyncedLauncherCount = 0;
+    private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     // Client camera state flag (do not overwrite rotation from server while locally aiming gimbal)
@@ -164,7 +171,7 @@ public class ReconDroneEntity extends Projectile {
         Vec3 initVel = launchDir.scale(0.72D).add(0.0D, 0.52D, 0.0D);
         this.setDeltaMovement(initVel);
         initClimbProfile(level, spawnPos, initVel);
-        updateRotation();
+        AeroFlightSolver.updateAeroRotationImmediate(this, initVel);
     }
 
     public ReconDroneEntity(Level level, @Nullable Entity owner, Vec3 spawnPos, Vec3 targetPos, Vec3 initialBoost) {
@@ -172,8 +179,12 @@ public class ReconDroneEntity extends Projectile {
         if (initialBoost != null && initialBoost.lengthSqr() > 1.0E-4D) {
             this.setDeltaMovement(initialBoost);
             initClimbProfile(level, spawnPos, initialBoost);
-            updateRotation();
+            AeroFlightSolver.updateAeroRotationImmediate(this, initialBoost);
         }
+    }
+
+    public void applyExternalJam(int ticks) {
+        this.externalJamTicks = Math.max(this.externalJamTicks, ticks);
     }
 
     private void initClimbProfile(Level level, Vec3 spawnPos, Vec3 initialVel) {
@@ -329,6 +340,7 @@ public class ReconDroneEntity extends Projectile {
     public void applyPilotInputs(ServerPlayer player, boolean forward, boolean backward, boolean left, boolean right,
                                  boolean up, boolean down, boolean boost, float yawDeg, float pitchDeg) {
         if (!isOwnedBy(player) || getBattery() <= 0) return;
+        this.activeViewerUUID = player.getUUID();
         this.entityData.set(DATA_VIEWED, true);
         this.pilotYaw = Mth.wrapDegrees(yawDeg);
 
@@ -373,6 +385,16 @@ public class ReconDroneEntity extends Projectile {
             this.inputDown = false;
             this.inputBoost = false;
             this.pilotInputTimeout = 0;
+            this.currentYawRate *= 0.4F;
+            if (!this.level().isClientSide && this.level() instanceof ServerLevel sl) {
+                UUID vid = this.activeViewerUUID != null ? this.activeViewerUUID : getSyncedOwnerUUID();
+                if (vid != null && sl.getPlayerByUUID(vid) instanceof ServerPlayer sp) {
+                    DroneCameraChunkLoader.releasePlayer(sp);
+                } else {
+                    DroneCameraChunkLoader.releaseByEntity(sl, this.getId());
+                }
+            }
+            this.activeViewerUUID = null;
             if (isManualPilotMode()) {
                 setManualPilotMode(false);
             }
@@ -384,7 +406,9 @@ public class ReconDroneEntity extends Projectile {
     }
 
     public void startViewing(ServerPlayer player) {
+        this.activeViewerUUID = player.getUUID();
         this.entityData.set(DATA_VIEWED, true);
+        DroneCameraChunkLoader.updateCameraChunks(player, this);
         NetworkHandler.INSTANCE.send(
                 PacketDistributor.PLAYER.with(() -> player),
                 new StartFpvControlPacket(this.getId(), true)
@@ -566,14 +590,18 @@ public class ReconDroneEntity extends Projectile {
 
     @Override
     public void remove(RemovalReason reason) {
-        if (!this.level().isClientSide && isViewed()) {
-            UUID ownerId = getSyncedOwnerUUID();
-            if (ownerId != null && this.level().getPlayerByUUID(ownerId) instanceof ServerPlayer sp) {
-                NetworkHandler.INSTANCE.send(
-                        PacketDistributor.PLAYER.with(() -> sp),
-                        new StartFpvControlPacket(this.getId(), false)
-                );
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel sl) {
+            if (isViewed()) {
+                UUID vid = this.activeViewerUUID != null ? this.activeViewerUUID : getSyncedOwnerUUID();
+                if (vid != null && sl.getPlayerByUUID(vid) instanceof ServerPlayer sp) {
+                    NetworkHandler.INSTANCE.send(
+                            PacketDistributor.PLAYER.with(() -> sp),
+                            new StartFpvControlPacket(this.getId(), false)
+                    );
+                    DroneCameraChunkLoader.releasePlayer(sp);
+                }
             }
+            DroneCameraChunkLoader.releaseByEntity(sl, this.getId());
         }
         this.chunkLoader.release(this);
         super.remove(reason);
@@ -637,6 +665,18 @@ public class ReconDroneEntity extends Projectile {
         }
 
         this.chunkLoader.update(this);
+
+        // Stream chunks around Recon UAV to the viewing operator so the map loads far beyond body render distance
+        if (isViewed() && this.level() instanceof ServerLevel sl) {
+            UUID vid = this.activeViewerUUID != null ? this.activeViewerUUID : getSyncedOwnerUUID();
+            if (vid != null && sl.getPlayerByUUID(vid) instanceof ServerPlayer sp && sp.isAlive()) {
+                DroneCameraChunkLoader.updateCameraChunks(sp, this);
+            }
+        }
+
+        if (this.externalJamTicks > 0) {
+            this.externalJamTicks--;
+        }
 
         if (this.manualLockTimer > 0) {
             this.manualLockTimer--;
@@ -733,13 +773,13 @@ public class ReconDroneEntity extends Projectile {
                 }
             }
 
-            Vec3 nextVel = AeroFlightSolver.stepFixedWing(
-                    this.level(), current, curVel, climbAim,
-                    CLIMB_SPEED, 0.14D, 0.012D, 1.0D, 0.018D, 0.16D, 0.25D);
-            // Guarantee brisk positive climb rate while clearing ground
-            double minClimbVy = hitCeiling ? 0.0D : Math.min(0.46D, Math.max(0.24D, (dynamicTargetY - current.y) * 0.055D));
+            Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                    this.turnState, this.level(), current, curVel, climbAim,
+                    CLIMB_SPEED, 0.12D, 0.012D, 1.0D, 0.018D, 0.14D, 0.25D, 0.18D);
+            // Guarantee smooth positive climb rate while clearing ground
+            double minClimbVy = hitCeiling ? 0.0D : Math.min(0.42D, Math.max(0.22D, (dynamicTargetY - current.y) * 0.048D));
             if (nextVel.y < minClimbVy) {
-                nextVel = new Vec3(nextVel.x, Mth.lerp(0.35D, nextVel.y, minClimbVy), nextVel.z);
+                nextVel = new Vec3(nextVel.x, Mth.lerp(0.22D, nextVel.y, minClimbVy), nextVel.z);
             }
             this.setDeltaMovement(nextVel);
             syncFlightHeadingFromVelocity();
@@ -776,17 +816,16 @@ public class ReconDroneEntity extends Projectile {
                 this.inputBoost = false;
             }
 
-            // Continuous fixed-wing flight: NEVER stops or hovers!
-            // A/D bank-turn aircraft heading independently of the optical gimbal camera.
-            // Holding W without A/D gently steers aircraft heading toward the camera look yaw + speeds up.
-            float turnRate = this.inputBoost ? 5.1F : 4.3F;
+            // Continuous fixed-wing flight with realistic roll-in / roll-out yaw-rate inertia (NEVER snaps!)
+            float maxYawRate = this.inputBoost ? 2.85F : 2.25F;
+            float targetYawRate = 0.0F;
             if (this.inputLeft && !this.inputRight) {
-                this.flightYaw = Mth.wrapDegrees(this.flightYaw - turnRate);
+                targetYawRate = -maxYawRate;
             } else if (this.inputRight && !this.inputLeft) {
-                this.flightYaw = Mth.wrapDegrees(this.flightYaw + turnRate);
+                targetYawRate = maxYawRate;
             } else if (this.inputForward) {
                 float yawDiff = Mth.wrapDegrees(this.pilotYaw - this.flightYaw);
-                this.flightYaw = Mth.wrapDegrees(this.flightYaw + Mth.clamp(yawDiff, -3.2F, 3.2F));
+                targetYawRate = Mth.clamp(yawDiff * 0.085F, -1.95F, 1.95F);
             }
 
             // Smoothly bank back inward when approaching the 512m datalink edge
@@ -796,13 +835,20 @@ public class ReconDroneEntity extends Projectile {
                 double dxOwner = ownerPlayer.getX() - current.x;
                 double dzOwner = ownerPlayer.getZ() - current.z;
                 double horizDistSqr = dxOwner * dxOwner + dzOwner * dzOwner;
-                double softEdge = LINK_RANGE - 34.0D;
+                double softEdge = LINK_RANGE - 42.0D;
                 if (horizDistSqr > softEdge * softEdge) {
                     float toOwnerYaw = (float) (Mth.atan2(-dxOwner, dzOwner) * (180.0D / Math.PI));
                     float diff = Mth.wrapDegrees(toOwnerYaw - this.flightYaw);
-                    this.flightYaw = Mth.wrapDegrees(this.flightYaw + Mth.clamp(diff, -5.8F, 5.8F));
+                    targetYawRate = Mth.clamp(diff * 0.12F, -3.2F, 3.2F);
                 }
             }
+
+            if (this.externalJamTicks > 0) {
+                targetYawRate += (this.random.nextFloat() - 0.5F) * 2.4F;
+            }
+
+            this.currentYawRate = Mth.lerp(0.14F, this.currentYawRate, targetYawRate);
+            this.flightYaw = Mth.wrapDegrees(this.flightYaw + this.currentYawRate);
 
             double desiredSpeed;
             if (this.inputBoost) {
@@ -820,22 +866,26 @@ public class ReconDroneEntity extends Projectile {
 
             // Multi-point TERCOM terrain floor protection so looking through 10x optics never crashes into hills
             double groundAhead = AeroFlightSolver.sampleTerrainHeightAhead(
-                    this.level(), current, fwd, current.y - 12.0D, 10.0D, 22.0D, 36.0D);
+                    this.level(), current, fwd, current.y - 12.0D, 12.0D, 26.0D, 42.0D);
             double minSafeY = groundAhead + 10.0D;
 
-            double vertAxis = (this.inputUp ? 1.0D : 0.0D) - (this.inputDown ? 1.0D : 0.0D);
-            double lookAhead = 28.0D;
-            double desiredAimY = current.y + vertAxis * (this.inputBoost ? 14.0D : 10.5D);
+            double rawVert = (this.inputUp ? 1.0D : 0.0D) - (this.inputDown ? 1.0D : 0.0D);
+            if (this.externalJamTicks > 0) {
+                rawVert = Math.min(rawVert, -0.55D);
+            }
+            this.currentVertCmd = Mth.lerp(0.14D, this.currentVertCmd, rawVert);
+            double lookAhead = 34.0D;
+            double desiredAimY = current.y + this.currentVertCmd * (this.inputBoost ? 13.0D : 10.0D);
             if (desiredAimY < minSafeY) {
-                desiredAimY = minSafeY + Math.max(0.0D, (minSafeY - current.y) * 0.45D);
+                desiredAimY = minSafeY + Math.max(0.0D, (minSafeY - current.y) * 0.40D);
             } else if (desiredAimY > maxAlt) {
                 desiredAimY = maxAlt;
             }
 
             Vec3 aimPoint = new Vec3(current.x + fwd.x * lookAhead, desiredAimY, current.z + fwd.z * lookAhead);
-            Vec3 nextVel = AeroFlightSolver.stepFixedWing(
-                    this.level(), current, curVel, aimPoint,
-                    desiredSpeed, 0.13D, 0.013D, 0.99D, 0.020D, 0.18D, 0.24D);
+            Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                    this.turnState, this.level(), current, curVel, aimPoint,
+                    desiredSpeed, 0.11D, 0.013D, 0.99D, 0.020D, 0.16D, 0.24D, 0.18D);
 
             // Prevent stalling below minimum forward airspeed
             double hSpd = nextVel.horizontalDistance();
@@ -844,9 +894,9 @@ public class ReconDroneEntity extends Projectile {
                 nextVel = new Vec3(fwd.x * targetH, nextVel.y, fwd.z * targetH);
             }
             if (current.y < minSafeY && nextVel.y < 0.16D) {
-                nextVel = new Vec3(nextVel.x, Math.min(0.42D, (minSafeY - current.y) * 0.14D), nextVel.z);
+                nextVel = new Vec3(nextVel.x, Mth.lerp(0.25D, nextVel.y, Math.min(0.38D, (minSafeY - current.y) * 0.12D)), nextVel.z);
             } else if (current.y > maxAlt && nextVel.y > 0.0D) {
-                nextVel = new Vec3(nextVel.x, -0.14D, nextVel.z);
+                nextVel = new Vec3(nextVel.x, Mth.lerp(0.25D, nextVel.y, -0.12D), nextVel.z);
             }
 
             this.setDeltaMovement(nextVel);
@@ -859,21 +909,25 @@ public class ReconDroneEntity extends Projectile {
                 setOrbitCenter(new BlockPos(this.blockPosition().getX(), gy, this.blockPosition().getZ()));
             }
         } else {
+            this.currentYawRate = Mth.lerp(0.15F, this.currentYawRate, 0.0F);
             Vec3 horizHeading = curVel.horizontalDistanceSqr() > 1.0E-4D ? curVel : new Vec3(1.0D, 0.0D, 0.0D);
             double groundY = AeroFlightSolver.sampleTerrainHeightAhead(
-                    this.level(), current, horizHeading, center.getY(), 16.0D, 32.0D);
-            // High-altitude thermal soaring oscillation (+-2.2m gentle wave)
-            double thermalWave = Math.sin(this.tickCount * 0.035D) * 2.2D;
+                    this.level(), current, horizHeading, center.getY(), 18.0D, 36.0D);
+            // Wide graceful high-altitude thermal soaring circle
+            double thermalWave = Math.sin(this.tickCount * 0.028D) * 2.2D;
             double cruiseY = Math.min(maxAlt - 2.0D, Math.max(center.getY() + 42.0D, groundY + 38.0D) + thermalWave);
+            if (this.externalJamTicks > 0) {
+                cruiseY = Math.max(groundY + 12.0D, current.y - 3.5D);
+            }
 
-            this.orbitAngle = (this.orbitAngle + 0.020D) % (Math.PI * 2.0D);
+            this.orbitAngle = (this.orbitAngle + 0.014D) % (Math.PI * 2.0D);
             double desiredX = center.getX() + 0.5D + Math.cos(this.orbitAngle) * this.orbitRadius;
             double desiredZ = center.getZ() + 0.5D + Math.sin(this.orbitAngle) * this.orbitRadius;
             Vec3 desiredPos = new Vec3(desiredX, cruiseY, desiredZ);
 
-            Vec3 nextVel = AeroFlightSolver.stepFixedWing(
-                    this.level(), current, curVel, desiredPos,
-                    CRUISE_SPEED, 0.095D, 0.014D, 0.98D, 0.024D, 0.14D, 0.42D);
+            Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                    this.turnState, this.level(), current, curVel, desiredPos,
+                    CRUISE_SPEED, 0.088D, 0.014D, 0.98D, 0.024D, 0.13D, 0.36D, 0.15D);
             this.setDeltaMovement(nextVel);
             syncFlightHeadingFromVelocity();
         }
@@ -1039,7 +1093,8 @@ public class ReconDroneEntity extends Projectile {
             TacticalNetworkManager.NodeType type = entry.getValue();
             if (type != TacticalNetworkManager.NodeType.CRUISE_LAUNCHER
                     && type != TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER
-                    && type != TacticalNetworkManager.NodeType.SHAHED_LAUNCHER) {
+                    && type != TacticalNetworkManager.NodeType.SHAHED_LAUNCHER
+                    && type != TacticalNetworkManager.NodeType.HOWITZER) {
                 continue;
             }
             BlockEntity be = sl.getBlockEntity(entry.getKey());
@@ -1047,6 +1102,12 @@ public class ReconDroneEntity extends Projectile {
                 boolean friendly = launcher.getOwnerUUID() == null
                         || TargetClassifier.isOwnerFriendly(sl, launcher.getOwnerUUID(), ownerId);
                 if (friendly && launcher.setReconTarget(targetPos, ownerId)) {
+                    updated++;
+                }
+            } else if (be instanceof HowitzerBlockEntity howitzer) {
+                boolean friendly = howitzer.getOwnerUUID() == null
+                        || TargetClassifier.isOwnerFriendly(sl, howitzer.getOwnerUUID(), ownerId);
+                if (friendly && howitzer.setReconTarget(targetPos, ownerId)) {
                     updated++;
                 }
             }
@@ -1069,21 +1130,7 @@ public class ReconDroneEntity extends Projectile {
     }
 
     protected void updateRotation() {
-        Vec3 vel = this.getDeltaMovement();
-        if (vel.lengthSqr() > 1.0E-6D) {
-            double horiz = vel.horizontalDistance();
-            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
-            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
-            this.setYRot(yaw);
-            this.setXRot(pitch);
-            if (this.tickCount <= 1) {
-                this.yRotO = yaw;
-                this.xRotO = pitch;
-            } else {
-                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
-                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
-            }
-        }
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
     @Override

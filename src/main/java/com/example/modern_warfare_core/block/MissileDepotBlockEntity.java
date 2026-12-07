@@ -68,7 +68,12 @@ public class MissileDepotBlockEntity extends BlockEntity implements MenuProvider
                 || item instanceof GlideBombItem
                 || item instanceof AirstrikeMarkerItem
                 || item instanceof AtgmMissileItem
-                || item instanceof WarheadItem;
+                || item instanceof WarheadItem
+                || item == ModernWarfareCore.FLAK_AMMO_BOX_ITEM.get()
+                || item == ModernWarfareCore.MANPADS_MISSILE_ITEM.get()
+                || item == ModernWarfareCore.ARTILLERY_SHELL_ITEM.get()
+                || item == ModernWarfareCore.MINE_ARTILLERY_SHELL_ITEM.get()
+                || item == ModernWarfareCore.LANDMINE_ITEM.get();
     }
 
     public ItemStackHandler getInventory() {
@@ -155,6 +160,42 @@ public class MissileDepotBlockEntity extends BlockEntity implements MenuProvider
         for (BlockPos check : BlockPos.betweenClosed(min, max)) {
             if (!serverLevel.isLoaded(check)) continue;
             BlockEntity blockEntity = serverLevel.getBlockEntity(check);
+            if (blockEntity instanceof FlakTurretBlockEntity flak) {
+                if (flak.getAmmo() < FlakTurretBlockEntity.MAX_AMMO) {
+                    for (int s = 0; s < this.inventory.getSlots(); s++) {
+                        ItemStack st = this.inventory.getStackInSlot(s);
+                        if (!st.isEmpty() && st.getItem() == ModernWarfareCore.FLAK_AMMO_BOX_ITEM.get()) {
+                            if (flak.tryAddAmmo(FlakTurretBlockEntity.AMMO_BOX_REFILL)) {
+                                this.inventory.extractItem(s, 1, false);
+                                transferred++;
+                                serverLevel.sendParticles(ParticleTypes.SMOKE,
+                                        check.getX() + 0.5D, check.getY() + 1.1D, check.getZ() + 0.5D,
+                                        4, 0.15D, 0.15D, 0.15D, 0.01D);
+                                break;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+            if (blockEntity instanceof HowitzerBlockEntity howitzer) {
+                if (howitzer.getShellCount() < HowitzerBlockEntity.MAX_SHELLS) {
+                    for (int s = 0; s < this.inventory.getSlots(); s++) {
+                        ItemStack st = this.inventory.getStackInSlot(s);
+                        if (!st.isEmpty() && howitzer.canAcceptShell(st)) {
+                            if (howitzer.tryLoadShell(st)) {
+                                this.inventory.extractItem(s, 1, false);
+                                transferred++;
+                                serverLevel.sendParticles(ParticleTypes.SMOKE,
+                                        check.getX() + 0.5D, check.getY() + 1.1D, check.getZ() + 0.5D,
+                                        4, 0.15D, 0.15D, 0.15D, 0.01D);
+                                break;
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
             if (!(blockEntity instanceof AbstractStrategicLauncherBlockEntity launcher)) continue;
 
             // 1. Transfer matching missile/drone ammo

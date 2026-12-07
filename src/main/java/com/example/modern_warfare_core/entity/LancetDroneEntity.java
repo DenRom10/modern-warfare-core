@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.block.AntiDroneNetBlock;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
@@ -72,6 +73,8 @@ public class LancetDroneEntity extends Projectile {
     private final List<BlockPos> routePoints = new ArrayList<>(8);
     private int routeIndex;
     private WarheadType warheadType = WarheadType.SHAPED_CHARGE;
+    private int externalJamTicks = 0;
+    private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
@@ -122,6 +125,11 @@ public class LancetDroneEntity extends Projectile {
 
     public int getPhase() {
         return this.entityData.get(DATA_PHASE);
+    }
+
+    public void applyExternalJam(int ticks) {
+        this.externalJamTicks = Math.max(this.externalJamTicks, ticks);
+        this.lockedTargetId = null;
     }
 
     @Override
@@ -203,11 +211,16 @@ public class LancetDroneEntity extends Projectile {
 
         Vec3 activeTarget = this.finalTargetPos;
         boolean followingWaypoint = false;
+        if (this.externalJamTicks > 0) {
+            this.externalJamTicks--;
+        }
+
         if (this.routeIndex < this.routePoints.size()) {
             BlockPos wp = this.routePoints.get(this.routeIndex);
             double dxWp = (wp.getX() + 0.5D) - this.getX();
             double dzWp = (wp.getZ() + 0.5D) - this.getZ();
-            if (dxWp * dxWp + dzWp * dzWp < 121.0D) {
+            double leadSqr = AeroFlightSolver.computeLeadTurnDistSqr(CRUISE_SPEED, 0.22D);
+            if (dxWp * dxWp + dzWp * dzWp < leadSqr) {
                 this.routeIndex++;
             }
             if (this.routeIndex < this.routePoints.size()) {
@@ -258,30 +271,33 @@ public class LancetDroneEntity extends Projectile {
                 // Phase 0: Pneumatic catapult climb-out
                 this.entityData.set(DATA_PHASE, 0);
                 Vec3 aimPoint = current.add(hDir.scale(12.0D)).add(0.0D, 16.0D, 0.0D);
-                nextVel = AeroFlightSolver.stepFixedWing(
-                        sl, current, this.getDeltaMovement(), aimPoint,
-                        1.04D, 0.13D, 0.018D, 0.93D, 0.032D, 0.21D, 0.55D);
+                nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                        this.turnState, sl, current, this.getDeltaMovement(), aimPoint,
+                        1.04D, 0.13D, 0.018D, 0.93D, 0.032D, 0.20D, 0.50D, 0.20D);
             } else if (followingWaypoint || (lockedEntity == null && horizDist > 30.0D)
                     || (lockedEntity != null && horizDist > 38.0D && current.y < activeTarget.y + 18.0D)) {
                 // Phase 1: High-perch X-wing loitering cruise with 3-point TERCOM lookahead
                 this.entityData.set(DATA_PHASE, 1);
                 double groundAhead = AeroFlightSolver.sampleTerrainHeightAhead(
-                        sl, current, hDir, this.launchY, 12.0D, 24.0D, 36.0D);
+                        sl, current, hDir, this.launchY, 14.0D, 28.0D, 42.0D);
                 double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
                 double cruiseY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 26.0D, groundAhead + 22.0D));
-                Vec3 aimPoint = new Vec3(current.x + hDir.x * 20.0D, cruiseY, current.z + hDir.z * 20.0D);
-                nextVel = AeroFlightSolver.stepFixedWing(
-                        sl, current, this.getDeltaMovement(), aimPoint,
-                        CRUISE_SPEED, 0.12D, 0.017D, 0.94D, 0.030D, 0.22D, 0.52D);
+                Vec3 aimPoint = new Vec3(current.x + hDir.x * 28.0D, cruiseY, current.z + hDir.z * 28.0D);
+                nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                        this.turnState, sl, current, this.getDeltaMovement(), aimPoint,
+                        CRUISE_SPEED, 0.12D, 0.017D, 0.94D, 0.030D, 0.20D, 0.45D, 0.19D);
             } else {
-                // Phase 2: High-G True Proportional Navigation optical terminal dive
+                // Phase 2: Smooth True Proportional Navigation optical terminal dive
                 this.entityData.set(DATA_PHASE, 2);
                 Vec3 targetVel = lockedEntity != null ? lockedEntity.getDeltaMovement() : Vec3.ZERO;
-                double navGain = Math.max(3.5D, ModConfig.COMMON.interceptorProNavGain.get() * 0.92D);
-                nextVel = AeroFlightSolver.stepProportionalNavigation(
-                        sl, current, this.getDeltaMovement(), activeTarget, targetVel,
-                        navGain, 0.52D, DIVE_SPEED * 1.08D, 0.19D,
-                        0.014D, true, 0.022D);
+                double navGain = Math.max(3.5D, ModConfig.COMMON.interceptorProNavGain.get() * 0.90D);
+                nextVel = AeroFlightSolver.stepProportionalNavigationSmooth(
+                        this.turnState, sl, current, this.getDeltaMovement(), activeTarget, targetVel,
+                        navGain, 0.46D, DIVE_SPEED * 1.06D, 0.18D,
+                        0.014D, true, 0.022D, 0.36D);
+            }
+            if (this.externalJamTicks > 0) {
+                nextVel = nextVel.scale(0.88D).add(0.0D, -0.015D, 0.0D);
             }
             this.setDeltaMovement(nextVel);
         }
@@ -369,25 +385,15 @@ public class LancetDroneEntity extends Projectile {
     @Override
     protected void onHitBlock(BlockHitResult result) {
         super.onHitBlock(result);
+        if (this.level() instanceof ServerLevel sl && AntiDroneNetBlock.tryCatchDrone(sl, result.getBlockPos(), this)) {
+            this.discard();
+            return;
+        }
         explode();
     }
 
     protected void updateRotation() {
-        Vec3 vel = this.getDeltaMovement();
-        if (vel.lengthSqr() > 1.0E-6D) {
-            double horiz = vel.horizontalDistance();
-            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
-            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
-            this.setYRot(yaw);
-            this.setXRot(pitch);
-            if (this.tickCount <= 1) {
-                this.yRotO = yaw;
-                this.xRotO = pitch;
-            } else {
-                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
-                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
-            }
-        }
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
     private void explode() {

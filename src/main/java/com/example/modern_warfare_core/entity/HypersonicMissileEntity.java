@@ -57,6 +57,7 @@ public class HypersonicMissileEntity extends Projectile {
     private boolean airLaunched = false;
     private float health = 20.0F;
     private WarheadType warheadType = WarheadType.HIGH_EXPLOSIVE;
+    private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
@@ -232,9 +233,10 @@ public class HypersonicMissileEntity extends Projectile {
                 maxTurnRad = 0.34D;
             }
 
-            Vec3 nextVel = AeroFlightSolver.stepFixedWing(
-                    this.level(), current, this.getDeltaMovement(), aimPoint,
-                    targetSpeed, 0.38D, 0.0065D, 0.96D, 0.042D, maxTurnRad, 0.05D);
+            Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                    this.turnState, this.level(), current, this.getDeltaMovement(), aimPoint,
+                    targetSpeed, 0.36D, 0.0065D, 0.96D, 0.042D, maxTurnRad, 0.05D,
+                    getPhase() == 2 ? 0.30D : 0.18D);
             this.setDeltaMovement(nextVel);
 
             if (getPhase() >= 1 && this.tickCount % 16 == 0 && this.level() instanceof ServerLevel sl
@@ -292,21 +294,7 @@ public class HypersonicMissileEntity extends Projectile {
     }
 
     protected void updateRotation() {
-        Vec3 vel = this.getDeltaMovement();
-        if (vel.lengthSqr() > 1.0E-6D) {
-            double horiz = vel.horizontalDistance();
-            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
-            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
-            this.setYRot(yaw);
-            this.setXRot(pitch);
-            if (this.tickCount <= 1) {
-                this.yRotO = yaw;
-                this.xRotO = pitch;
-            } else {
-                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
-                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
-            }
-        }
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
     private void explode() {

@@ -3,13 +3,17 @@ package com.example.modern_warfare_core.client;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.SeaDroneEntity;
 import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
+import com.example.modern_warfare_core.entity.UgvRobotEntity;
+import com.example.modern_warfare_core.entity.VampireBomberEntity;
+import com.example.modern_warfare_core.item.TacticalHelmetItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
@@ -35,27 +39,143 @@ public class FpvHudOverlay implements IGuiOverlay {
         Player player = mc.player;
         if (player == null || mc.level == null || mc.options.hideGui) return;
 
+        // 1. Recon UAV optics
         ReconDroneEntity recon = ClientFpvHandler.getActiveRecon();
         if (recon != null) {
             renderReconOpticsHud(mc, player, recon, g, partialTick, width, height);
             return;
         }
 
-        FpvDroneEntity drone = ClientFpvHandler.getActiveDrone();
-        if (drone == null) return;
+        // 2. Vampire Heavy Bomber
+        VampireBomberEntity vampire = ClientFpvHandler.getActiveVampire();
+        if (vampire != null) {
+            renderVampireHud(mc, player, vampire, g, partialTick, width, height);
+            return;
+        }
 
+        // 3. Magura V5 Sea Drone
+        SeaDroneEntity sea = ClientFpvHandler.getActiveSeaDrone();
+        if (sea != null) {
+            renderSeaDroneHud(mc, player, sea, g, partialTick, width, height);
+            return;
+        }
+
+        // 4. Termit UGV
+        UgvRobotEntity ugv = ClientFpvHandler.getActiveUgv();
+        if (ugv != null) {
+            renderUgvHud(mc, player, ugv, g, partialTick, width, height);
+            return;
+        }
+
+        // 5. FPV / Interceptor FPV
+        FpvDroneEntity drone = ClientFpvHandler.getActiveDrone();
+        if (drone != null) {
+            renderFpvHud(mc, player, drone, g, partialTick, width, height);
+            return;
+        }
+
+        // 6. On-foot Tactical Helmet (FLIR / NVG active)
+        if (player.getItemBySlot(EquipmentSlot.HEAD).getItem() instanceof TacticalHelmetItem && ClientFpvHandler.isThermalActive()) {
+            renderTacticalHelmetHud(mc, player, g, width, height);
+        }
+    }
+
+    private void renderTacticalHelmetHud(Minecraft mc, Player player, GuiGraphics g, int width, int height) {
+        Font font = mc.font;
+        int mode = ClientFpvHandler.getVisionMode();
+        int tint = (mode == 3) ? 0x22104415 : (mode == 2 ? 0x33000508 : 0x28101620);
+        g.fill(0, 0, width, height, tint);
+
+        int hudColor = (mode == 3) ? 0xFF44FF66 : (mode == 2 ? 0xFF9AB8CC : 0xFFFFFFFF);
+        String tag = switch (mode) {
+            case 3 -> "[NVG GREEN 1.0x]";
+            case 2 -> "[FLIR BLACK-HOT]";
+            default -> "[FLIR WHITE-HOT]";
+        };
+        g.drawString(font, tag, 16, 16, hudColor, true);
+        String helmet = "TACTICAL HELMET // FLIR GEN-3";
+        g.drawString(font, helmet, width - font.width(helmet) - 16, 16, hudColor, true);
+
+        // Center reticle
+        int cx = width / 2;
+        int cy = height / 2;
+        g.fill(cx - 10, cy, cx - 3, cy + 1, hudColor);
+        g.fill(cx + 4, cy, cx + 11, cy + 1, hudColor);
+        g.fill(cx, cy - 10, cx + 1, cy - 3, hudColor);
+        g.fill(cx, cy + 4, cx + 1, cy + 11, hudColor);
+    }
+
+    private void renderVampireHud(Minecraft mc, Player player, VampireBomberEntity v, GuiGraphics g, float pt, int width, int height) {
+        Font font = mc.font;
+        int cx = width / 2;
+        int cy = height / 2;
+        int hudColor = 0xFF55EEFF;
+
+        g.fill(cx - 16, cy, cx - 4, cy + 1, hudColor);
+        g.fill(cx + 5, cy, cx + 17, cy + 1, hudColor);
+        g.fill(cx, cy - 16, cx + 1, cy - 4, hudColor);
+        g.fill(cx, cy + 5, cx + 1, cy + 17, hudColor);
+
+        // Downward bomb pipper
+        g.renderOutline(cx - 7, cy + 12, 15, 15, 0xFFFF4444);
+
+        int bat = Math.round(v.getBatteryPercent() * 100.0F);
+        int bombs = v.getBombsRemaining();
+        String mode = v.isMineDropMode() ? "MINE DROP" : "WARHEAD";
+        g.drawString(font, "VAMPIRE HEXA-BOMBER // " + mode, 16, 16, hudColor, true);
+        g.drawString(font, "BATTERY: " + bat + "% | BOMBS: " + bombs + "/4", 16, 28, bat > 25 ? hudColor : 0xFFFF4444, true);
+        g.drawString(font, "V: DROP | C: MODE | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
+    }
+
+    private void renderSeaDroneHud(Minecraft mc, Player player, SeaDroneEntity sea, GuiGraphics g, float pt, int width, int height) {
+        Font font = mc.font;
+        int cx = width / 2;
+        int cy = height / 2;
+        int hudColor = 0xFF44FFCC;
+
+        g.fill(cx - 18, cy, cx - 6, cy + 1, hudColor);
+        g.fill(cx + 7, cy, cx + 19, cy + 1, hudColor);
+        g.fill(cx, cy - 12, cx + 1, cy - 4, hudColor);
+        g.fill(cx, cy + 5, cx + 1, cy + 13, hudColor);
+
+        double kts = sea.getDeltaMovement().horizontalDistance() * 38.8D;
+        int fuel = Math.round(sea.getFuelPercent() * 100.0F);
+        String arm = sea.isArmed() ? "ARMED" : "SAFE";
+        g.drawString(font, "MAGURA V5 USV // " + arm, 16, 16, sea.isArmed() ? 0xFFFF4444 : hudColor, true);
+        g.drawString(font, String.format("SPEED: %.1f KTS | FUEL: %d%%", kts, fuel), 16, 28, hudColor, true);
+        g.drawString(font, "V: DETONATE | C: SAFE/ARM | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
+    }
+
+    private void renderUgvHud(Minecraft mc, Player player, UgvRobotEntity ugv, GuiGraphics g, float pt, int width, int height) {
+        Font font = mc.font;
+        int cx = width / 2;
+        int cy = height / 2;
+        int hudColor = 0xFF55FF88;
+
+        g.renderOutline(cx - 12, cy - 12, 24, 24, hudColor);
+        g.fill(cx - 2, cy - 2, cx + 2, cy + 2, 0xFFFF4444);
+
+        String mode = ugv.getMode().name();
+        int mines = ugv.getMinesRemaining();
+        g.drawString(font, "TERMIT UGV // " + mode, 16, 16, hudColor, true);
+        g.drawString(font, "MINES: " + mines + "/8 | CARGO: " + (ugv.isCarryingCargo() ? "YES" : "NO"), 16, 28, hudColor, true);
+        g.drawString(font, "V: ACTION | C: CYCLE MODE | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
+    }
+
+    private void renderFpvHud(Minecraft mc, Player player, FpvDroneEntity drone, GuiGraphics g, float partialTick, int width, int height) {
         Font font = mc.font;
         int cx = width / 2;
         int cy = height / 2;
         boolean thermal = ClientFpvHandler.isThermalActive();
+        int visionMode = ClientFpvHandler.getVisionMode();
         boolean fiber = drone.isFiberOptic();
+        boolean interceptor = drone.isInterceptor();
         boolean relayed = drone.isRelayed();
         float jamming = fiber ? 0.0F : drone.getJammingLevel();
 
         if (thermal) {
-            g.fill(0, 0, width, height, 0x4C0F141D);
-            g.fill(0, cy - 1, width, cy + 1, 0x44FFAA44);
-            g.fill(cx - 1, 0, cx + 1, height, 0x44FFAA44);
+            int tint = (visionMode == 3) ? 0x33104415 : (visionMode == 2 ? 0x4C080B0F : 0x4C0F141D);
+            g.fill(0, 0, width, height, tint);
             float whiteout = ThermalSmokeCloudEntity.getThermalWhiteoutAlpha(
                     mc.level, drone.getEyePosition(partialTick), drone.getViewVector(partialTick));
             if (whiteout > 0.05F) {
@@ -79,34 +199,9 @@ public class FpvHudOverlay implements IGuiOverlay {
         int batteryPct = Math.round(drone.getBatteryPercent() * 100.0F);
         double speedMps = drone.getDeltaMovement().length() * 20.0D;
 
-        // Interference flicker at long range or under EW jamming
-        if ((signalRatio < 0.25D && ((drone.tickCount / 2) % 2 == 0)) || jamming > 0.12F) {
-            int alpha = jamming > 0.12F ? Math.min(0x88, (int) (jamming * 0x90)) : 0x22;
-            g.fill(0, 0, width, height, (alpha << 24) | 0xFFFFFF);
+        int hudColor = thermal ? ((visionMode == 3) ? 0xFF44FF66 : 0xFFFFBB55) : 0xFF33FF77;
+        if (interceptor) hudColor = 0xFF55EEFF;
 
-            if (jamming > 0.12F) {
-                int bands = ModConfig.COMMON.lowPowerMode.get() ? 4 : 10;
-                int seed = drone.tickCount * 1103515245 + 12345;
-                for (int i = 0; i < bands; i++) {
-                    seed = seed * 1664525 + 1013904223;
-                    int sy = Math.floorMod(seed, Math.max(1, height - 6));
-                    int sh = 2 + Math.floorMod(seed >>> 8, 5);
-                    int bandAlpha = Math.min(0xAA, 0x28 + (int) (jamming * 0x80));
-                    g.fill(0, sy, width, sy + sh, (bandAlpha << 24) | 0xD8E8FF);
-                }
-            }
-        }
-
-        int frameColor = thermal ? 0x6622160A : 0x550A1A0E;
-        g.fill(0, 0, width, 4, frameColor);
-        g.fill(0, height - 4, width, height, frameColor);
-        g.fill(0, 4, 4, height - 4, frameColor);
-        g.fill(width - 4, 4, width, height - 4, frameColor);
-
-        int hudColor = thermal ? 0xFFFFBB55 : 0xFF33FF77;
-        int warnAmber = 0xFFFFAA00;
-        int dangerRed = 0xFFFF3333;
-        int cyanLink = 0xFF55EEFF;
         int bracket = 18;
         int m = 14;
         g.fill(m, m, m + bracket, m + 2, hudColor);
@@ -118,284 +213,54 @@ public class FpvHudOverlay implements IGuiOverlay {
         g.fill(width - m - bracket, height - m - 2, width - m, height - m, hudColor);
         g.fill(width - m - 2, height - m - bracket, width - m, height - m, hudColor);
 
-        // Center Crosshair & Pitch Indicator
+        // Center Crosshair
         int pitchOffset = Mth.clamp((int) (drone.getXRot() * 0.4F), -28, 28);
         g.fill(cx - 14, cy - pitchOffset, cx - 5, cy - pitchOffset + 1, hudColor);
         g.fill(cx + 6, cy - pitchOffset, cx + 15, cy - pitchOffset + 1, hudColor);
         g.fill(cx - 1, cy - 5, cx + 1, cy - 2, hudColor);
         g.fill(cx - 1, cy + 3, cx + 1, cy + 6, hudColor);
-        g.fill(cx - 5, cy - 1, cx - 2, cy + 1, hudColor);
-        g.fill(cx + 3, cy - 1, cx + 6, cy + 1, hudColor);
 
-        // Cached Laser Rangefinder under crosshair (throttled in lowPowerMode)
-        int refreshEvery = ModConfig.COMMON.lowPowerMode.get() ? 4 : 1;
-        if (lastRangeEntityId != drone.getId() || Math.abs(drone.tickCount - lastRangeTick) >= refreshEvery) {
-            lastRangeEntityId = drone.getId();
-            lastRangeTick = drone.tickCount;
-            Vec3 eye = drone.getEyePosition(partialTick);
-            Vec3 look = drone.getViewVector(partialTick);
-            Vec3 maxEnd = eye.add(look.scale(150.0D));
-            HitResult blockHit = mc.level.clip(new ClipContext(eye, maxEnd, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, drone));
-            double maxDistSqr = blockHit.getType() != HitResult.Type.MISS ? blockHit.getLocation().distanceToSqr(eye) : 150.0D * 150.0D;
-            AABB searchBox = drone.getBoundingBox().expandTowards(look.scale(150.0D)).inflate(1.5D);
-            EntityHitResult entHit = ProjectileUtil.getEntityHitResult(
-                    mc.level, drone, eye, maxEnd, searchBox,
-                    e -> e.isAlive() && e != drone && e instanceof LivingEntity, 1.0F);
-            if (entHit != null && entHit.getLocation().distanceToSqr(eye) <= maxDistSqr) {
-                Vec3 pt = entHit.getLocation();
-                if (ThermalSmokeCloudEntity.isLineObscured(mc.level, eye, pt)) {
-                    cachedRangeLabel = Component.translatable("hud.modern_warfare_core.atgm.smoke_jammed").getString();
-                    cachedRangeColor = warnAmber;
-                } else {
-                    double rDist = Math.sqrt(pt.distanceToSqr(eye));
-                    cachedRangeLabel = Component.translatable("hud.modern_warfare_core.fpv.tgt",
-                            entHit.getEntity().getDisplayName().getString(), Math.round(rDist)).getString();
-                    cachedRangeColor = dangerRed;
-                }
-            } else if (blockHit.getType() != HitResult.Type.MISS) {
-                double rDist = Math.sqrt(maxDistSqr);
-                cachedRangeLabel = Component.translatable("hud.modern_warfare_core.fpv.rng", Math.round(rDist)).getString();
-                cachedRangeColor = hudColor;
-            } else {
-                cachedRangeLabel = Component.translatable("hud.modern_warfare_core.fpv.rng_far").getString();
-                cachedRangeColor = hudColor;
-            }
-        }
-        g.drawString(font, cachedRangeLabel, cx - font.width(cachedRangeLabel) / 2, cy + 18, cachedRangeColor, true);
-
-        // Top-Left: Link / Signal, Battery, Optics
-        int sigColor = fiber ? cyanLink : (signalRatio > 0.4D ? hudColor : (signalRatio > 0.18D ? warnAmber : dangerRed));
-        int bars = (int) Math.ceil(signalRatio * 5.0D);
-        StringBuilder barStr = new StringBuilder();
-        for (int i = 0; i < 5; i++) barStr.append(i < bars ? "|" : ".");
-        String linkTag = fiber ? "FIBER-OPTIC" : (relayed ? "RELAY" : "LINK");
-        g.drawString(font, String.format("%s [%s] %dm / %dm", linkTag, barStr, Math.round(dist), (int) effectiveMax),
-                m + 8, m + 8, sigColor, true);
-
-        int batColor = batteryPct > 35 ? hudColor : (batteryPct > 15 ? warnAmber : dangerRed);
-        g.drawString(font, String.format("BAT: %d%%", batteryPct), m + 8, m + 20, batColor, true);
-
-        int leftY = m + 32;
-        if (ClientFpvHandler.isZoomActive()) {
-            g.drawString(font, Component.translatable("hud.modern_warfare_core.fpv.zoom"), m + 8, leftY, warnAmber, true);
-            leftY += 11;
-        }
-        if (thermal) {
-            g.drawString(font, Component.translatable("hud.modern_warfare_core.fpv.thermal"), m + 8, leftY, 0xFFFF9944, true);
+        if (interceptor) {
+            g.renderOutline(cx - 10, cy - 10, 20, 20, 0xFF55EEFF);
+            String lead = "[AA INTERCEPTOR LEAD]";
+            g.drawString(font, lead, cx - font.width(lead) / 2, cy + 22, 0xFF55EEFF, true);
         }
 
-        // Top-Right: Telemetry & Warhead
-        String altStr = String.format("ALT: Y %.0f", drone.getY());
-        String spdStr = String.format("SPD: %.1f m/s", speedMps);
-        String modeStr = (drone.isHoverStabilize() ? "STAB" : "ACRO") + (drone.isBoosting() ? " [BOOST]" : "");
-        String whStr = Component.translatable(drone.getWarheadType().getTranslationKey()).getString();
-        g.drawString(font, altStr, width - m - 8 - font.width(altStr), m + 8, hudColor, true);
-        g.drawString(font, spdStr, width - m - 8 - font.width(spdStr), m + 20, hudColor, true);
-        g.drawString(font, modeStr, width - m - 8 - font.width(modeStr), m + 32, drone.isBoosting() ? warnAmber : hudColor, true);
-        g.drawString(font, whStr, width - m - 8 - font.width(whStr), m + 44, warnAmber, true);
+        // Telemetry header
+        String title = interceptor ? "FPV INTERCEPTOR (AA PROXIMITY)" : (fiber ? "FPV FIBER-OPTIC" : "FPV QUADCOPTER");
+        g.drawString(font, title, 20, 20, hudColor, true);
+        g.drawString(font, String.format("SPD: %.1f m/s | BAT: %d%%", speedMps, batteryPct), 20, 32, hudColor, true);
+        g.drawString(font, String.format("ALT: %.1f m | DIST: %d m", drone.getY(), Math.round(dist)), 20, 44, hudColor, true);
 
-        // Armed Badge
-        Component armLabel = Component.translatable(drone.isArmed()
-                ? "hud.modern_warfare_core.fpv.armed"
-                : "hud.modern_warfare_core.fpv.safe");
-        int armColor = drone.isArmed() ? dangerRed : hudColor;
-        g.drawString(font, armLabel, cx - font.width(armLabel) / 2, m + 8, armColor, true);
-
-        if (jamming > 0.1F) {
-            Component jamWarn = Component.translatable("hud.modern_warfare_core.fpv.ew_jamming", Math.round(jamming * 100.0F));
-            g.drawString(font, jamWarn, cx - font.width(jamWarn) / 2, cy - 54, 0xFFFF55FF, true);
-        }
-        if (signalRatio < 0.2D) {
-            Component warn = Component.translatable("hud.modern_warfare_core.fpv.weak_signal");
-            g.drawString(font, warn, cx - font.width(warn) / 2, cy - 42, dangerRed, true);
-        }
-
-        // Bottom Controls Hint
-        Component hint = Component.translatable("hud.modern_warfare_core.fpv.controls");
-        g.drawString(font, hint, cx - font.width(hint) / 2, height - m - 14, 0xCCDDDDDD, true);
+        String visionStr = switch (visionMode) {
+            case 3 -> "[NVG GREEN]";
+            case 2 -> "[FLIR BLACK]";
+            case 1 -> "[FLIR WHITE]";
+            default -> "[OPTICAL]";
+        };
+        g.drawString(font, visionStr, width - font.width(visionStr) - 20, 20, hudColor, true);
     }
 
     private void renderReconOpticsHud(Minecraft mc, Player player, ReconDroneEntity recon,
-                                      GuiGraphics g, float partialTick, int width, int height) {
+                                      GuiGraphics g, float pt, int width, int height) {
         Font font = mc.font;
         int cx = width / 2;
         int cy = height / 2;
-        boolean thermal = ClientFpvHandler.isThermalActive();
-        float zoomMult = ClientFpvHandler.getReconZoomMultiplier();
-        Vec3 eye = recon.position().add(0.0D, -0.15D, 0.0D);
-        Vec3 look = ReconDroneEntity.lookVectorFromAngles(ClientFpvHandler.getGimbalYaw(), ClientFpvHandler.getGimbalPitch());
+        int hudColor = 0xFF55EEFF;
 
-        if (thermal) {
-            g.fill(0, 0, width, height, 0x4E0C121B);
-            float whiteout = ThermalSmokeCloudEntity.getThermalWhiteoutAlpha(mc.level, eye, look);
-            if (whiteout > 0.05F) {
-                int a = Mth.clamp((int) (whiteout * 225.0F), 0, 225);
-                g.fill(0, 0, width, height, (a << 24) | 0xF2F7FF);
-                Component blindMsg = Component.translatable("hud.modern_warfare_core.thermal_smoke_blind");
-                g.drawString(font, blindMsg, cx - font.width(blindMsg) / 2, cy - 66, 0xFFFF4444, true);
-            }
-        }
+        g.fill(cx - 24, cy, cx - 8, cy + 1, hudColor);
+        g.fill(cx + 9, cy, cx + 25, cy + 1, hudColor);
+        g.fill(cx, cy - 24, cx + 1, cy - 8, hudColor);
+        g.fill(cx, cy + 9, cx + 1, cy + 25, hudColor);
 
-        int hudColor = thermal ? 0xFFFFCC66 : 0xFF55EEFF;
-        int accentGreen = 0xFF44FF88;
-        int warnAmber = 0xFFFFBB33;
-        int dangerRed = 0xFFFF4444;
-        int m = 16;
+        float zoom = ClientFpvHandler.getReconZoomMultiplier();
+        g.drawString(font, String.format("RECON UAV OPTICS [%.1fx]", zoom), 20, 20, hudColor, true);
+        int bat = Math.round(recon.getBatteryPercent() * 100.0F);
+        g.drawString(font, "BATTERY: " + bat + "% | ALT: " + Math.round(recon.getY()) + "m", 20, 32, hudColor, true);
 
-        // Tactical UAV gimbal outer vignette frame
-        int border = 0x66061218;
-        g.fill(0, 0, width, 6, border);
-        g.fill(0, height - 6, width, height, border);
-        g.fill(0, 6, 6, height - 6, border);
-        g.fill(width - 6, 6, width, height - 6, border);
-
-        // Gimbal corner brackets
-        int b = 22;
-        g.fill(m, m, m + b, m + 2, hudColor);
-        g.fill(m, m, m + 2, m + b, hudColor);
-        g.fill(width - m - b, m, width - m, m + 2, hudColor);
-        g.fill(width - m - 2, m, width - m, m + b, hudColor);
-        g.fill(m, height - m - 2, m + b, height - m, hudColor);
-        g.fill(m, height - m - b, m + 2, height - m, hudColor);
-        g.fill(width - m - b, height - m - 2, width - m, height - m, hudColor);
-        g.fill(width - m - 2, height - m - b, width - m, height - m, hudColor);
-
-        // Precision optical mil-dot laser designator reticle
-        int gap = zoomMult >= 5.0F ? 8 : 14;
-        int arm = zoomMult >= 5.0F ? 42 : 28;
-        g.fill(cx - arm, cy, cx - gap, cy + 1, hudColor);
-        g.fill(cx + gap + 1, cy, cx + arm + 1, cy + 1, hudColor);
-        g.fill(cx, cy - arm, cx + 1, cy - gap, hudColor);
-        g.fill(cx, cy + gap + 1, cx + 1, cy + arm + 1, hudColor);
-        // Center laser dot
-        g.fill(cx - 1, cy - 1, cx + 2, cy + 2, dangerRed);
-        // Inner tracking gate
-        int gate = 24;
-        g.fill(cx - gate, cy - gate, cx - gate + 7, cy - gate + 1, hudColor);
-        g.fill(cx - gate, cy - gate, cx - gate + 1, cy - gate + 7, hudColor);
-        g.fill(cx + gate - 6, cy - gate, cx + gate + 1, cy - gate + 1, hudColor);
-        g.fill(cx + gate, cy - gate, cx + gate + 1, cy - gate + 7, hudColor);
-        g.fill(cx - gate, cy + gate, cx - gate + 7, cy + gate + 1, hudColor);
-        g.fill(cx - gate, cy + gate - 6, cx - gate + 1, cy + gate + 1, hudColor);
-        g.fill(cx + gate - 6, cy + gate, cx + gate + 1, cy + gate + 1, hudColor);
-        g.fill(cx + gate, cy + gate - 6, cx + gate + 1, cy + gate + 1, hudColor);
-
-        // Live laser rangefinder & smoke check
-        int refreshEvery = ModConfig.COMMON.lowPowerMode.get() ? 4 : 1;
-        if (lastRangeEntityId != recon.getId() || Math.abs(recon.tickCount - lastRangeTick) >= refreshEvery) {
-            lastRangeEntityId = recon.getId();
-            lastRangeTick = recon.tickCount;
-            Vec3 maxEnd = eye.add(look.scale(ReconDroneEntity.LASER_RANGE));
-            HitResult blockHit = mc.level.clip(new ClipContext(eye, maxEnd, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, recon));
-            double maxDistSqr = blockHit.getType() != HitResult.Type.MISS
-                    ? blockHit.getLocation().distanceToSqr(eye)
-                    : ReconDroneEntity.LASER_RANGE * ReconDroneEntity.LASER_RANGE;
-            AABB box = recon.getBoundingBox().expandTowards(look.scale(ReconDroneEntity.LASER_RANGE)).inflate(2.0D);
-            EntityHitResult entHit = ProjectileUtil.getEntityHitResult(
-                    mc.level, recon, eye, maxEnd, box,
-                    e -> e.isAlive() && e != recon && e instanceof LivingEntity, 1.5F);
-            Vec3 testPoint = null;
-            if (entHit != null && entHit.getLocation().distanceToSqr(eye) <= maxDistSqr + 3.0D) {
-                testPoint = entHit.getLocation();
-                if (ThermalSmokeCloudEntity.isLineObscured(mc.level, eye, testPoint)) {
-                    cachedRangeLabel = Component.translatable("hud.modern_warfare_core.atgm.smoke_jammed").getString();
-                    cachedRangeColor = warnAmber;
-                } else {
-                    cachedRangeLabel = String.format("LRF: %s [%dm]",
-                            entHit.getEntity().getDisplayName().getString(), Math.round(Math.sqrt(testPoint.distanceToSqr(eye))));
-                    cachedRangeColor = dangerRed;
-                }
-            } else if (blockHit.getType() != HitResult.Type.MISS) {
-                testPoint = blockHit.getLocation();
-                if (ThermalSmokeCloudEntity.isLineObscured(mc.level, eye, testPoint)) {
-                    cachedRangeLabel = Component.translatable("hud.modern_warfare_core.atgm.smoke_jammed").getString();
-                    cachedRangeColor = warnAmber;
-                } else {
-                    BlockPos bp = BlockPos.containing(testPoint);
-                    cachedRangeLabel = String.format("LRF: %dm  [%d, %d, %d]",
-                            Math.round(Math.sqrt(maxDistSqr)), bp.getX(), bp.getY(), bp.getZ());
-                    cachedRangeColor = hudColor;
-                }
-            } else {
-                cachedRangeLabel = "LRF: >240m";
-                cachedRangeColor = hudColor;
-            }
-        }
-        g.drawString(font, cachedRangeLabel, cx - font.width(cachedRangeLabel) / 2, cy + 32, cachedRangeColor, true);
-
-        // Top Center Title
-        Component title = Component.translatable("hud.modern_warfare_core.recon.title");
-        g.drawString(font, title, cx - font.width(title) / 2, m + 6, hudColor, true);
-
-        // Top-Left: Optics Zoom, FLIR, Link, Battery, Flight Mode
-        double dist = recon.distanceTo(player);
-        int batPct = Math.round(recon.getBatteryPercent() * 100.0F);
-        boolean climbing = recon.isClimbing();
-        boolean manualPilot = recon.isManualPilotMode();
-        Component modeComp = climbing
-                ? Component.translatable("hud.modern_warfare_core.recon.mode_climb",
-                        Math.round(recon.getY()), Math.round(recon.getClimbTargetY()))
-                : Component.translatable(manualPilot
-                        ? "hud.modern_warfare_core.recon.mode_pilot"
-                        : "hud.modern_warfare_core.recon.mode_orbit");
-        g.drawString(font, String.format("OPTICS: %.1fx%s", zoomMult, thermal ? " [FLIR]" : " [EO]"),
-                m + 8, m + 8, zoomMult >= 10.0F ? warnAmber : hudColor, true);
-        g.drawString(font, String.format("DATALINK: %dm / %dm", Math.round(dist), (int) ReconDroneEntity.LINK_RANGE),
-                m + 8, m + 20, accentGreen, true);
-        g.drawString(font, String.format("BAT: %d%%", batPct),
-                m + 8, m + 32, batPct > 25 ? hudColor : dangerRed, true);
-        g.drawString(font, modeComp,
-                m + 8, m + 44, climbing ? warnAmber : (manualPilot ? accentGreen : hudColor), true);
-
-        // Center auto-climb banner while ascending off catapult
-        if (climbing) {
-            int rem = Math.max(1, (int) Math.ceil(recon.getClimbTargetY() - recon.getY()));
-            String climbBanner = Component.translatable("hud.modern_warfare_core.recon.climbing_banner",
-                    Math.round(recon.getY()), Math.round(recon.getClimbTargetY()), rem).getString();
-            int bw = font.width(climbBanner) + 14;
-            int by = cy - 58;
-            g.fill(cx - bw / 2, by, cx + bw / 2, by + 15, 0xBB1E1605);
-            g.renderOutline(cx - bw / 2, by, bw, 15, warnAmber);
-            g.drawString(font, climbBanner, cx - font.width(climbBanner) / 2, by + 4, warnAmber, true);
-            float progress = Mth.clamp(1.0F - (float) ((recon.getClimbTargetY() - recon.getY()) / ReconDroneEntity.LAUNCH_CLIMB_GAIN), 0.05F, 1.0F);
-            int barW = bw - 8;
-            g.fill(cx - barW / 2, by + 17, cx + barW / 2, by + 20, 0x88111111);
-            g.fill(cx - barW / 2, by + 17, cx - barW / 2 + Math.round(barW * progress), by + 20, warnAmber);
-        }
-
-        // Top-Right: Altitude, Speed, Airframe & Gimbal Heading, Orbit Center, Auto-Broadcast status
-        BlockPos orbit = recon.getOrbitCenter();
-        double speedMps = recon.getSyncedAirspeedMps() > 0.1F
-                ? recon.getSyncedAirspeedMps()
-                : recon.getDeltaMovement().length() * 20.0D;
-        int airHdg = Math.floorMod(Math.round(recon.getFlightYaw() + 180.0F), 360);
-        int camHdg = Math.floorMod(Math.round(ClientFpvHandler.getGimbalYaw() + 180.0F), 360);
-        String altStr = String.format("ALT: Y %.0f  HDG: %03d°", recon.getY(), airHdg);
-        String spdStr = String.format("SPD: %.1f m/s  CAM: %03d° / %.0f°", speedMps, camHdg, ClientFpvHandler.getGimbalPitch());
-        String orbStr = String.format("ORBIT: %d, %d", orbit.getX(), orbit.getZ());
-        Component linkComp = Component.translatable(recon.isAutoBroadcast()
-                ? "hud.modern_warfare_core.recon.autolink_on"
-                : "hud.modern_warfare_core.recon.autolink_off");
-        g.drawString(font, altStr, width - m - 8 - font.width(altStr), m + 8, hudColor, true);
-        g.drawString(font, spdStr, width - m - 8 - font.width(spdStr), m + 20, hudColor, true);
-        g.drawString(font, orbStr, width - m - 8 - font.width(orbStr), m + 32, hudColor, true);
-        g.drawString(font, linkComp, width - m - 8 - font.width(linkComp), m + 44,
-                recon.isAutoBroadcast() ? accentGreen : warnAmber, true);
-
-        // Locked moving target telemetry banner
         if (recon.hasLockedTarget()) {
-            BlockPos lp = recon.getLockedTargetPos();
-            String tgtBanner = Component.translatable("hud.modern_warfare_core.recon.tracking",
-                    recon.getLockedTargetName(), lp.getX(), lp.getY(), lp.getZ(),
-                    String.format("%.1f", recon.getLockedTargetSpeed())).getString();
-            int bw = font.width(tgtBanner) + 12;
-            g.fill(cx - bw / 2, m + 20, cx + bw / 2, m + 33, 0xAA1A0B0B);
-            g.renderOutline(cx - bw / 2, m + 20, bw, 13, dangerRed);
-            g.drawString(font, tgtBanner, cx - font.width(tgtBanner) / 2, m + 23, 0xFFFF8866, true);
+            String tgt = "TARGET LOCKED: " + recon.getLockedTargetName() + " (" + recon.getLockedTargetPos().toShortString() + ")";
+            g.drawString(font, tgt, cx - font.width(tgt) / 2, cy + 32, 0xFFFF3333, true);
         }
-
-        // Bottom Controls
-        Component hint = Component.translatable("hud.modern_warfare_core.recon.controls");
-        g.drawString(font, hint, cx - font.width(hint) / 2, height - m - 14, 0xDDE6F2F5, true);
     }
 }

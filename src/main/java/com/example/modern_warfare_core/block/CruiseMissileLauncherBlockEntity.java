@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.entity.CruiseMissileEntity;
+import com.example.modern_warfare_core.entity.HarmMissileEntity;
 import com.example.modern_warfare_core.entity.NeptuneMissileEntity;
 import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
 import com.example.modern_warfare_core.entity.TaurusMissileEntity;
@@ -69,6 +70,11 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
     }
 
     @Override
+    protected boolean requiresTargetForSlot(byte slotType) {
+        return slotType != SLOT_HARM;
+    }
+
+    @Override
     protected boolean isMatchingAmmo(ItemStack stack) {
         return resolveSlotType(stack) != SLOT_EMPTY;
     }
@@ -82,6 +88,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
         if (item == ModernWarfareCore.TOMAHAWK_MISSILE_ITEM.get()) return SLOT_TOMAHAWK;
         if (item == ModernWarfareCore.PALIANYTSIA_MISSILE_ITEM.get()) return SLOT_PALIANYTSIA;
         if (item == ModernWarfareCore.TREMBITA_MISSILE_ITEM.get()) return SLOT_TREMBITA;
+        if (item == ModernWarfareCore.HARM_MISSILE_ITEM.get()) return SLOT_HARM;
         return SLOT_EMPTY;
     }
 
@@ -93,6 +100,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
             case SLOT_TOMAHAWK -> new ItemStack(ModernWarfareCore.TOMAHAWK_MISSILE_ITEM.get());
             case SLOT_PALIANYTSIA -> new ItemStack(ModernWarfareCore.PALIANYTSIA_MISSILE_ITEM.get());
             case SLOT_TREMBITA -> new ItemStack(ModernWarfareCore.TREMBITA_MISSILE_ITEM.get());
+            case SLOT_HARM -> new ItemStack(ModernWarfareCore.HARM_MISSILE_ITEM.get());
             default -> new ItemStack(ModernWarfareCore.CRUISE_MISSILE_ITEM.get());
         };
     }
@@ -100,7 +108,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
     @Override
     public String getHudAmmoSummary() {
         if (this.ammo == 0) return "0/" + getMaxAmmo() + " EMPTY";
-        int stm = 0, npt = 0, trs = 0, tmh = 0, pln = 0, trm = 0;
+        int stm = 0, npt = 0, trs = 0, tmh = 0, pln = 0, trm = 0, hrm = 0;
         for (int i = 0; i < getMaxAmmo(); i++) {
             switch (getSlotType(i)) {
                 case SLOT_PRIMARY -> stm++;
@@ -109,6 +117,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
                 case SLOT_TOMAHAWK -> tmh++;
                 case SLOT_PALIANYTSIA -> pln++;
                 case SLOT_TREMBITA -> trm++;
+                case SLOT_HARM -> hrm++;
                 default -> { }
             }
         }
@@ -118,6 +127,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
         if (tmh == this.ammo) return tmh + "/" + getMaxAmmo() + " TMH";
         if (pln == this.ammo) return pln + "/" + getMaxAmmo() + " PLN";
         if (trm == this.ammo) return trm + "/" + getMaxAmmo() + " TRM";
+        if (hrm == this.ammo) return hrm + "/" + getMaxAmmo() + " HRM";
         return this.ammo + "/" + getMaxAmmo() + " MIX";
     }
 
@@ -134,6 +144,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
             case SLOT_TOMAHAWK -> "message.modern_warfare_core.tomahawk_missile_launcher_fired";
             case SLOT_PALIANYTSIA -> "message.modern_warfare_core.palianytsia_missile_launcher_fired";
             case SLOT_TREMBITA -> "message.modern_warfare_core.trembita_missile_launcher_fired";
+            case SLOT_HARM -> "message.modern_warfare_core.harm_launched";
             default -> "message.modern_warfare_core.cruise_launched";
         };
     }
@@ -151,6 +162,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
             case SLOT_TOMAHAWK -> 0.76F;
             case SLOT_PALIANYTSIA -> 1.18F;
             case SLOT_TREMBITA -> 1.36F;
+            case SLOT_HARM -> 1.48F;
             default -> 0.78F;
         };
     }
@@ -172,6 +184,11 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
                 this.worldPosition.getY() + upOff,
                 this.worldPosition.getZ() + 0.5D + fwd.z * 0.45D + right.z * sideOff
         );
+        if (slotType == SLOT_HARM) {
+            HarmMissileEntity harm = new HarmMissileEntity(level, shooter, launchPos, targetPos);
+            harm.setDeltaMovement(fwd.x * 0.65D, 1.05D, fwd.z * 0.65D);
+            return harm;
+        }
         CruiseMissileEntity missile = switch (slotType) {
             case SLOT_NEPTUNE -> new NeptuneMissileEntity(level, shooter, launchPos, targetPos);
             case SLOT_TAURUS -> new TaurusMissileEntity(level, shooter, launchPos, targetPos);

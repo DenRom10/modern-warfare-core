@@ -15,26 +15,68 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Unified aerodynamic & guidance integrator for Modern Warfare Core v4.0.0.
- * Replaces naive direction lerping with:
- * - Air-relative velocity (v_air = v - v_wind)
- * - Altitude-scaled quadratic aerodynamic drag
- * - Angle-of-attack / wing lift + real gravity energy exchange (climbs slow, dives accelerate)
- * - Dynamic-pressure-scaled G-load turn-rate limiting (Rodrigues rotation)
- * - True 3D Proportional Navigation (PN) guidance for interceptors and homing munitions
+ * Unified aerodynamic & guidance integrator for Modern Warfare Core v6.0.0.
+ * Features:
+ * - Second-order angular inertia ({@link TurnState}) with smooth roll-in and roll-out (no sharp snaps!)
+ * - Soft S-curve proportional angle damping even for stateless fixed-wing guidance calls
+ * - Aerodynamic waypoint lead-turn radius calculation for wide sweeping curves
+ * - Air-relative velocity (v_air = v - v_wind) and altitude-scaled quadratic drag
+ * - Real gravity energy exchange (climbs slow, dives accelerate)
+ * - True 3D Proportional Navigation (PN) guidance with lateral acceleration rate limiting
  * - Multi-point TERCOM terrain-following radar lookahead
+ * - Ballistic elevation solver with wind drift compensation (155mm Howitzer)
+ * - Client-side smoothed aerodynamic bank roll helper
  * - Anti-tunneling sub-stepped hit detection for supersonic/hypersonic weapons
  */
 public final class AeroFlightSolver {
+    /** Global aerodynamic softening multiplier for legacy turn ceilings to remove unnatural sharp bends. */
+    private static final double FIXED_WING_TURN_SCALE = 0.48D;
+    /** Maximum angular acceleration ratio per tick when rolling into/out of a turn. */
+    private static final double DEFAULT_ANGULAR_ACCEL_FACTOR = 0.24D;
+
+    /** Lightweight client-only cache for smooth exponential bank-roll damping per entity ID. */
+    private static final Map<Integer, Float> CLIENT_BANK_CACHE = new HashMap<>();
+
     private AeroFlightSolver() {
     }
 
     /**
+     * Per-entity second-order angular velocity memory so drones and missiles roll INTO turns,
+     * carve wide sweeping aerodynamic arcs, and smoothly level back out without sudden elbow snaps.
+     */
+    public static final class TurnState {
+        public double yawRateRad = 0.0D;
+        public double pitchRateRad = 0.0D;
+        public Vec3 smoothedPnAccel = Vec3.ZERO;
+        public boolean initialized = false;
+
+        public void reset() {
+            this.yawRateRad = 0.0D;
+            this.pitchRateRad = 0.0D;
+            this.smoothedPnAccel = Vec3.ZERO;
+            this.initialized = false;
+        }
+    }
+
+    /**
+     * Computes a realistic horizontal lead-turn radius squared so winged drones and cruise missiles
+     * begin arcing smoothly toward the NEXT waypoint before overshooting the vertex.
+     */
+    public static double computeLeadTurnDistSqr(double speed, double maxTurnRadPerTick) {
+        double effTurn = Math.max(0.018D, maxTurnRadPerTick * FIXED_WING_TURN_SCALE);
+        double turnRadius = speed / effTurn;
+        double lead = Mth.clamp(turnRadius * 0.92D, 16.0D, 48.0D);
+        return lead * lead;
+    }
+
+    /**
      * Rotates unit vector {@code currentDir} toward unit vector {@code desiredDir}
-     * by at most {@code maxAngleRad} radians using exact spherical interpolation (no sudden snaps).
+     * by at most {@code maxAngleRad} radians using exact spherical interpolation.
      */
     public static Vec3 rotateTowards(Vec3 currentDir, Vec3 desiredDir, double maxAngleRad) {
         if (currentDir.lengthSqr() < 1.0E-8D) {
@@ -52,7 +94,6 @@ public final class AeroFlightSolver {
         }
         double sinAngle = Math.sin(angle);
         if (sinAngle < 1.0E-5D) {
-            // Nearly 180 deg opposite — pick orthogonal turn axis
             Vec3 fallbackAxis = Math.abs(from.y) < 0.9D ? new Vec3(0.0D, 1.0D, 0.0D) : new Vec3(1.0D, 0.0D, 0.0D);
             Vec3 perp = from.cross(fallbackAxis).normalize();
             return from.scale(Math.cos(maxAngleRad)).add(perp.scale(Math.sin(maxAngleRad))).normalize();
@@ -64,31 +105,63 @@ public final class AeroFlightSolver {
     }
 
     /**
-     * Integrates one tick of fixed-wing aerodynamic flight for OWA drones, cruise missiles,
-     * recon UAVs, and loitering munitions.
-     *
-     * @param level             World reference
-     * @param pos               Current entity world position
-     * @param vel               Current entity ground velocity (blocks/tick)
-     * @param aimPoint          Desired guidance aim point in world coordinates
-     * @param desiredSpeed      Autopilot target airspeed (blocks/tick)
-     * @param thrustAccel       Maximum engine thrust acceleration (blocks/tick^2)
-     * @param dragCoeff         Quadratic drag coefficient C_d
-     * @param liftFactor        Wing lift efficiency [0.0 .. 1.0] offsetting gravity during forward flight
-     * @param gravity           Downward gravitational acceleration (blocks/tick^2)
-     * @param maxTurnRadPerTick Airframe G-load turn ceiling (radians/tick at nominal dynamic pressure)
-     * @param windFactor        Sensitivity to ambient crosswind [0.0 .. 1.5]
+     * Softly eases angular turn speed as the nose approaches alignment with {@code desiredDir}
+     * (prevents abrupt step-changes when locking onto a new heading).
+     */
+    public static Vec3 rotateTowardsSoft(Vec3 currentDir, Vec3 desiredDir, double maxAngleRad) {
+        if (currentDir.lengthSqr() < 1.0E-8D || desiredDir.lengthSqr() < 1.0E-8D) {
+            return rotateTowards(currentDir, desiredDir, maxAngleRad);
+        }
+        Vec3 from = currentDir.normalize();
+        Vec3 to = desiredDir.normalize();
+        double angle = Math.acos(Mth.clamp(from.dot(to), -1.0D, 1.0D));
+        if (angle < 1.0E-4D) {
+            return to;
+        }
+        double softBand = Math.max(0.24D, maxAngleRad * 4.2D);
+        double gain = Mth.clamp(angle / softBand, 0.22D, 1.0D);
+        // Smoothstep easing curve: 3g^2 - 2g^3 blended with linear
+        double eased = gain * (0.45D + 0.55D * gain * (3.0D - 2.0D * gain));
+        double step = Math.min(angle, Math.max(maxAngleRad * 0.16D, maxAngleRad * eased));
+        return rotateTowards(from, to, step);
+    }
+
+    private static double wrapRadians(double rad) {
+        double wrapped = rad % (Math.PI * 2.0D);
+        if (wrapped >= Math.PI) wrapped -= Math.PI * 2.0D;
+        if (wrapped < -Math.PI) wrapped += Math.PI * 2.0D;
+        return wrapped;
+    }
+
+    /**
+     * Stateless fixed-wing aerodynamic step — automatically softened with proportional S-curve damping
+     * so all legacy callers immediately fly graceful, realistic curves.
      */
     public static Vec3 stepFixedWing(Level level, Vec3 pos, Vec3 vel, Vec3 aimPoint,
                                      double desiredSpeed, double thrustAccel, double dragCoeff,
                                      double liftFactor, double gravity, double maxTurnRadPerTick,
                                      double windFactor) {
+        return stepFixedWingSmooth(null, level, pos, vel, aimPoint,
+                desiredSpeed, thrustAccel, dragCoeff, liftFactor, gravity,
+                maxTurnRadPerTick, windFactor, DEFAULT_ANGULAR_ACCEL_FACTOR);
+    }
+
+    /**
+     * Second-order inertia fixed-wing aerodynamic step.
+     * Integrates yaw & pitch angular velocities with bounded angular acceleration ({@code angularAccelFactor})
+     * so aircraft/missiles smoothly roll into turns, hold a realistic curved flight path, and ease out.
+     */
+    public static Vec3 stepFixedWingSmooth(@Nullable TurnState state, Level level, Vec3 pos, Vec3 vel, Vec3 aimPoint,
+                                           double desiredSpeed, double thrustAccel, double dragCoeff,
+                                           double liftFactor, double gravity, double maxTurnRadPerTick,
+                                           double windFactor, double angularAccelFactor) {
         double rho = AtmosphereModel.airDensity(pos.y);
         double weatherDrag = AtmosphereModel.weatherDragMultiplier(level);
         Vec3 wind = AtmosphereModel.getWindVector(level, pos.y).scale(windFactor);
 
         Vec3 toAim = aimPoint.subtract(pos);
-        Vec3 desiredDir = toAim.lengthSqr() > 1.0E-6D ? toAim.normalize()
+        double distToAim = toAim.length();
+        Vec3 desiredDir = distToAim > 1.0E-4D ? toAim.scale(1.0D / distToAim)
                 : (vel.lengthSqr() > 1.0E-6D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D));
 
         Vec3 airVel = vel.subtract(wind);
@@ -97,26 +170,90 @@ public final class AeroFlightSolver {
 
         // Control-surface authority scales gently with dynamic pressure q ~ rho * v^2
         double refSpeed = Math.max(0.45D, desiredSpeed * 0.72D);
-        double authority = Mth.clamp(Math.sqrt(rho) * (airSpeed / refSpeed), 0.45D, 1.35D);
-        double allowedTurn = maxTurnRadPerTick * authority;
+        double authority = Mth.clamp(Math.sqrt(rho) * (airSpeed / refSpeed), 0.45D, 1.28D);
 
-        // Smooth G-limited turn towards aim direction
-        Vec3 newDir = rotateTowards(curDir, desiredDir, allowedTurn);
+        // Allow slightly tighter authority only during very close terminal dive (< 22m) so missiles don't miss targets
+        double terminalBoost = (distToAim < 22.0D && desiredDir.y < -0.25D)
+                ? Mth.lerp(Mth.clamp((22.0D - distToAim) / 14.0D, 0.0D, 1.0D), 1.0D, 1.48D)
+                : 1.0D;
+        double allowedTurn = Math.max(0.015D, maxTurnRadPerTick * FIXED_WING_TURN_SCALE * authority * terminalBoost);
+
+        Vec3 newDir;
+        if (state != null) {
+            double curYaw = Math.atan2(-curDir.x, curDir.z);
+            double curPitch = Math.asin(Mth.clamp(curDir.y, -0.995D, 0.995D));
+            double desYaw = Math.atan2(-desiredDir.x, desiredDir.z);
+            double desPitch = Math.asin(Mth.clamp(desiredDir.y, -0.995D, 0.995D));
+
+            // Near vertical flight avoid yaw gimbal wrap jitter by falling back to spherical soft rotation
+            if (Math.abs(curDir.y) > 0.88D || Math.abs(desiredDir.y) > 0.90D) {
+                newDir = rotateTowardsSoft(curDir, desiredDir, allowedTurn * 1.08D);
+                state.yawRateRad *= 0.72D;
+                state.pitchRateRad *= 0.72D;
+            } else {
+                double yawErr = wrapRadians(desYaw - curYaw);
+                double pitchErr = Mth.clamp(desPitch - curPitch, -Math.PI * 0.9D, Math.PI * 0.9D);
+
+                // Critically-damped target angular rates (ease smoothly as error shrinks)
+                double yawSoftBand = Math.max(0.32D, allowedTurn * 5.2D);
+                double pitchSoftBand = Math.max(0.28D, allowedTurn * 4.5D);
+                double targetYawRate = Mth.clamp(yawErr / Math.max(1.0D, yawSoftBand / Math.max(0.01D, allowedTurn)),
+                        -allowedTurn, allowedTurn);
+                double maxPitchRate = allowedTurn * 0.92D;
+                double targetPitchRate = Mth.clamp(pitchErr / Math.max(1.0D, pitchSoftBand / Math.max(0.01D, maxPitchRate)),
+                        -maxPitchRate, maxPitchRate);
+
+                double accelBlend = Mth.clamp(angularAccelFactor * (terminalBoost > 1.1D ? 1.45D : 1.0D), 0.08D, 0.52D);
+                if (!state.initialized) {
+                    state.yawRateRad = targetYawRate * 0.25D;
+                    state.pitchRateRad = targetPitchRate * 0.25D;
+                    state.initialized = true;
+                } else {
+                    double maxYawDelta = allowedTurn * accelBlend;
+                    double maxPitchDelta = maxPitchRate * (accelBlend * 1.12D);
+                    state.yawRateRad += Mth.clamp(targetYawRate - state.yawRateRad, -maxYawDelta, maxYawDelta);
+                    state.pitchRateRad += Mth.clamp(targetPitchRate - state.pitchRateRad, -maxPitchDelta, maxPitchDelta);
+                }
+
+                // Prevent tiny oscillations right on heading
+                if (Math.abs(yawErr) < Math.abs(state.yawRateRad) && yawErr * state.yawRateRad > 0.0D) {
+                    state.yawRateRad = yawErr * 0.65D;
+                }
+                if (Math.abs(pitchErr) < Math.abs(state.pitchRateRad) && pitchErr * state.pitchRateRad > 0.0D) {
+                    state.pitchRateRad = pitchErr * 0.65D;
+                }
+
+                // Enforce combined G-load vector magnitude <= allowedTurn
+                double combinedRate = Math.hypot(state.yawRateRad, state.pitchRateRad);
+                if (combinedRate > allowedTurn * 1.05D) {
+                    double s = (allowedTurn * 1.05D) / combinedRate;
+                    state.yawRateRad *= s;
+                    state.pitchRateRad *= s;
+                }
+
+                double nextYaw = curYaw + state.yawRateRad;
+                double nextPitch = Mth.clamp(curPitch + state.pitchRateRad, -1.46D, 1.46D);
+                double cosP = Math.cos(nextPitch);
+                newDir = new Vec3(-Math.sin(nextYaw) * cosP, Math.sin(nextPitch), Math.cos(nextYaw) * cosP).normalize();
+            }
+        } else {
+            newDir = rotateTowardsSoft(curDir, desiredDir, allowedTurn);
+        }
 
         // Energy bleed from tight high-G maneuvering (induced drag)
         double turnAngle = Math.acos(Mth.clamp(curDir.dot(newDir), -1.0D, 1.0D));
-        double inducedDrag = turnAngle * turnAngle * 0.55D * Math.max(0.4D, rho);
+        double inducedDrag = turnAngle * turnAngle * 0.62D * Math.max(0.4D, rho);
 
-        // Real gravity projection along flight path: climbing slows airframe, diving accelerates it!
+        // Real gravity projection along flight path: climbing slows airframe, diving accelerates it
         double gravityAlongTrack = -gravity * newDir.y;
 
         // Quadratic parasitic air drag: -C_d * rho * weather * v^2
         double parasiticDrag = dragCoeff * rho * weatherDrag * airSpeed * airSpeed;
 
-        // Throttle governor balances desired airspeed with finite engine thrust
+        // Smooth throttle governor balances desired airspeed with finite engine thrust
         double speedError = desiredSpeed - airSpeed;
         double equilibriumDrag = dragCoeff * rho * weatherDrag * desiredSpeed * desiredSpeed;
-        double throttleAccel = Mth.clamp(equilibriumDrag + speedError * 0.34D, -thrustAccel * 0.35D, thrustAccel);
+        double throttleAccel = Mth.clamp(equilibriumDrag + speedError * 0.24D, -thrustAccel * 0.30D, thrustAccel);
 
         // In steep terminal dives allow kinetic overspeed above nominal cruise throttle
         double nextAirSpeed = airSpeed + throttleAccel + gravityAlongTrack - parasiticDrag - inducedDrag;
@@ -124,13 +261,11 @@ public final class AeroFlightSolver {
         double maxKineticSpeed = desiredSpeed * (newDir.y < -0.22D ? 1.38D : 1.15D);
         nextAirSpeed = Mth.clamp(nextAirSpeed, minSafeSpeed, maxKineticSpeed);
 
-        // Wing lift supports airframe proportional to forward speed & air density;
-        // residual uncompensated gravity gently bends nose downward if slow or high-altitude.
+        // Wing lift supports airframe proportional to forward speed & air density
         double liftSupport = Mth.clamp(liftFactor * Math.sqrt(rho) * (nextAirSpeed / refSpeed), 0.0D, 1.0D);
         double sinkAccel = gravity * (1.0D - liftSupport) * 0.65D;
 
         Vec3 nextVel = newDir.scale(nextAirSpeed).add(0.0D, -sinkAccel, 0.0D);
-        // Subtle lateral wind advective drift (autopilot partially crabs into wind via aimPoint)
         nextVel = nextVel.add(wind.scale(0.18D));
         return nextVel;
     }
@@ -154,24 +289,21 @@ public final class AeroFlightSolver {
         Vec3 toAim = aimPoint.subtract(pos);
         Vec3 desiredDir = toAim.lengthSqr() > 1.0E-6D ? toAim.normalize() : curDir;
 
-        // Stall protection: if airspeed approaches stall, pitch nose downward to regain energy
+        // Stall protection: pitch nose downward gently to regain energy
         if (speed < stallSpeed * 1.15D && desiredDir.y > -0.22D) {
             desiredDir = new Vec3(desiredDir.x, -0.32D, desiredDir.z).normalize();
         }
 
-        double authority = Mth.clamp(Math.sqrt(rho) * (speed / Math.max(0.4D, stallSpeed * 1.4D)), 0.35D, 1.25D);
-        Vec3 newDir = rotateTowards(curDir, desiredDir, maxTurnRadPerTick * authority);
+        double authority = Mth.clamp(Math.sqrt(rho) * (speed / Math.max(0.4D, stallSpeed * 1.4D)), 0.35D, 1.22D);
+        Vec3 newDir = rotateTowardsSoft(curDir, desiredDir, maxTurnRadPerTick * 0.56D * authority);
 
-        // Induced + parasitic drag
         double turnAngle = Math.acos(Mth.clamp(curDir.dot(newDir), -1.0D, 1.0D));
-        double inducedDrag = turnAngle * turnAngle * 0.42D * rho;
+        double inducedDrag = turnAngle * turnAngle * 0.45D * rho;
         double parasiticDrag = dragCoeff * rho * weatherDrag * speed * speed;
 
-        // Pure gravitational energy exchange (NO magical engine thrust!)
         double gravityAccel = -gravity * newDir.y * 1.18D;
         double nextSpeed = Mth.clamp(speed + gravityAccel - parasiticDrag - inducedDrag, stallSpeed * 0.72D, maxSpeed);
 
-        // Wing lift offsets fraction of vertical gravity based on L/D efficiency & airspeed
         double liftFraction = Mth.clamp((liftToDrag / (liftToDrag + 1.0D)) * Math.sqrt(rho) * (nextSpeed / Math.max(0.4D, stallSpeed * 1.25D)), 0.12D, 0.93D);
         double netSink = gravity * (1.0D - liftFraction);
 
@@ -179,10 +311,7 @@ public final class AeroFlightSolver {
     }
 
     /**
-     * True 3D Proportional Navigation (PN) guidance:
-     * {@code a_cmd = N * (V_c x Omega)}, where {@code Omega = (R x V_rel) / |R|^2} is the
-     * line-of-sight (LOS) rotation vector and {@code V_c} is the closing velocity.
-     * Supports active solid-rocket burn and unpowered aerodynamic coast phases with G-limit clamp.
+     * Stateless True 3D Proportional Navigation (PN) guidance (softened fin response for realistic arcs).
      */
     public static Vec3 stepProportionalNavigation(Level level, Vec3 pos, Vec3 vel,
                                                   Vec3 targetPos, Vec3 targetVel,
@@ -190,6 +319,20 @@ public final class AeroFlightSolver {
                                                   double motorTargetSpeed, double motorAccel,
                                                   double dragCoeff, boolean motorBurning,
                                                   double gravity) {
+        return stepProportionalNavigationSmooth(null, level, pos, vel, targetPos, targetVel,
+                navGain, maxAccelG, motorTargetSpeed, motorAccel, dragCoeff, motorBurning, gravity, 0.42D);
+    }
+
+    /**
+     * True 3D Proportional Navigation (PN) guidance with actuator lag smoothing ({@link TurnState})
+     * so SAM interceptors, MANPADS, HARM, and Harop pull realistic curved lead intercepts without jerky snaps.
+     */
+    public static Vec3 stepProportionalNavigationSmooth(@Nullable TurnState state, Level level, Vec3 pos, Vec3 vel,
+                                                        Vec3 targetPos, Vec3 targetVel,
+                                                        double navGain, double maxAccelG,
+                                                        double motorTargetSpeed, double motorAccel,
+                                                        double dragCoeff, boolean motorBurning,
+                                                        double gravity, double actuatorAlpha) {
         double rho = AtmosphereModel.airDensity(pos.y);
         double weatherDrag = AtmosphereModel.weatherDragMultiplier(level);
         double speed = vel.length();
@@ -202,54 +345,52 @@ public final class AeroFlightSolver {
         double dist = Math.sqrt(distSqr);
         Vec3 losDir = range.scale(1.0D / dist);
 
-        // Relative velocity of target with respect to missile: V_rel = V_t - V_m
         Vec3 relVel = targetVel.subtract(vel);
         double closingSpeed = -relVel.dot(losDir);
-
-        // Line-of-sight angular velocity vector Omega = (R x V_rel) / |R|^2
         Vec3 omega = range.cross(relVel).scale(1.0D / Math.max(1.0D, distSqr));
 
         Vec3 pnAccel;
         if (closingSpeed > 0.15D) {
-            // Standard True PN orthogonal steering acceleration: N * closingSpeed * (Omega x losDir)
             Vec3 rawPn = omega.cross(losDir).scale(navGain * closingSpeed);
-            // Blend a small pure-pursuit term when off-boresight angle is very large
             Vec3 velDir = speed > 1.0E-4D ? vel.scale(1.0D / speed) : losDir;
             double offBore = 1.0D - Mth.clamp(velDir.dot(losDir), -1.0D, 1.0D);
-            Vec3 pursuitBias = losDir.subtract(velDir).scale(offBore * maxAccelG * 1.4D);
+            Vec3 pursuitBias = losDir.subtract(velDir).scale(offBore * maxAccelG * 0.95D);
             pnAccel = rawPn.add(pursuitBias);
         } else {
-            // Tail-chase / re-acquisition: hard turn toward lead point
             Vec3 velDir = speed > 1.0E-4D ? vel.scale(1.0D / speed) : losDir;
-            pnAccel = losDir.subtract(velDir).scale(maxAccelG * 1.6D);
+            pnAccel = losDir.subtract(velDir).scale(maxAccelG * 1.15D);
         }
 
-        // Control fin authority scales with air density and dynamic pressure
-        double finAuthority = Mth.clamp(Math.sqrt(rho) * Math.max(0.55D, speed / Math.max(1.0D, motorTargetSpeed * 0.65D)), 0.42D, 1.25D);
-        double effectiveMaxG = maxAccelG * finAuthority;
+        double finAuthority = Mth.clamp(Math.sqrt(rho) * Math.max(0.50D, speed / Math.max(1.0D, motorTargetSpeed * 0.68D)), 0.38D, 1.20D);
+        // Slightly soften lateral G when far from target so interceptors curve smoothly off the rail
+        double rangeScale = dist > 26.0D ? 0.72D : Mth.lerp(Mth.clamp((26.0D - dist) / 18.0D, 0.0D, 1.0D), 0.72D, 1.0D);
+        double effectiveMaxG = maxAccelG * finAuthority * rangeScale;
         double cmdMag = pnAccel.length();
         if (cmdMag > effectiveMaxG) {
             pnAccel = pnAccel.scale(effectiveMaxG / cmdMag);
         }
 
-        // Apply lateral guidance & gravity
-        Vec3 nextVel = vel.add(pnAccel).add(0.0D, -gravity, 0.0D);
+        // First-order fin actuator lag eliminates instantaneous lateral snap
+        if (state != null) {
+            double alpha = Mth.clamp(dist < 14.0D ? Math.max(actuatorAlpha, 0.65D) : actuatorAlpha, 0.18D, 0.85D);
+            state.smoothedPnAccel = state.smoothedPnAccel.lerp(pnAccel, alpha);
+            pnAccel = state.smoothedPnAccel;
+        }
 
-        // Motor thrust or unpowered coast drag
+        Vec3 nextVel = vel.add(pnAccel).add(0.0D, -gravity, 0.0D);
         double nextSpeed = nextVel.length();
         Vec3 nextDir = nextSpeed > 1.0E-5D ? nextVel.scale(1.0D / nextSpeed) : losDir;
 
         double dragLoss = dragCoeff * rho * weatherDrag * nextSpeed * nextSpeed;
-        // High-G fin deflection induced drag slows turning missiles slightly
-        double turnBleed = (Math.min(cmdMag, effectiveMaxG) * Math.min(cmdMag, effectiveMaxG)) * 0.16D;
+        double appliedG = Math.min(pnAccel.length(), effectiveMaxG);
+        double turnBleed = (appliedG * appliedG) * 0.16D;
 
         if (motorBurning) {
             double thrust = nextSpeed < motorTargetSpeed
-                    ? Math.min(motorAccel, (motorTargetSpeed - nextSpeed) * 0.45D + dragLoss)
+                    ? Math.min(motorAccel, (motorTargetSpeed - nextSpeed) * 0.36D + dragLoss)
                     : dragLoss * 0.85D;
             nextSpeed = Math.max(0.55D, nextSpeed + thrust - dragLoss - turnBleed);
         } else {
-            // Rocket motor spent — coasts on kinetic energy with real drag
             nextSpeed = Math.max(0.35D, nextSpeed - dragLoss * 1.35D - turnBleed * 1.25D);
         }
 
@@ -257,9 +398,60 @@ public final class AeroFlightSolver {
     }
 
     /**
+     * Solves a realistic indirect-fire ballistic launch velocity from {@code origin} to {@code target}
+     * with wind drift compensation (used by the 155mm M777 Howitzer).
+     * Prefers the high-angle plunging arc when within range so shells clear terrain ridges.
+     */
+    public static Vec3 solveBallisticVelocity(Vec3 origin, Vec3 target, double muzzleSpeed,
+                                              double gravity, Vec3 wind, boolean highArc) {
+        Vec3 diff = target.subtract(origin);
+        double dx = diff.x;
+        double dz = diff.z;
+        double horiz = Math.hypot(dx, dz);
+        double dy = diff.y;
+
+        if (horiz < 1.0D) {
+            return new Vec3(0.0D, muzzleSpeed, 0.0D);
+        }
+
+        double v = Math.max(0.8D, muzzleSpeed);
+        double g = Math.max(0.005D, gravity);
+        double v2 = v * v;
+        double v4 = v2 * v2;
+        double disc = v4 - g * (g * horiz * horiz + 2.0D * dy * v2);
+
+        double angle;
+        if (disc < 0.0D) {
+            // Out of nominal speed range — scale muzzle velocity just enough to hit at optimal ~48 deg arc
+            angle = Math.toRadians(highArc ? 52.0D : 43.0D);
+            double cosA = Math.cos(angle);
+            double denom = 2.0D * cosA * cosA * Math.max(2.0D, horiz * Math.tan(angle) - dy);
+            v = Math.sqrt(Math.max(v2, (g * horiz * horiz) / denom));
+        } else {
+            double root = Math.sqrt(disc);
+            double tanTheta = highArc ? (v2 + root) / (g * horiz) : (v2 - root) / (g * horiz);
+            // Clamp high arc slightly below 72 deg so flight time stays crisp and playable
+            angle = Mth.clamp(Math.atan(tanTheta), Math.toRadians(16.0D), Math.toRadians(68.0D));
+        }
+
+        double cosA = Math.cos(angle);
+        double sinA = Math.sin(angle);
+        double flightTicks = horiz / Math.max(0.15D, v * cosA);
+
+        // Compensate gently for ambient wind drift over flight time
+        double compDx = dx - wind.x * flightTicks * 0.22D;
+        double compDz = dz - wind.z * flightTicks * 0.22D;
+        double compH = Math.max(0.1D, Math.hypot(compDx, compDz));
+
+        return new Vec3(
+                (compDx / compH) * v * cosA,
+                v * sinA,
+                (compDz / compH) * v * cosA
+        );
+    }
+
+    /**
      * Multi-point TERCOM terrain-following radar lookahead.
-     * Samples current position and each requested forward distance (only in loaded chunks)
-     * and returns the highest ground elevation found.
      */
     public static double sampleTerrainHeightAhead(Level level, Vec3 pos, Vec3 horizDir, double fallbackY, double... distances) {
         double maxGround = fallbackY;
@@ -288,21 +480,42 @@ public final class AeroFlightSolver {
     }
 
     /**
-     * Shared smooth yaw/pitch alignment to velocity vector (matching project convention).
+     * Immediate velocity alignment (use on spawn tick so entity doesn't sweep from 0 yaw).
      */
-    public static void updateAeroRotation(Entity entity, Vec3 vel) {
+    public static void updateAeroRotationImmediate(Entity entity, Vec3 vel) {
         if (vel.lengthSqr() > 1.0E-6D) {
             double horiz = vel.horizontalDistance();
             float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
             float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
             entity.setYRot(yaw);
             entity.setXRot(pitch);
-            if (entity.tickCount <= 1) {
-                entity.yRotO = yaw;
-                entity.xRotO = pitch;
+            entity.yRotO = yaw;
+            entity.xRotO = pitch;
+        }
+    }
+
+    /**
+     * Smooth damped yaw/pitch alignment to velocity vector (eliminates visual snapping).
+     */
+    public static void updateAeroRotation(Entity entity, Vec3 vel) {
+        if (vel.lengthSqr() > 1.0E-6D) {
+            double horiz = vel.horizontalDistance();
+            float targetYaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
+            float targetPitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
+            if (entity.tickCount <= 2) {
+                entity.setYRot(targetYaw);
+                entity.setXRot(targetPitch);
+                entity.yRotO = targetYaw;
+                entity.xRotO = targetPitch;
             } else {
-                while (yaw - entity.yRotO < -180.0F) entity.yRotO -= 360.0F;
-                while (yaw - entity.yRotO >= 180.0F) entity.yRotO += 360.0F;
+                float curYaw = entity.getYRot();
+                float curPitch = entity.getXRot();
+                float smoothYaw = Mth.rotLerp(0.32F, curYaw, targetYaw);
+                float smoothPitch = Mth.lerp(0.30F, curPitch, targetPitch);
+                entity.setYRot(smoothYaw);
+                entity.setXRot(smoothPitch);
+                while (smoothYaw - entity.yRotO < -180.0F) entity.yRotO -= 360.0F;
+                while (smoothYaw - entity.yRotO >= 180.0F) entity.yRotO += 360.0F;
             }
         }
     }
@@ -316,8 +529,21 @@ public final class AeroFlightSolver {
     }
 
     /**
-     * Exact squared distance from point {@code p} to line segment {@code [a, b]}
-     * for swept proximity fuse checks.
+     * Client-side exponential damper for wing bank roll so models tilt smoothly into turns
+     * and smoothly level back out instead of flicking between frames.
+     */
+    public static float getSmoothedBankRoll(int entityId, float targetBankDeg, float alpha) {
+        if (CLIENT_BANK_CACHE.size() > 256) {
+            CLIENT_BANK_CACHE.clear();
+        }
+        float prev = CLIENT_BANK_CACHE.getOrDefault(entityId, 0.0F);
+        float next = Mth.lerp(Mth.clamp(alpha, 0.04F, 0.5F), prev, targetBankDeg);
+        CLIENT_BANK_CACHE.put(entityId, next);
+        return next;
+    }
+
+    /**
+     * Exact squared distance from point {@code p} to line segment {@code [a, b]}.
      */
     public static double pointToSegmentDistSqr(Vec3 p, Vec3 a, Vec3 b) {
         Vec3 ab = b.subtract(a);
@@ -332,7 +558,6 @@ public final class AeroFlightSolver {
 
     /**
      * Kinetic energy bonus multiplier for warhead impact speed.
-     * High-Mach dives & ballistic/hypersonic impacts hit harder (clamped [0.85 .. 1.85]).
      */
     public static float computeKineticMultiplier(double impactSpeed, double nominalSpeed) {
         if (!ModConfig.COMMON.enableKineticDamageBonus.get()) {
@@ -342,14 +567,12 @@ public final class AeroFlightSolver {
             return 1.0F;
         }
         double ratio = Math.max(0.2D, impactSpeed / nominalSpeed);
-        // Smooth kinetic scaling (blend of linear momentum and E_k ~ v^2)
         double mult = 0.65D + 0.35D * (ratio * ratio * 0.55D + ratio * 0.45D);
         return (float) Mth.clamp(mult, 0.85D, 1.85D);
     }
 
     /**
      * Anti-tunneling swept hit detection for fast supersonic/hypersonic projectiles.
-     * Checks both block collision and expanded entity sweep along {@code [pos, pos + vel]}.
      */
     @Nullable
     public static HitResult checkSubsteppedHit(Projectile projectile, Predicate<Entity> entityFilter, int steps) {

@@ -194,7 +194,7 @@ public class SeaDroneEntity extends Entity {
 
     @Override
     public InteractionResult interact(Player player, InteractionHand hand) {
-        if (!this.level().isClientSide && player.isShiftKeyDown() && !isPiloted()) {
+        if (!this.level().isClientSide && player.isShiftKeyDown() && !isPiloted() && isOwnedBy(player)) {
             ItemStack item = new ItemStack(ModernWarfareCore.SEA_DRONE_ITEM.get());
             if (!player.addItem(item)) player.drop(item, false);
             this.discard();

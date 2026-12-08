@@ -1,7 +1,6 @@
 package com.example.modern_warfare_core.client.renderer;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
-import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
 import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
 import com.example.modern_warfare_core.client.model.FlakTurretModel;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -27,7 +26,7 @@ public class FlakTurretRenderer implements BlockEntityRenderer<FlakTurretBlockEn
     public void render(FlakTurretBlockEntity be, float partialTick, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight, int packedOverlay) {
         poseStack.pushPose();
-        poseStack.translate(0.5D, 0.375D, 0.5D);
+        poseStack.translate(0.5D, 0.0D, 0.5D);
 
         float yawDiff = Mth.wrapDegrees(be.clientYaw - be.prevClientYaw);
         float yaw = be.prevClientYaw + yawDiff * partialTick;
@@ -44,7 +43,7 @@ public class FlakTurretRenderer implements BlockEntityRenderer<FlakTurretBlockEn
 
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
         float br, bg, bb;
-        if (be.getMode() == AirDefenseTurretBlockEntity.TurretMode.STANDBY) {
+        if (!be.isActive()) {
             br = 0.35F; bg = 0.35F; bb = 0.42F;
         } else if (be.hasActiveTarget()) {
             boolean flash = ((gameTime / 2L) % 2L) == 0L;

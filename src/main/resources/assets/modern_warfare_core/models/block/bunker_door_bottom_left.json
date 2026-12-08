@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:block/door_bottom_left",
+  "textures": {
+    "bottom": "modern_warfare_core:block/bunker_door_bottom",
+    "top": "modern_warfare_core:block/bunker_door_top"
+  }
+}

@@ -22,6 +22,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.chunk.ChunkStatus;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
@@ -107,25 +109,29 @@ public class FpvThermalRenderer {
             LevelRenderer.renderLineBox(poseStack, consumer, box, r, g, b, 0.95F);
         }
 
-        // 2. Highlight active radar & thermal heat emitters (Radar Station, SAM, Flak, EW Jammer) within 96m
-        int emitterScanR = 96;
-        BlockPos camBlock = BlockPos.containing(camPos);
-        BlockPos minB = camBlock.offset(-emitterScanR, -24, -emitterScanR);
-        BlockPos maxB = camBlock.offset(emitterScanR, 24, emitterScanR);
-        for (BlockPos p : BlockPos.betweenClosed(minB, maxB)) {
-            if (!mc.level.isLoaded(p)) continue;
-            BlockEntity be = mc.level.getBlockEntity(p);
-            boolean isEmitter = (be instanceof RadarStationBlockEntity r && r.isActive())
-                    || (be instanceof FlakTurretBlockEntity f && f.isActive())
-                    || (be instanceof AirDefenseTurretBlockEntity a && a.hasActiveTarget())
-                    || (be instanceof EwJammerBlockEntity j && j.isActive());
-            if (isEmitter) {
-                Vec3 center = Vec3.atCenterOf(p);
-                if (!ThermalSmokeCloudEntity.isPointObscured(mc.level, center)
-                        && !ThermalSmokeCloudEntity.isLineObscured(mc.level, camPos, center)) {
-                    AABB box = new AABB(p).inflate(0.04D);
-                    // Distinctive RF emitter orange-gold outline in all vision modes
-                    LevelRenderer.renderLineBox(poseStack, consumer, box, 1.0F, 0.65F, 0.15F, 0.9F);
+        // 2. Highlight active radar & thermal heat emitters via chunk BlockEntity maps (avoids scanning 1.8M blocks/frame)
+        int chunkR = ModConfig.COMMON.lowPowerMode.get() ? 4 : 6;
+        double maxEmitterDistSq = (chunkR * 16.0D) * (chunkR * 16.0D);
+        int baseCx = Mth.floor(camPos.x) >> 4;
+        int baseCz = Mth.floor(camPos.z) >> 4;
+        for (int cx = baseCx - chunkR; cx <= baseCx + chunkR; cx++) {
+            for (int cz = baseCz - chunkR; cz <= baseCz + chunkR; cz++) {
+                if (!(mc.level.getChunk(cx, cz, ChunkStatus.FULL, false) instanceof LevelChunk chunk)) continue;
+                for (BlockEntity be : chunk.getBlockEntities().values()) {
+                    boolean isEmitter = (be instanceof RadarStationBlockEntity r && r.isActive())
+                            || (be instanceof FlakTurretBlockEntity f && f.isActive())
+                            || (be instanceof AirDefenseTurretBlockEntity a && a.hasActiveTarget())
+                            || (be instanceof EwJammerBlockEntity j && j.isActive());
+                    if (!isEmitter) continue;
+                    BlockPos p = be.getBlockPos();
+                    Vec3 center = Vec3.atCenterOf(p);
+                    if (center.distanceToSqr(camPos) > maxEmitterDistSq) continue;
+                    if (!ThermalSmokeCloudEntity.isPointObscured(mc.level, center)
+                            && !ThermalSmokeCloudEntity.isLineObscured(mc.level, camPos, center)) {
+                        AABB box = new AABB(p).inflate(0.04D);
+                        // Distinctive RF emitter orange-gold outline in all vision modes
+                        LevelRenderer.renderLineBox(poseStack, consumer, box, 1.0F, 0.65F, 0.15F, 0.9F);
+                    }
                 }
             }
         }

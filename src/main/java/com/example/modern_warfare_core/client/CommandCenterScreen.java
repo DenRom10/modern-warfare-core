@@ -242,6 +242,7 @@ public class CommandCenterScreen extends Screen {
                 String tag = switch (nodeTypes[Math.floorMod(e.nodeTypeOrdinal(), nodeTypes.length)]) {
                     case BALLISTIC_LAUNCHER -> "BAL";
                     case SHAHED_LAUNCHER -> "SHD";
+                    case HOWITZER -> "ART";
                     default -> "CRU";
                 };
                 WarheadType wh = warheads[Math.floorMod(e.warheadOrdinal(), warheads.length)];
@@ -283,8 +284,9 @@ public class CommandCenterScreen extends Screen {
                 g.fill(colRight + 2, rowY, colRight + colW - 2, rowY + 23,
                         e.activeTarget() ? 0xAA2D1B1E : 0xAA16262C);
                 AirDefenseTurretBlockEntity.TurretMode mode = modes[Math.floorMod(e.modeOrdinal(), modes.length)];
-                String line1 = String.format("SAM %d/%d K:%d (%d,%d)",
-                        e.ammo(), e.maxAmmo(), e.intercepts(), e.pos().getX(), e.pos().getZ());
+                String turretTag = e.maxAmmo() >= 64 ? "FLK" : "SAM";
+                String line1 = String.format("%s %d/%d K:%d (%d,%d)",
+                        turretTag, e.ammo(), e.maxAmmo(), e.intercepts(), e.pos().getX(), e.pos().getZ());
                 String line2 = Component.translatable(mode.translationKey).getString();
                 int maxTextW = Math.max(40, colW - 50);
                 g.drawString(this.font, this.font.plainSubstrByWidth(line1, maxTextW), colRight + 5, rowY + 3,
@@ -367,6 +369,18 @@ public class CommandCenterScreen extends Screen {
                                 e.pos().getX(), e.pos().getY(), e.pos().getZ(),
                                 e.active() ? "ACTIVE" : "OFF", e.itemCount());
                         col = e.active() ? 0xFF22E5C4 : 0xFF557774;
+                    }
+                    case RADAR_STATION -> {
+                        label = String.format("AESA RADAR (%d, %d, %d) - %s [%d TRK]",
+                                e.pos().getX(), e.pos().getY(), e.pos().getZ(),
+                                e.active() ? "ONLINE" : "SILENT", e.itemCount());
+                        col = e.active() ? 0xFF44CCFF : 0xFF557788;
+                    }
+                    case AIR_RAID_SIREN -> {
+                        label = String.format("AIR SIREN (%d, %d, %d) - %s",
+                                e.pos().getX(), e.pos().getY(), e.pos().getZ(),
+                                e.active() ? "ALARM" : "STANDBY");
+                        col = e.active() ? 0xFFFF5555 : 0xFF889999;
                     }
                     default -> {
                         label = String.format("DEPOT (%d, %d, %d) - %d items",

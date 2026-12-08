@@ -7,7 +7,7 @@
   ],
   "key": {
     "B": {
-      "item": "minecraft:boat"
+      "tag": "minecraft:boats"
     },
     "I": {
       "item": "minecraft:iron_block"

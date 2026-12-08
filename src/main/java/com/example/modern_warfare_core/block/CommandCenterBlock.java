@@ -1,9 +1,6 @@
 package com.example.modern_warfare_core.block;
 
-import com.example.modern_warfare_core.block.AirRaidSirenBlockEntity;
-import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
-import com.example.modern_warfare_core.block.HowitzerBlockEntity;
-import com.example.modern_warfare_core.block.RadarStationBlockEntity;
+import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.SyncCommandNetworkPacket;
@@ -24,10 +21,12 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraftforge.network.PacketDistributor;
 
+import javax.annotation.Nullable;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 public class CommandCenterBlock extends Block {
     public static final double COMMAND_RADIUS = 128.0D;
@@ -46,6 +45,10 @@ public class CommandCenterBlock extends Block {
         return InteractionResult.sidedSuccess(level.isClientSide);
     }
 
+    private static boolean canView(ServerLevel level, ServerPlayer player, @Nullable UUID nodeOwner) {
+        return nodeOwner == null || TargetClassifier.isOwnerFriendly(level, nodeOwner, player.getUUID());
+    }
+
     public static void sendNetworkSnapshot(ServerLevel level, BlockPos centerPos, ServerPlayer player, boolean openScreen) {
         List<Map.Entry<BlockPos, TacticalNetworkManager.NodeType>> nodes =
                 TacticalNetworkManager.getAllNodesInRadius(level, centerPos, COMMAND_RADIUS);
@@ -60,6 +63,7 @@ public class CommandCenterBlock extends Block {
             BlockEntity be = level.getBlockEntity(nodePos);
 
             if (be instanceof AbstractStrategicLauncherBlockEntity launcher) {
+                if (!canView(level, player, launcher.getOwnerUUID())) continue;
                 BlockPos target = launcher.getTargetBlockPos();
                 int busyTicks = launcher.isArming()
                         ? -launcher.getArmingTicksRemaining()
@@ -78,6 +82,7 @@ public class CommandCenterBlock extends Block {
                         launcher.getWarheadType().ordinal()
                 ));
             } else if (be instanceof AirDefenseTurretBlockEntity turret) {
+                if (!canView(level, player, turret.getOwnerUUID())) continue;
                 turrets.add(new SyncCommandNetworkPacket.TurretEntry(
                         nodePos,
                         turret.getMode().ordinal(),
@@ -87,15 +92,17 @@ public class CommandCenterBlock extends Block {
                         turret.hasActiveTarget()
                 ));
             } else if (be instanceof FlakTurretBlockEntity flak) {
+                if (!canView(level, player, flak.getOwnerUUID())) continue;
                 turrets.add(new SyncCommandNetworkPacket.TurretEntry(
                         nodePos,
                         flak.getMode().ordinal(),
                         flak.getAmmo(),
                         FlakTurretBlockEntity.MAX_AMMO,
                         flak.getInterceptCount(),
-                        flak.isActive()
+                        flak.hasActiveTarget()
                 ));
             } else if (be instanceof HowitzerBlockEntity howitzer) {
+                if (!canView(level, player, howitzer.getOwnerUUID())) continue;
                 BlockPos target = howitzer.getTargetBlockPos();
                 int busy = howitzer.getPendingFireTicks() > 0 ? -howitzer.getPendingFireTicks() : howitzer.getCooldownRemaining();
                 launchers.add(new SyncCommandNetworkPacket.LauncherEntry(
@@ -112,10 +119,12 @@ public class CommandCenterBlock extends Block {
                         howitzer.getWarheadType().ordinal()
                 ));
             } else if (be instanceof RadarStationBlockEntity radar) {
+                if (!canView(level, player, radar.getOwnerUUID())) continue;
                 supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
                         nodePos, TacticalNetworkManager.NodeType.RADAR_STATION.ordinal(), radar.isActive(), radar.getTrackedContacts()
                 ));
             } else if (be instanceof AirRaidSirenBlockEntity siren) {
+                if (!canView(level, player, siren.getOwnerUUID())) continue;
                 supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
                         nodePos, TacticalNetworkManager.NodeType.AIR_RAID_SIREN.ordinal(), siren.isAlarmActive(), 0
                 ));
@@ -124,14 +133,17 @@ public class CommandCenterBlock extends Block {
                         nodePos, type.ordinal(), depot.getTotalItemCount() > 0, depot.getTotalItemCount()
                 ));
             } else if (be instanceof EwJammerBlockEntity jammer) {
+                if (!canView(level, player, jammer.getOwnerUUID())) continue;
                 supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
                         nodePos, type.ordinal(), jammer.isActive(), 0
                 ));
             } else if (be instanceof FpvRepeaterBlockEntity repeater) {
+                if (!canView(level, player, repeater.getOwnerUUID())) continue;
                 supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
                         nodePos, type.ordinal(), repeater.isActive(), 0
                 ));
             } else if (be instanceof SigintStationBlockEntity sigint) {
+                if (!canView(level, player, sigint.getOwnerUUID())) continue;
                 if (sigint.isActive()) {
                     sigint.scanFrequencies(level);
                 }

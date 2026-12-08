@@ -158,7 +158,7 @@ public class SigintStationBlockEntity extends BlockEntity {
             }
         }
 
-        // 2) Active hostile SAM Turret Radars
+        // 2) Active hostile SAM, AESA, and Flak Radars
         List<BlockPos> turrets = TacticalNetworkManager.getNodesInRadius(
                 serverLevel, center, SCAN_RADIUS, TacticalNetworkManager.NodeType.TURRET);
         for (BlockPos tp : turrets) {
@@ -166,6 +166,28 @@ public class SigintStationBlockEntity extends BlockEntity {
             if (b instanceof AirDefenseTurretBlockEntity t && t.isActive()) {
                 if (!TargetClassifier.isOwnerFriendly(serverLevel, this.ownerUUID, t.getOwnerUUID())) {
                     addSignal(SignalKind.SAM_RADAR, "SAM Radar", tp);
+                }
+            }
+        }
+
+        List<BlockPos> radars = TacticalNetworkManager.getNodesInRadius(
+                serverLevel, center, SCAN_RADIUS, TacticalNetworkManager.NodeType.RADAR_STATION);
+        for (BlockPos rp : radars) {
+            BlockEntity b = serverLevel.getBlockEntity(rp);
+            if (b instanceof RadarStationBlockEntity r && r.isActive()) {
+                if (!TargetClassifier.isOwnerFriendly(serverLevel, this.ownerUUID, r.getOwnerUUID())) {
+                    addSignal(SignalKind.SAM_RADAR, "AESA Radar", rp);
+                }
+            }
+        }
+
+        List<BlockPos> flaks = TacticalNetworkManager.getNodesInRadius(
+                serverLevel, center, SCAN_RADIUS, TacticalNetworkManager.NodeType.FLAK_TURRET);
+        for (BlockPos fp : flaks) {
+            BlockEntity b = serverLevel.getBlockEntity(fp);
+            if (b instanceof FlakTurretBlockEntity f && f.isActive()) {
+                if (!TargetClassifier.isOwnerFriendly(serverLevel, this.ownerUUID, f.getOwnerUUID())) {
+                    addSignal(SignalKind.SAM_RADAR, "Flak Radar", fp);
                 }
             }
         }

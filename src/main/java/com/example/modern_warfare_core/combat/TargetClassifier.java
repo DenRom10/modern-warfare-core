@@ -24,11 +24,13 @@ import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
 import com.example.modern_warfare_core.entity.PrsmMissileEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.entity.SapsanMissileEntity;
+import com.example.modern_warfare_core.entity.SeaDroneEntity;
 import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
 import com.example.modern_warfare_core.entity.SwitchbladeDroneEntity;
 import com.example.modern_warfare_core.entity.TaurusMissileEntity;
 import com.example.modern_warfare_core.entity.TomahawkMissileEntity;
 import com.example.modern_warfare_core.entity.TrembitaMissileEntity;
+import com.example.modern_warfare_core.entity.UgvRobotEntity;
 import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -92,6 +94,8 @@ public final class TargetClassifier {
     public static UUID getOwnerUUID(Entity entity) {
         if (entity instanceof FpvDroneEntity drone) return drone.getOwnerUUID();
         if (entity instanceof VampireBomberEntity bomber) return bomber.getOwnerUUID();
+        if (entity instanceof SeaDroneEntity sea) return sea.getOwnerUUID();
+        if (entity instanceof UgvRobotEntity ugv) return ugv.getOwnerUUID();
         if (entity instanceof GuidedMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof HarmMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof CruiseMissileEntity m) return m.getSyncedOwnerUUID();
@@ -163,6 +167,8 @@ public final class TargetClassifier {
         if (entity instanceof GlideBombEntity) return "KAB";
         if (entity instanceof ArtilleryShellEntity) return "ART";
         if (entity instanceof VampireBomberEntity) return "VMP";
+        if (entity instanceof SeaDroneEntity) return "USV";
+        if (entity instanceof UgvRobotEntity) return "UGV";
         if (entity instanceof FpvDroneEntity fpv && fpv.isInterceptor()) return "FPV-I";
         if (entity instanceof LancetDroneEntity) return "LNC";
         if (entity instanceof SwitchbladeDroneEntity) return "SWB";

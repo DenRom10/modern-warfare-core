@@ -87,12 +87,18 @@ public class RadarStationModel extends Model {
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay,
                                float red, float green, float blue, float alpha) {
+        this.beacon.visible = false;
         this.base.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
         this.rotatingDish.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
+        this.beacon.visible = true;
     }
 
     public void renderBeacon(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay,
                              float red, float green, float blue) {
+        poseStack.pushPose();
+        this.rotatingDish.translateAndRotate(poseStack);
+        this.beacon.visible = true;
         this.beacon.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, 1.0F);
+        poseStack.popPose();
     }
 }

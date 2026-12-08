@@ -907,6 +907,24 @@ public class TargetMapScreen extends Screen {
                     ringColor = marker.active() ? 0x7722E5C4 : 0x333A6B66;
                     tag = "SIG";
                 }
+                case FLAK_TURRET -> {
+                    color = marker.active() ? 0xFF99FF44 : 0xFF556B44;
+                    ringColor = marker.active() ? 0x7799FF44 : 0x33556B44;
+                    tag = "FLK";
+                }
+                case RADAR_STATION -> {
+                    color = marker.active() ? 0xFF44CCFF : 0xFF3A5C6B;
+                    ringColor = marker.active() ? 0x6644CCFF : 0x223A5C6B;
+                    tag = "RDR";
+                }
+                case HOWITZER -> {
+                    color = marker.active() ? 0xFFFF9933 : 0xFF7A5A3A;
+                    tag = "ART";
+                }
+                case AIR_RAID_SIREN -> {
+                    color = marker.active() ? 0xFFFF4444 : 0xFF889999;
+                    tag = "SRN";
+                }
                 default -> {
                     color = 0xFFFFFFFF;
                     tag = "?";

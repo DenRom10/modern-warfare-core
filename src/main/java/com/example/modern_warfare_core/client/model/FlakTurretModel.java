@@ -127,11 +127,14 @@ public class FlakTurretModel extends Model {
     @Override
     public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay,
                                float red, float green, float blue, float alpha) {
+        this.beacon.visible = false;
         this.turretHead.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, alpha);
+        this.beacon.visible = true;
     }
 
     public void renderBeacon(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay,
                              float red, float green, float blue) {
+        this.beacon.visible = true;
         this.beacon.render(poseStack, vertexConsumer, packedLight, packedOverlay, red, green, blue, 1.0F);
     }
 }

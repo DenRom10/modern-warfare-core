@@ -1,6 +1,3 @@
 {
-  "parent": "item/generated",
-  "textures": {
-    "layer0": "modern_warfare_core:item/reinforced_concrete"
-  }
+  "parent": "modern_warfare_core:block/reinforced_concrete"
 }

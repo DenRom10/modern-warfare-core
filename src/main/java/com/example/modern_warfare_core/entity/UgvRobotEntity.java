@@ -276,7 +276,7 @@ public class UgvRobotEntity extends Entity {
         if (this.level().isClientSide) return InteractionResult.SUCCESS;
         ItemStack held = player.getItemInHand(hand);
 
-        if (player.isShiftKeyDown() && !isPiloted()) {
+        if (player.isShiftKeyDown() && !isPiloted() && isOwnedBy(player)) {
             if (!this.carriedCargo.isEmpty()) {
                 if (!player.addItem(this.carriedCargo.copy())) player.drop(this.carriedCargo.copy(), false);
                 this.carriedCargo = ItemStack.EMPTY;

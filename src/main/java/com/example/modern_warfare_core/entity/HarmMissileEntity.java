@@ -355,6 +355,7 @@ public class HarmMissileEntity extends Projectile {
         this.launchY = tag.getDouble("LaunchY");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.FRAGMENTATION);
+        this.entityData.set(DATA_LOCKED, tag.getBoolean("Locked"));
         if (tag.hasUUID("SyncedOwnerUUID")) setSyncedOwnerUUID(tag.getUUID("SyncedOwnerUUID"));
         if (tag.contains("FX")) this.fallbackTarget = new Vec3(tag.getDouble("FX"), tag.getDouble("FY"), tag.getDouble("FZ"));
         if (tag.contains("EX")) {

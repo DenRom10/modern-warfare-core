@@ -39,7 +39,7 @@ public class RadarStationRenderer implements BlockEntityRenderer<RadarStationBlo
 
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
         float br, bg, bb;
-        if (!be.isEnabled()) {
+        if (!be.isActive()) {
             br = 0.45F; bg = 0.45F; bb = 0.45F;
         } else if (be.getTrackedContacts() > 0) {
             boolean flash = ((gameTime / 2L) % 2L) == 0L;

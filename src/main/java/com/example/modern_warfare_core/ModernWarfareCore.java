@@ -17,6 +17,9 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -35,6 +38,9 @@ import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.registries.DeferredRegister;
 import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.RegistryObject;
+
+import javax.annotation.Nullable;
+import java.util.List;
 
 @Mod(ModernWarfareCore.MOD_ID)
 public class ModernWarfareCore {
@@ -176,13 +182,13 @@ public class ModernWarfareCore {
 
     // v6.0.0 Layered Air Defense, SEAD, Naval/Ground Drones, FLIR & Artillery Items
     public static final RegistryObject<Item> FLAK_AMMO_BOX_ITEM = ITEMS.register("flak_ammo_box",
-            () -> new Item(new Item.Properties().stacksTo(16)));
+            () -> tooltipItem(16, "tooltip.modern_warfare_core.flak_ammo_box.desc", ChatFormatting.GRAY));
     public static final RegistryObject<Item> MANPADS_LAUNCHER_ITEM = ITEMS.register("manpads_launcher",
             () -> new ManpadsLauncherItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> MANPADS_MISSILE_ITEM = ITEMS.register("manpads_missile",
-            () -> new Item(new Item.Properties().stacksTo(8)));
+            () -> tooltipItem(8, "tooltip.modern_warfare_core.manpads_missile.desc", ChatFormatting.GRAY));
     public static final RegistryObject<Item> EW_RIFLE_ITEM = ITEMS.register("ew_rifle",
-            () -> new EwRifleItem(new Item.Properties().stacksTo(1)));
+            () -> new EwRifleItem(new Item.Properties().durability(240)));
     public static final RegistryObject<Item> HARM_MISSILE_ITEM = ITEMS.register("harm_missile",
             () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(4),
                     LauncherOnlyMunitionItem.LauncherTarget.CRUISE,
@@ -204,9 +210,18 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> TACTICAL_HELMET_ITEM = ITEMS.register("tactical_helmet",
             () -> new TacticalHelmetItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> ARTILLERY_SHELL_ITEM = ITEMS.register("artillery_shell",
-            () -> new Item(new Item.Properties().stacksTo(16)));
+            () -> tooltipItem(16, "tooltip.modern_warfare_core.artillery_shell.desc", ChatFormatting.GRAY));
     public static final RegistryObject<Item> MINE_ARTILLERY_SHELL_ITEM = ITEMS.register("mine_artillery_shell",
-            () -> new Item(new Item.Properties().stacksTo(8)));
+            () -> tooltipItem(8, "tooltip.modern_warfare_core.mine_artillery_shell.desc", ChatFormatting.YELLOW));
+
+    private static Item tooltipItem(int maxStack, String descKey, ChatFormatting color) {
+        return new Item(new Item.Properties().stacksTo(maxStack)) {
+            @Override
+            public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+                tooltip.add(Component.translatable(descKey).withStyle(color));
+            }
+        };
+    }
 
     // Command, Logistics & EW Blocks
     public static final RegistryObject<Block> COMMAND_CENTER_BLOCK = BLOCKS.register("command_center",
@@ -623,7 +638,7 @@ public class ModernWarfareCore {
     public static final RegistryObject<EntityType<SeaDroneEntity>> SEA_DRONE_ENTITY = ENTITIES.register("sea_drone", () ->
             EntityType.Builder.<SeaDroneEntity>of(SeaDroneEntity::new, MobCategory.MISC)
                     .sized(1.45F, 0.6F)
-                    .clientTrackingRange(32)
+                    .clientTrackingRange(40)
                     .updateInterval(1)
                     .build("sea_drone"));
 

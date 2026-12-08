@@ -134,7 +134,7 @@ public class SyncCommandNetworkPacket {
             buf.writeBlockPos(e.dronePos());
             buf.writeVarInt(e.batteryPct());
             buf.writeBoolean(e.hasLock());
-            buf.writeBlockPos(e.targetPos());
+            buf.writeBlockPos(e.targetPos() != null ? e.targetPos() : BlockPos.ZERO);
             String name = e.targetName() == null ? "" : e.targetName();
             if (name.length() > MAX_NAME_LEN) name = name.substring(0, MAX_NAME_LEN);
             buf.writeUtf(name, MAX_NAME_LEN);

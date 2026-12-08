@@ -2,7 +2,6 @@ package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
-import com.example.modern_warfare_core.block.AirRaidSirenBlockEntity;
 import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.EwJammerBlockEntity;
 import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
@@ -117,6 +116,14 @@ public class CommandCenterActionPacket {
                                                 .withStyle(ChatFormatting.YELLOW),
                                         true);
                             }
+                        } else if (be instanceof HowitzerBlockEntity howitzer
+                                && canCommand(level, player, howitzer.getOwnerUUID())) {
+                            if (!howitzer.triggerFire(player, 0)) {
+                                player.displayClientMessage(
+                                        Component.translatable("message.modern_warfare_core.cc_launch_failed")
+                                                .withStyle(ChatFormatting.YELLOW),
+                                        true);
+                            }
                         }
                     }
                 }
@@ -162,7 +169,8 @@ public class CommandCenterActionPacket {
                             if (eta > maxFlightTicks) maxFlightTicks = eta;
                         } else if (be instanceof HowitzerBlockEntity howitzer
                                 && canCommand(level, player, howitzer.getOwnerUUID())
-                                && howitzer.hasTarget() && howitzer.getShellCount() > 0 && howitzer.getCooldownRemaining() == 0) {
+                                && howitzer.hasTarget() && howitzer.getShellCount() > 0
+                                && howitzer.getCooldownRemaining() == 0 && howitzer.getPendingFireTicks() == 0) {
                             int eta = howitzer.estimateFlightTicksToTarget();
                             readyHowitzers.add(howitzer);
                             howitzerEtas.add(eta);
@@ -214,18 +222,24 @@ public class CommandCenterActionPacket {
                     }
                 }
                 case CYCLE_ALL_TURRETS -> {
-                    List<BlockPos> turrets = TacticalNetworkManager.getNodesInRadius(
-                            level, msg.centerPos, CommandCenterBlock.COMMAND_RADIUS, TacticalNetworkManager.NodeType.TURRET);
                     AirDefenseTurretBlockEntity.TurretMode nextMode = null;
                     int changed = 0;
-                    for (BlockPos pos : turrets) {
-                        BlockEntity be = level.getBlockEntity(pos);
+                    for (Map.Entry<BlockPos, TacticalNetworkManager.NodeType> entry :
+                            TacticalNetworkManager.getAllNodesInRadius(level, msg.centerPos, CommandCenterBlock.COMMAND_RADIUS)) {
+                        BlockEntity be = level.getBlockEntity(entry.getKey());
                         if (be instanceof AirDefenseTurretBlockEntity turret
                                 && canCommand(level, player, turret.getOwnerUUID())) {
                             if (nextMode == null) {
                                 nextMode = turret.getMode().next();
                             }
                             turret.setMode(nextMode);
+                            changed++;
+                        } else if (be instanceof FlakTurretBlockEntity flak
+                                && canCommand(level, player, flak.getOwnerUUID())) {
+                            if (nextMode == null) {
+                                nextMode = flak.getMode().next();
+                            }
+                            flak.setMode(nextMode);
                             changed++;
                         }
                     }
@@ -265,6 +279,10 @@ public class CommandCenterActionPacket {
                         if (be instanceof AbstractStrategicLauncherBlockEntity launcher
                                 && canCommand(level, player, launcher.getOwnerUUID())
                                 && launcher.setTargetFromNetwork(tx, ty, tz, route, player.getUUID())) {
+                            updated++;
+                        } else if (be instanceof HowitzerBlockEntity howitzer
+                                && canCommand(level, player, howitzer.getOwnerUUID())
+                                && howitzer.setTargetFromNetwork(tx, ty, tz, player.getUUID())) {
                             updated++;
                         }
                     }
@@ -313,6 +331,10 @@ public class CommandCenterActionPacket {
                         if (be instanceof AbstractStrategicLauncherBlockEntity launcher
                                 && canCommand(level, player, launcher.getOwnerUUID())
                                 && launcher.setReconTarget(msg.targetPos, player.getUUID())) {
+                            updated++;
+                        } else if (be instanceof HowitzerBlockEntity howitzer
+                                && canCommand(level, player, howitzer.getOwnerUUID())
+                                && howitzer.setReconTarget(msg.targetPos, player.getUUID())) {
                             updated++;
                         }
                     }

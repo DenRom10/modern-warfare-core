@@ -4,6 +4,7 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.combat.WarheadEffects;
+import com.example.modern_warfare_core.item.WarheadItem;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.StartFpvControlPacket;
@@ -36,6 +37,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 import net.minecraftforge.network.PacketDistributor;
@@ -278,6 +280,14 @@ public class VampireBomberEntity extends Entity {
                     Vec3 spread = inheritVel.add(Math.cos(ang) * 0.14D, -0.05D, Math.sin(ang) * 0.14D);
                     sl.addFreshEntity(new ClusterBombletEntity(sl, owner, dropPos, spread, 2.3F, 16.0F));
                 }
+            } else if (wt == WarheadType.SMOKE_SCREEN) {
+                int groundY = sl.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+                        Mth.floor(dropPos.x), Mth.floor(dropPos.z));
+                double cloudY = Math.min(dropPos.y, groundY + 0.5D);
+                sl.addFreshEntity(new ThermalSmokeCloudEntity(sl, dropPos.x, cloudY, dropPos.z,
+                        ThermalSmokeCloudEntity.DEFAULT_RADIUS, ThermalSmokeCloudEntity.DEFAULT_DURATION));
+                sl.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, dropPos.x, cloudY + 0.5D, dropPos.z,
+                        18, 1.4D, 0.5D, 1.4D, 0.04D);
             } else {
                 float power = wt == WarheadType.THERMOBARIC ? 4.4F : (wt == WarheadType.SHAPED_CHARGE ? 3.5F : 3.8F);
                 float dmg = wt == WarheadType.THERMOBARIC ? 34.0F : 28.0F;
@@ -312,23 +322,38 @@ public class VampireBomberEntity extends Entity {
                     this.entityData.set(DATA_BOMBS, getBombsRemaining() + 1);
                     this.entityData.set(DATA_MINE_MODE, true);
                     if (!player.getAbilities().instabuild) held.shrink(1);
+                    this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                            SoundEvents.ARMOR_EQUIP_IRON, SoundSource.PLAYERS, 0.8F, 1.1F);
                     player.displayClientMessage(Component.translatable("message.modern_warfare_core.vampire_reloaded",
                             getBombsRemaining(), MAX_BOMBS).withStyle(ChatFormatting.GREEN), true);
                     return InteractionResult.SUCCESS;
                 }
-                if (player.isShiftKeyDown()) {
+                if (held.getItem() instanceof WarheadItem wh && getBombsRemaining() < MAX_BOMBS) {
+                    this.entityData.set(DATA_BOMBS, getBombsRemaining() + 1);
+                    this.entityData.set(DATA_WARHEAD, wh.getType().name());
+                    this.entityData.set(DATA_MINE_MODE, false);
+                    if (!player.getAbilities().instabuild) held.shrink(1);
+                    this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                            SoundEvents.ARMOR_EQUIP_IRON, SoundSource.PLAYERS, 0.8F, 0.95F);
+                    player.displayClientMessage(Component.translatable("message.modern_warfare_core.vampire_reloaded",
+                            getBombsRemaining(), MAX_BOMBS).withStyle(ChatFormatting.GREEN), true);
+                    return InteractionResult.SUCCESS;
+                }
+                if (player.isShiftKeyDown() && isOwnedBy(player)) {
                     ItemStack back = new ItemStack(ModernWarfareCore.VAMPIRE_BOMBER_ITEM.get());
                     if (!player.addItem(back)) player.drop(back, false);
                     this.discard();
                     return InteractionResult.SUCCESS;
                 }
                 // Quick battery recharge/reload feedback
-                this.entityData.set(DATA_BATTERY, MAX_BATTERY);
-                if (getBombsRemaining() < MAX_BOMBS && player.getAbilities().instabuild) {
-                    this.entityData.set(DATA_BOMBS, MAX_BOMBS);
+                if (isOwnedBy(player)) {
+                    this.entityData.set(DATA_BATTERY, MAX_BATTERY);
+                    if (getBombsRemaining() < MAX_BOMBS && player.getAbilities().instabuild) {
+                        this.entityData.set(DATA_BOMBS, MAX_BOMBS);
+                    }
+                    player.displayClientMessage(Component.translatable("message.modern_warfare_core.vampire_connected",
+                            getBombsRemaining(), MAX_BOMBS).withStyle(ChatFormatting.AQUA), true);
                 }
-                player.displayClientMessage(Component.translatable("message.modern_warfare_core.vampire_connected",
-                        getBombsRemaining(), MAX_BOMBS).withStyle(ChatFormatting.AQUA), true);
             }
             return InteractionResult.sidedSuccess(this.level().isClientSide);
         }

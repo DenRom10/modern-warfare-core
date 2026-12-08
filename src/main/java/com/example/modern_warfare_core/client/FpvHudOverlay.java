@@ -11,16 +11,11 @@ import com.example.modern_warfare_core.item.TacticalHelmetItem;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.EntityHitResult;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.client.gui.overlay.ForgeGui;
 import net.minecraftforge.client.gui.overlay.IGuiOverlay;
@@ -105,11 +100,37 @@ public class FpvHudOverlay implements IGuiOverlay {
         g.fill(cx, cy + 4, cx + 1, cy + 11, hudColor);
     }
 
+    private static String getVisionTag(int visionMode) {
+        return switch (visionMode) {
+            case 3 -> "[NVG GREEN]";
+            case 2 -> "[FLIR BLACK]";
+            case 1 -> "[FLIR WHITE]";
+            default -> "[OPTICAL]";
+        };
+    }
+
+    private static void applyVisionOverlay(Minecraft mc, GuiGraphics g, Font font, int width, int height,
+                                           Vec3 eyePos, Vec3 lookVec) {
+        if (!ClientFpvHandler.isThermalActive() || mc.level == null) return;
+        int visionMode = ClientFpvHandler.getVisionMode();
+        int tint = (visionMode == 3) ? 0x33104415 : (visionMode == 2 ? 0x4C080B0F : 0x4C0F141D);
+        g.fill(0, 0, width, height, tint);
+        float whiteout = ThermalSmokeCloudEntity.getThermalWhiteoutAlpha(mc.level, eyePos, lookVec);
+        if (whiteout > 0.05F) {
+            int a = Mth.clamp((int) (whiteout * 225.0F), 0, 225);
+            g.fill(0, 0, width, height, (a << 24) | 0xF2F7FF);
+            Component blindMsg = Component.translatable("hud.modern_warfare_core.thermal_smoke_blind");
+            g.drawString(font, blindMsg, width / 2 - font.width(blindMsg) / 2, height / 2 - 66, 0xFFFF4444, true);
+        }
+    }
+
     private void renderVampireHud(Minecraft mc, Player player, VampireBomberEntity v, GuiGraphics g, float pt, int width, int height) {
         Font font = mc.font;
+        applyVisionOverlay(mc, g, font, width, height, v.getEyePosition(pt), v.getViewVector(pt));
         int cx = width / 2;
         int cy = height / 2;
-        int hudColor = 0xFF55EEFF;
+        int visionMode = ClientFpvHandler.getVisionMode();
+        int hudColor = (visionMode == 3) ? 0xFF44FF66 : (visionMode > 0 ? 0xFFFFBB55 : 0xFF55EEFF);
 
         g.fill(cx - 16, cy, cx - 4, cy + 1, hudColor);
         g.fill(cx + 5, cy, cx + 17, cy + 1, hudColor);
@@ -121,17 +142,28 @@ public class FpvHudOverlay implements IGuiOverlay {
 
         int bat = Math.round(v.getBatteryPercent() * 100.0F);
         int bombs = v.getBombsRemaining();
-        String mode = v.isMineDropMode() ? "MINE DROP" : "WARHEAD";
+        long dist = Math.round(v.distanceTo(player));
+        String mode = v.isMineDropMode() ? "MINE DROP" : v.getWarheadType().name();
         g.drawString(font, "VAMPIRE HEXA-BOMBER // " + mode, 16, 16, hudColor, true);
-        g.drawString(font, "BATTERY: " + bat + "% | BOMBS: " + bombs + "/4", 16, 28, bat > 25 ? hudColor : 0xFFFF4444, true);
-        g.drawString(font, "V: DROP | C: MODE | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
+        g.drawString(font, "BAT: " + bat + "% | BOMBS: " + bombs + "/" + VampireBomberEntity.MAX_BOMBS
+                + " | ALT: " + Math.round(v.getY()) + "m | DIST: " + dist + "m", 16, 28,
+                bat > 25 ? hudColor : 0xFFFF4444, true);
+        if (v.getJammingLevel() > 0.1F) {
+            int jamPct = Math.round(v.getJammingLevel() * 100.0F);
+            g.drawString(font, "EW JAMMING: " + jamPct + "%", 16, 40, 0xFFFF4444, true);
+        }
+        String vTag = getVisionTag(visionMode);
+        g.drawString(font, vTag, width - font.width(vTag) - 16, 16, hudColor, true);
+        g.drawString(font, "LMB/V: DROP | RMB/C: MODE | R: FLIR/NVG | Z: ZOOM | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
     }
 
     private void renderSeaDroneHud(Minecraft mc, Player player, SeaDroneEntity sea, GuiGraphics g, float pt, int width, int height) {
         Font font = mc.font;
+        applyVisionOverlay(mc, g, font, width, height, sea.getEyePosition(pt), sea.getViewVector(pt));
         int cx = width / 2;
         int cy = height / 2;
-        int hudColor = 0xFF44FFCC;
+        int visionMode = ClientFpvHandler.getVisionMode();
+        int hudColor = (visionMode == 3) ? 0xFF44FF66 : (visionMode > 0 ? 0xFFFFBB55 : 0xFF44FFCC);
 
         g.fill(cx - 18, cy, cx - 6, cy + 1, hudColor);
         g.fill(cx + 7, cy, cx + 19, cy + 1, hudColor);
@@ -140,26 +172,36 @@ public class FpvHudOverlay implements IGuiOverlay {
 
         double kts = sea.getDeltaMovement().horizontalDistance() * 38.8D;
         int fuel = Math.round(sea.getFuelPercent() * 100.0F);
+        long dist = Math.round(sea.distanceTo(player));
         String arm = sea.isArmed() ? "ARMED" : "SAFE";
         g.drawString(font, "MAGURA V5 USV // " + arm, 16, 16, sea.isArmed() ? 0xFFFF4444 : hudColor, true);
-        g.drawString(font, String.format("SPEED: %.1f KTS | FUEL: %d%%", kts, fuel), 16, 28, hudColor, true);
-        g.drawString(font, "V: DETONATE | C: SAFE/ARM | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
+        g.drawString(font, String.format("SPEED: %.1f KTS | FUEL: %d%% | DIST: %dm", kts, fuel, dist), 16, 28, hudColor, true);
+        String vTag = getVisionTag(visionMode);
+        g.drawString(font, vTag, width - font.width(vTag) - 16, 16, hudColor, true);
+        g.drawString(font, "LMB/V: DETONATE | RMB/C: SAFE/ARM | R: FLIR/NVG | Z: ZOOM | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
     }
 
     private void renderUgvHud(Minecraft mc, Player player, UgvRobotEntity ugv, GuiGraphics g, float pt, int width, int height) {
         Font font = mc.font;
+        applyVisionOverlay(mc, g, font, width, height, ugv.getEyePosition(pt), ugv.getViewVector(pt));
         int cx = width / 2;
         int cy = height / 2;
-        int hudColor = 0xFF55FF88;
+        int visionMode = ClientFpvHandler.getVisionMode();
+        int hudColor = (visionMode == 3) ? 0xFF44FF66 : (visionMode > 0 ? 0xFFFFBB55 : 0xFF55FF88);
 
         g.renderOutline(cx - 12, cy - 12, 24, 24, hudColor);
         g.fill(cx - 2, cy - 2, cx + 2, cy + 2, 0xFFFF4444);
 
         String mode = ugv.getMode().name();
         int mines = ugv.getMinesRemaining();
+        long dist = Math.round(ugv.distanceTo(player));
         g.drawString(font, "TERMIT UGV // " + mode, 16, 16, hudColor, true);
-        g.drawString(font, "MINES: " + mines + "/8 | CARGO: " + (ugv.isCarryingCargo() ? "YES" : "NO"), 16, 28, hudColor, true);
-        g.drawString(font, "V: ACTION | C: CYCLE MODE | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
+        g.drawString(font, "MINES: " + mines + "/" + UgvRobotEntity.MAX_MINES
+                + " | CARGO: " + (ugv.isCarryingCargo() ? "YES" : "NO")
+                + " | DIST: " + dist + "m", 16, 28, hudColor, true);
+        String vTag = getVisionTag(visionMode);
+        g.drawString(font, vTag, width - font.width(vTag) - 16, 16, hudColor, true);
+        g.drawString(font, "LMB/V: ACTION | RMB/C: CYCLE MODE | R: FLIR/NVG | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
     }
 
     private void renderFpvHud(Minecraft mc, Player player, FpvDroneEntity drone, GuiGraphics g, float partialTick, int width, int height) {
@@ -173,18 +215,7 @@ public class FpvHudOverlay implements IGuiOverlay {
         boolean relayed = drone.isRelayed();
         float jamming = fiber ? 0.0F : drone.getJammingLevel();
 
-        if (thermal) {
-            int tint = (visionMode == 3) ? 0x33104415 : (visionMode == 2 ? 0x4C080B0F : 0x4C0F141D);
-            g.fill(0, 0, width, height, tint);
-            float whiteout = ThermalSmokeCloudEntity.getThermalWhiteoutAlpha(
-                    mc.level, drone.getEyePosition(partialTick), drone.getViewVector(partialTick));
-            if (whiteout > 0.05F) {
-                int a = Mth.clamp((int) (whiteout * 225.0F), 0, 225);
-                g.fill(0, 0, width, height, (a << 24) | 0xF2F7FF);
-                Component blindMsg = Component.translatable("hud.modern_warfare_core.thermal_smoke_blind");
-                g.drawString(font, blindMsg, cx - font.width(blindMsg) / 2, cy - 66, 0xFFFF4444, true);
-            }
-        }
+        applyVisionOverlay(mc, g, font, width, height, drone.getEyePosition(partialTick), drone.getViewVector(partialTick));
 
         double dist = drone.distanceTo(player);
         double effectiveMax = fiber
@@ -196,6 +227,7 @@ public class FpvHudOverlay implements IGuiOverlay {
         if (jamming > 0.05F) {
             signalRatio = Mth.clamp(signalRatio * (1.0D - jamming * 0.85D), 0.0D, 1.0D);
         }
+        int sigPct = (int) Math.round(signalRatio * 100.0D);
         int batteryPct = Math.round(drone.getBatteryPercent() * 100.0F);
         double speedMps = drone.getDeltaMovement().length() * 20.0D;
 
@@ -229,24 +261,28 @@ public class FpvHudOverlay implements IGuiOverlay {
         // Telemetry header
         String title = interceptor ? "FPV INTERCEPTOR (AA PROXIMITY)" : (fiber ? "FPV FIBER-OPTIC" : "FPV QUADCOPTER");
         g.drawString(font, title, 20, 20, hudColor, true);
-        g.drawString(font, String.format("SPD: %.1f m/s | BAT: %d%%", speedMps, batteryPct), 20, 32, hudColor, true);
-        g.drawString(font, String.format("ALT: %.1f m | DIST: %d m", drone.getY(), Math.round(dist)), 20, 44, hudColor, true);
+        g.drawString(font, String.format("SPD: %.1f m/s | BAT: %d%% | SIG: %d%%", speedMps, batteryPct, sigPct),
+                20, 32, (batteryPct > 20 && sigPct > 20) ? hudColor : 0xFFFF5555, true);
+        g.drawString(font, String.format("ALT: %.1f m | DIST: %d m%s", drone.getY(), Math.round(dist),
+                relayed ? " [RELAY]" : ""), 20, 44, hudColor, true);
+        if (jamming > 0.08F) {
+            g.drawString(font, "EW JAMMING: " + Math.round(jamming * 100.0F) + "%", 20, 56, 0xFFFF4444, true);
+        }
 
-        String visionStr = switch (visionMode) {
-            case 3 -> "[NVG GREEN]";
-            case 2 -> "[FLIR BLACK]";
-            case 1 -> "[FLIR WHITE]";
-            default -> "[OPTICAL]";
-        };
+        String visionStr = getVisionTag(visionMode);
         g.drawString(font, visionStr, width - font.width(visionStr) - 20, 20, hudColor, true);
+        g.drawString(font, "LMB/V: DETONATE | RMB/C: ARM | H: HOVER | R: FLIR/NVG | Z: ZOOM | G: EXIT",
+                20, height - 24, 0xFFFFAA00, true);
     }
 
     private void renderReconOpticsHud(Minecraft mc, Player player, ReconDroneEntity recon,
                                       GuiGraphics g, float pt, int width, int height) {
         Font font = mc.font;
+        applyVisionOverlay(mc, g, font, width, height, recon.getEyePosition(pt), recon.getViewVector(pt));
         int cx = width / 2;
         int cy = height / 2;
-        int hudColor = 0xFF55EEFF;
+        int visionMode = ClientFpvHandler.getVisionMode();
+        int hudColor = (visionMode == 3) ? 0xFF44FF66 : (visionMode > 0 ? 0xFFFFBB55 : 0xFF55EEFF);
 
         g.fill(cx - 24, cy, cx - 8, cy + 1, hudColor);
         g.fill(cx + 9, cy, cx + 25, cy + 1, hudColor);
@@ -254,13 +290,24 @@ public class FpvHudOverlay implements IGuiOverlay {
         g.fill(cx, cy + 9, cx + 1, cy + 25, hudColor);
 
         float zoom = ClientFpvHandler.getReconZoomMultiplier();
-        g.drawString(font, String.format("RECON UAV OPTICS [%.1fx]", zoom), 20, 20, hudColor, true);
+        String modeTag = recon.isClimbing() ? "CLIMB" : (recon.isManualPilotMode() ? "PILOT" : "ORBIT");
+        g.drawString(font, String.format("RECON UAV OPTICS [%.1fx] // %s", zoom, modeTag), 20, 20, hudColor, true);
         int bat = Math.round(recon.getBatteryPercent() * 100.0F);
-        g.drawString(font, "BATTERY: " + bat + "% | ALT: " + Math.round(recon.getY()) + "m", 20, 32, hudColor, true);
+        long dist = Math.round(recon.distanceTo(player));
+        g.drawString(font, "BAT: " + bat + "% | ALT: " + Math.round(recon.getY()) + "m | DIST: " + dist + "m",
+                20, 32, bat > 20 ? hudColor : 0xFFFF4444, true);
+
+        String visionStr = getVisionTag(visionMode);
+        g.drawString(font, visionStr, width - font.width(visionStr) - 20, 20, hudColor, true);
 
         if (recon.hasLockedTarget()) {
-            String tgt = "TARGET LOCKED: " + recon.getLockedTargetName() + " (" + recon.getLockedTargetPos().toShortString() + ")";
-            g.drawString(font, tgt, cx - font.width(tgt) / 2, cy + 32, 0xFFFF3333, true);
+            BlockPos lockedPos = recon.getLockedTargetPos();
+            if (lockedPos != null) {
+                String tgt = "TARGET LOCKED: " + recon.getLockedTargetName() + " (" + lockedPos.toShortString() + ")";
+                g.drawString(font, tgt, cx - font.width(tgt) / 2, cy + 32, 0xFFFF3333, true);
+            }
         }
+        g.drawString(font, "LMB/V: LASER | RMB: ORBIT | Z: ZOOM | R: FLIR/NVG | H: PILOT | G: EXIT",
+                20, height - 24, 0xFFFFAA00, true);
     }
 }

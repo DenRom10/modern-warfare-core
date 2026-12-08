@@ -9,6 +9,14 @@
     "modern_warfare_core:missile_depot",
     "modern_warfare_core:ew_jammer",
     "modern_warfare_core:fpv_repeater",
-    "modern_warfare_core:sigint_station"
+    "modern_warfare_core:sigint_station",
+    "modern_warfare_core:radar_station",
+    "modern_warfare_core:flak_turret",
+    "modern_warfare_core:howitzer",
+    "modern_warfare_core:air_raid_siren",
+    "modern_warfare_core:anti_drone_net",
+    "modern_warfare_core:reinforced_concrete",
+    "modern_warfare_core:bunker_door",
+    "modern_warfare_core:landmine"
   ]
 }

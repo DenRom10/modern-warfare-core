@@ -46,17 +46,30 @@ public class BunkerDoorBlock extends DoorBlock {
     @Override
     public void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock,
                                 BlockPos neighborPos, boolean movedByPiston) {
-        boolean powered = level.hasNeighborSignal(pos)
-                || level.hasNeighborSignal(pos.relative(state.getValue(HALF) == DoubleBlockHalf.LOWER
-                        ? net.minecraft.core.Direction.UP : net.minecraft.core.Direction.DOWN));
+        BlockPos otherPos = pos.relative(state.getValue(HALF) == DoubleBlockHalf.LOWER
+                ? net.minecraft.core.Direction.UP : net.minecraft.core.Direction.DOWN);
+        boolean powered = level.hasNeighborSignal(pos) || level.hasNeighborSignal(otherPos);
         if (!this.defaultBlockState().is(neighborBlock) && powered != state.getValue(POWERED)) {
             BlockState updated = state.setValue(POWERED, powered);
+            boolean slammed = false;
             // Air raid lockdown: slam door shut when Redstone power goes HIGH!
             if (powered && state.getValue(OPEN)) {
                 updated = updated.setValue(OPEN, false);
-                level.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1.1F, 0.6F);
+                slammed = true;
             }
             level.setBlock(pos, updated, 2);
+            BlockState otherState = level.getBlockState(otherPos);
+            if (otherState.is(this)) {
+                BlockState otherUpdated = otherState.setValue(POWERED, powered);
+                if (powered && otherState.getValue(OPEN)) {
+                    otherUpdated = otherUpdated.setValue(OPEN, false);
+                    slammed = true;
+                }
+                level.setBlock(otherPos, otherUpdated, 2);
+            }
+            if (slammed) {
+                level.playSound(null, pos, SoundEvents.IRON_DOOR_CLOSE, SoundSource.BLOCKS, 1.1F, 0.6F);
+            }
         }
     }
 }

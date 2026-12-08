@@ -3,9 +3,13 @@ package com.example.modern_warfare_core.network;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
+import com.example.modern_warfare_core.block.AirRaidSirenBlockEntity;
 import com.example.modern_warfare_core.block.EwJammerBlockEntity;
+import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
 import com.example.modern_warfare_core.block.FpvRepeaterBlockEntity;
+import com.example.modern_warfare_core.block.HowitzerBlockEntity;
 import com.example.modern_warfare_core.block.MissileDepotBlockEntity;
+import com.example.modern_warfare_core.block.RadarStationBlockEntity;
 import com.example.modern_warfare_core.block.SigintStationBlockEntity;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
@@ -113,6 +117,38 @@ public class RequestMapMarkersPacket {
                             active = depot.getTotalItemCount() > 0;
                         }
                     }
+                    case FLAK_TURRET -> {
+                        if (be instanceof FlakTurretBlockEntity flak) {
+                            if (!isFriendlyOrUnowned(level, player, flak.getOwnerUUID())) continue;
+                            boolean boosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, flak.getOwnerUUID());
+                            double r = boosted
+                                    ? FlakTurretBlockEntity.BASE_SCAN_RADIUS * RadarStationBlockEntity.RANGE_MULTIPLIER
+                                    : FlakTurretBlockEntity.BASE_SCAN_RADIUS;
+                            radius = (int) Math.round(r);
+                            active = flak.isActive();
+                        }
+                    }
+                    case RADAR_STATION -> {
+                        if (be instanceof RadarStationBlockEntity radar) {
+                            if (!isFriendlyOrUnowned(level, player, radar.getOwnerUUID())) continue;
+                            radius = (int) Math.round(RadarStationBlockEntity.EARLY_WARNING_RADIUS);
+                            active = radar.isActive();
+                        }
+                    }
+                    case HOWITZER -> {
+                        if (be instanceof HowitzerBlockEntity howitzer) {
+                            if (!isFriendlyOrUnowned(level, player, howitzer.getOwnerUUID())) continue;
+                            radius = (int) Math.round(HowitzerBlockEntity.MAX_RANGE);
+                            active = howitzer.getShellCount() > 0;
+                        }
+                    }
+                    case AIR_RAID_SIREN -> {
+                        if (be instanceof AirRaidSirenBlockEntity siren) {
+                            if (!isFriendlyOrUnowned(level, player, siren.getOwnerUUID())) continue;
+                            radius = (int) Math.round(AirRaidSirenBlockEntity.LOCAL_DETECT_RADIUS);
+                            active = siren.isAlarmActive();
+                        }
+                    }
                     default -> {
                     }
                 }
@@ -147,6 +183,7 @@ public class RequestMapMarkersPacket {
                     r -> r.isAlive() && r.hasLockedTarget() && r.isOwnedBy(player))) {
                 if (markers.size() >= MAX_MARKERS) break;
                 BlockPos lockPos = recon.getLockedTargetPos();
+                if (lockPos == null) continue;
                 long key = lockPos.asLong() ^ ((long) SyncMapMarkersPacket.MARKER_RECON_TARGET << 48);
                 if (plottedKeys.add(key)) {
                     markers.add(new SyncMapMarkersPacket.Marker(

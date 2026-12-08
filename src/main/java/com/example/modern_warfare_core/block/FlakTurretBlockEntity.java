@@ -52,6 +52,7 @@ public class FlakTurretBlockEntity extends BlockEntity {
     private int interceptCount = 0;
     private boolean leftBarrelNext = true;
     private boolean hasActiveTarget = false;
+    private int shotCounter = 0;
 
     private float targetYaw = 0.0F;
     private float targetPitch = -18.0F;
@@ -64,6 +65,8 @@ public class FlakTurretBlockEntity extends BlockEntity {
     public float radarYaw = 0.0F;
     public float prevRadarYaw = 0.0F;
     public float recoil = 0.0F;
+    private int lastClientShotCounter = 0;
+    private boolean clientShotInit = false;
 
     public FlakTurretBlockEntity(BlockPos pos, BlockState state) {
         super(ModernWarfareCore.FLAK_TURRET_BE.get(), pos, state);
@@ -123,8 +126,19 @@ public class FlakTurretBlockEntity extends BlockEntity {
         return this.mode;
     }
 
+    public void setMode(AirDefenseTurretBlockEntity.TurretMode newMode) {
+        if (newMode == null || this.mode == newMode) return;
+        this.mode = newMode;
+        setChanged();
+        syncToClients();
+    }
+
     public int getAmmo() {
         return this.ammo;
+    }
+
+    public int getInterceptCount() {
+        return this.interceptCount;
     }
 
     public boolean isLeftBarrelNext() {
@@ -133,10 +147,6 @@ public class FlakTurretBlockEntity extends BlockEntity {
 
     public boolean hasActiveTarget() {
         return this.hasActiveTarget;
-    }
-
-    public int getInterceptCount() {
-        return this.interceptCount;
     }
 
     public boolean isActive() {
@@ -305,10 +315,10 @@ public class FlakTurretBlockEntity extends BlockEntity {
             }
             level.playSound(null, pos, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.BLOCKS,
                     0.95F, 1.75F + (level.random.nextFloat() - 0.5F) * 0.16F);
+            be.shotCounter++;
             be.setChanged();
-        }
-
-        if (level.getGameTime() % 3 == 0) {
+            be.syncToClients();
+        } else if (level.getGameTime() % 3 == 0) {
             be.syncToClients();
         }
     }
@@ -349,6 +359,8 @@ public class FlakTurretBlockEntity extends BlockEntity {
         tag.putFloat("TargetYaw", this.targetYaw);
         tag.putFloat("TargetPitch", this.targetPitch);
         tag.putBoolean("HasTarget", this.hasActiveTarget);
+        tag.putBoolean("LeftBarrel", this.leftBarrelNext);
+        tag.putInt("Shots", this.shotCounter);
     }
 
     @Override
@@ -364,6 +376,16 @@ public class FlakTurretBlockEntity extends BlockEntity {
         this.targetYaw = tag.getFloat("TargetYaw");
         this.targetPitch = tag.getFloat("TargetPitch");
         this.hasActiveTarget = tag.getBoolean("HasTarget");
+        if (tag.contains("LeftBarrel")) this.leftBarrelNext = tag.getBoolean("LeftBarrel");
+        int incomingShots = tag.getInt("Shots");
+        if (this.level != null && this.level.isClientSide) {
+            if (this.clientShotInit && incomingShots != this.lastClientShotCounter) {
+                this.recoil = 1.0F;
+            }
+            this.lastClientShotCounter = incomingShots;
+            this.clientShotInit = true;
+        }
+        this.shotCounter = incomingShots;
     }
 
     @Override

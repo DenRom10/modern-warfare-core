@@ -139,6 +139,14 @@ public class DroneControllerItem extends Item {
                     sea.triggerDetonate(serverPlayer);
                     return InteractionResultHolder.sidedSuccess(controller, false);
                 }
+                if (unit instanceof VampireBomberEntity vampire) {
+                    vampire.dropMunition(serverPlayer);
+                    return InteractionResultHolder.sidedSuccess(controller, false);
+                }
+                if (unit instanceof UgvRobotEntity ugv) {
+                    ugv.triggerAction(serverPlayer);
+                    return InteractionResultHolder.sidedSuccess(controller, false);
+                }
                 ReconDroneEntity recon = ReconDroneItem.findNearestOwnedRecon(serverLevel, player);
                 if (recon != null) {
                     recon.startViewing(serverPlayer);

@@ -138,6 +138,11 @@ public class SeaDroneEntity extends Entity {
         return Mth.clamp(this.entityData.get(DATA_FUEL) / (float) MAX_FUEL, 0.0F, 1.0F);
     }
 
+    public void repairFull() {
+        this.health = 28.0F;
+        this.entityData.set(DATA_FUEL, MAX_FUEL);
+    }
+
     public void startPiloting(ServerPlayer player) {
         this.pilotUUID = player.getUUID();
         this.lastControlTick = this.tickCount;

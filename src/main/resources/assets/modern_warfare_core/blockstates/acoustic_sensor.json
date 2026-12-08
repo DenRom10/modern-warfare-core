@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "powered=false": {
+      "model": "modern_warfare_core:block/acoustic_sensor"
+    },
+    "powered=true": {
+      "model": "modern_warfare_core:block/acoustic_sensor_alert"
+    }
+  }
+}

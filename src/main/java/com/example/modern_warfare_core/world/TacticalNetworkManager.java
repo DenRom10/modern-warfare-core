@@ -30,7 +30,12 @@ public final class TacticalNetworkManager {
         FLAK_TURRET,
         RADAR_STATION,
         HOWITZER,
-        AIR_RAID_SIREN
+        AIR_RAID_SIREN,
+        ACOUSTIC_SENSOR,
+        PATRIOT_LAUNCHER,
+        IRIS_T_LAUNCHER,
+        PHALANX_CIWS,
+        NASAMS_LAUNCHER
     }
 
     private static final Map<ResourceKey<Level>, Map<BlockPos, NodeType>> NODES = new ConcurrentHashMap<>();

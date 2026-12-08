@@ -22,6 +22,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -63,17 +64,17 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
     }
 
     @Nullable
-    private UUID ownerUUID;
-    private TurretMode mode = TurretMode.IFF_ANTI_AIR;
-    private int ammoInPod = -1;
-    private int fireCooldown = 0;
-    private int reloadTimer = 0;
-    private int interceptCount = 0;
-    private boolean hasActiveTarget = false;
-    private final Map<UUID, Long> engagedTargets = new HashMap<>();
+    protected UUID ownerUUID;
+    protected TurretMode mode = TurretMode.IFF_ANTI_AIR;
+    protected int ammoInPod = -1;
+    protected int fireCooldown = 0;
+    protected int reloadTimer = 0;
+    protected int interceptCount = 0;
+    protected boolean hasActiveTarget = false;
+    protected final Map<UUID, Long> engagedTargets = new HashMap<>();
 
-    private float targetYaw = 0.0F;
-    private float targetPitch = -15.0F;
+    protected float targetYaw = 0.0F;
+    protected float targetPitch = -15.0F;
 
     public float clientYaw = 0.0F;
     public float prevClientYaw = 0.0F;
@@ -83,7 +84,24 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
     public float prevRadarAngle = 0.0F;
 
     public AirDefenseTurretBlockEntity(BlockPos pos, BlockState state) {
-        super(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), pos, state);
+        this(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), pos, state);
+    }
+
+    protected AirDefenseTurretBlockEntity(BlockEntityType<? extends AirDefenseTurretBlockEntity> type,
+                                          BlockPos pos, BlockState state) {
+        super(type, pos, state);
+    }
+
+    public int getMaxAmmoCapacity() {
+        return getMaxPodAmmo();
+    }
+
+    public double getBaseScanRadiusValue() {
+        return getScanRadius();
+    }
+
+    protected TacticalNetworkManager.NodeType getNetworkNodeType() {
+        return TacticalNetworkManager.NodeType.TURRET;
     }
 
     @Override
@@ -91,8 +109,8 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         return new AABB(this.worldPosition).inflate(1.25D, 2.0D, 1.25D);
     }
 
-    private void ensureAmmoInitialized() {
-        int max = getMaxPodAmmo();
+    protected void ensureAmmoInitialized() {
+        int max = getMaxAmmoCapacity();
         if (this.ammoInPod < 0) {
             this.ammoInPod = max;
         } else if (this.ammoInPod > max) {
@@ -105,7 +123,7 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         super.onLoad();
         ensureAmmoInitialized();
         if (this.level != null && !this.level.isClientSide) {
-            TacticalNetworkManager.register(this.level, this.worldPosition, TacticalNetworkManager.NodeType.TURRET);
+            TacticalNetworkManager.register(this.level, this.worldPosition, getNetworkNodeType());
         }
     }
 
@@ -223,7 +241,7 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             }
         }
 
-        int maxAmmo = getMaxPodAmmo();
+        int maxAmmo = be.getMaxAmmoCapacity();
         if (be.ammoInPod < maxAmmo) {
             be.reloadTimer++;
             int baseReload = ModConfig.COMMON.turretReloadTicks.get();
@@ -247,7 +265,8 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         }
 
         boolean radarBoosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, be.ownerUUID);
-        double effectiveRadius = radarBoosted ? getScanRadius() * RadarStationBlockEntity.RANGE_MULTIPLIER : getScanRadius();
+        double scanRadius = be.getBaseScanRadiusValue();
+        double effectiveRadius = radarBoosted ? scanRadius * RadarStationBlockEntity.RANGE_MULTIPLIER : scanRadius;
         Vec3 turretEye = new Vec3(pos.getX() + 0.5D, pos.getY() + 0.95D, pos.getZ() + 0.5D);
         AABB searchBox = new AABB(pos).inflate(effectiveRadius);
         List<Entity> candidates = level.getEntitiesOfClass(Entity.class, searchBox,
@@ -303,7 +322,7 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         }
     }
 
-    private boolean isValidTarget(Level level, Vec3 turretEye, Entity entity) {
+    protected boolean isValidTarget(Level level, Vec3 turretEye, Entity entity) {
         if (!entity.isAlive()) return false;
 
         boolean validType = false;
@@ -327,7 +346,7 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         return hit.getType() == HitResult.Type.MISS || hit.getLocation().distanceToSqr(targetCenter) < 6.0D;
     }
 
-    private void syncToClients() {
+    protected void syncToClients() {
         if (this.level != null && !this.level.isClientSide) {
             BlockState state = getBlockState();
             this.level.sendBlockUpdated(this.worldPosition, state, state, 3);

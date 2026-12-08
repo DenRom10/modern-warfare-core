@@ -213,6 +213,12 @@ public class ModernWarfareCore {
             () -> tooltipItem(16, "tooltip.modern_warfare_core.artillery_shell.desc", ChatFormatting.GRAY));
     public static final RegistryObject<Item> MINE_ARTILLERY_SHELL_ITEM = ITEMS.register("mine_artillery_shell",
             () -> tooltipItem(8, "tooltip.modern_warfare_core.mine_artillery_shell.desc", ChatFormatting.YELLOW));
+    public static final RegistryObject<Item> EW_BACKPACK_ITEM = ITEMS.register("ew_backpack",
+            () -> new EwBackpackItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> RELAY_DRONE_ITEM = ITEMS.register("relay_drone",
+            () -> new RelayDroneItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> REPAIR_KIT_ITEM = ITEMS.register("repair_kit",
+            () -> new RepairKitItem(new Item.Properties().durability(180)));
 
     private static Item tooltipItem(int maxStack, String descKey, ChatFormatting color) {
         return new Item(new Item.Properties().stacksTo(maxStack)) {
@@ -263,6 +269,31 @@ public class ModernWarfareCore {
                     .noOcclusion()));
     public static final RegistryObject<Item> AIR_DEFENSE_TURRET_ITEM = ITEMS.register("air_defense_turret",
             () -> new BlockItem(AIR_DEFENSE_TURRET_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> ACOUSTIC_SENSOR_BLOCK = BLOCKS.register("acoustic_sensor",
+            () -> new AcousticSensorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(3.0F, 10.0F).sound(SoundType.METAL).requiresCorrectToolForDrops()));
+    public static final RegistryObject<Item> ACOUSTIC_SENSOR_ITEM = ITEMS.register("acoustic_sensor",
+            () -> new BlockItem(ACOUSTIC_SENSOR_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> PATRIOT_LAUNCHER_BLOCK = registerAirDefenseBlock("patriot_launcher", AirDefenseSystemType.PATRIOT);
+    public static final RegistryObject<Item> PATRIOT_LAUNCHER_ITEM = registerAirDefenseItem("patriot_launcher", PATRIOT_LAUNCHER_BLOCK);
+    public static final RegistryObject<Block> IRIS_T_LAUNCHER_BLOCK = registerAirDefenseBlock("iris_t_launcher", AirDefenseSystemType.IRIS_T);
+    public static final RegistryObject<Item> IRIS_T_LAUNCHER_ITEM = registerAirDefenseItem("iris_t_launcher", IRIS_T_LAUNCHER_BLOCK);
+    public static final RegistryObject<Block> PHALANX_CIWS_BLOCK = registerAirDefenseBlock("phalanx_ciws", AirDefenseSystemType.PHALANX);
+    public static final RegistryObject<Item> PHALANX_CIWS_ITEM = registerAirDefenseItem("phalanx_ciws", PHALANX_CIWS_BLOCK);
+    public static final RegistryObject<Block> NASAMS_LAUNCHER_BLOCK = registerAirDefenseBlock("nasams_launcher", AirDefenseSystemType.NASAMS);
+    public static final RegistryObject<Item> NASAMS_LAUNCHER_ITEM = registerAirDefenseItem("nasams_launcher", NASAMS_LAUNCHER_BLOCK);
+
+    private static RegistryObject<Block> registerAirDefenseBlock(String id, AirDefenseSystemType type) {
+        return BLOCKS.register(id, () -> new AirDefenseSystemBlock(type, BlockBehaviour.Properties.of()
+                .mapColor(MapColor.METAL).strength(5.0F, 18.0F).sound(SoundType.METAL)
+                .requiresCorrectToolForDrops().noOcclusion()));
+    }
+
+    private static RegistryObject<Item> registerAirDefenseItem(String id, RegistryObject<Block> block) {
+        return ITEMS.register(id, () -> new BlockItem(block.get(), new Item.Properties()));
+    }
 
     // Cruise Launcher Block & BlockItem
     public static final RegistryObject<Block> CRUISE_LAUNCHER_BLOCK = BLOCKS.register("cruise_launcher",
@@ -347,6 +378,24 @@ public class ModernWarfareCore {
     public static final RegistryObject<BlockEntityType<AirDefenseTurretBlockEntity>> AIR_DEFENSE_TURRET_BE =
             BLOCK_ENTITIES.register("air_defense_turret", () ->
                     BlockEntityType.Builder.of(AirDefenseTurretBlockEntity::new, AIR_DEFENSE_TURRET_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<AcousticSensorBlockEntity>> ACOUSTIC_SENSOR_BE =
+            BLOCK_ENTITIES.register("acoustic_sensor", () ->
+                    BlockEntityType.Builder.of(AcousticSensorBlockEntity::new, ACOUSTIC_SENSOR_BLOCK.get()).build(null));
+    public static final RegistryObject<BlockEntityType<AirDefenseSystemBlockEntity>> PATRIOT_LAUNCHER_BE =
+            registerAirDefenseBlockEntity("patriot_launcher", AirDefenseSystemType.PATRIOT, PATRIOT_LAUNCHER_BLOCK);
+    public static final RegistryObject<BlockEntityType<AirDefenseSystemBlockEntity>> IRIS_T_LAUNCHER_BE =
+            registerAirDefenseBlockEntity("iris_t_launcher", AirDefenseSystemType.IRIS_T, IRIS_T_LAUNCHER_BLOCK);
+    public static final RegistryObject<BlockEntityType<AirDefenseSystemBlockEntity>> PHALANX_CIWS_BE =
+            registerAirDefenseBlockEntity("phalanx_ciws", AirDefenseSystemType.PHALANX, PHALANX_CIWS_BLOCK);
+    public static final RegistryObject<BlockEntityType<AirDefenseSystemBlockEntity>> NASAMS_LAUNCHER_BE =
+            registerAirDefenseBlockEntity("nasams_launcher", AirDefenseSystemType.NASAMS, NASAMS_LAUNCHER_BLOCK);
+
+    private static RegistryObject<BlockEntityType<AirDefenseSystemBlockEntity>> registerAirDefenseBlockEntity(
+            String id, AirDefenseSystemType type, RegistryObject<Block> block) {
+        return BLOCK_ENTITIES.register(id, () -> BlockEntityType.Builder.of(
+                (pos, state) -> new AirDefenseSystemBlockEntity(type, pos, state), block.get()).build(null));
+    }
 
     public static final RegistryObject<BlockEntityType<CruiseMissileLauncherBlockEntity>> CRUISE_LAUNCHER_BE =
             BLOCK_ENTITIES.register("cruise_launcher", () ->
@@ -614,6 +663,20 @@ public class ModernWarfareCore {
                     .updateInterval(1)
                     .build("flak_tracer"));
 
+    public static final RegistryObject<EntityType<FlareCountermeasureEntity>> FLARE_COUNTERMEASURE_ENTITY = ENTITIES.register("flare_countermeasure", () ->
+            EntityType.Builder.<FlareCountermeasureEntity>of(FlareCountermeasureEntity::new, MobCategory.MISC)
+                    .sized(0.18F, 0.18F)
+                    .clientTrackingRange(32)
+                    .updateInterval(1)
+                    .build("flare_countermeasure"));
+
+    public static final RegistryObject<EntityType<RelayDroneEntity>> RELAY_DRONE_ENTITY = ENTITIES.register("relay_drone", () ->
+            EntityType.Builder.<RelayDroneEntity>of(RelayDroneEntity::new, MobCategory.MISC)
+                    .sized(0.8F, 0.35F)
+                    .clientTrackingRange(32)
+                    .updateInterval(1)
+                    .build("relay_drone"));
+
     public static final RegistryObject<EntityType<ManpadsMissileEntity>> MANPADS_MISSILE_ENTITY = ENTITIES.register("manpads_missile", () ->
             EntityType.Builder.<ManpadsMissileEntity>of(ManpadsMissileEntity::new, MobCategory.MISC)
                     .sized(0.35F, 0.35F)
@@ -669,6 +732,11 @@ public class ModernWarfareCore {
                         output.accept(MISSILE_LAUNCHER_ITEM.get());
                         output.accept(ATGM_MISSILE_ITEM.get());
                         output.accept(AIR_DEFENSE_TURRET_ITEM.get());
+                        output.accept(ACOUSTIC_SENSOR_ITEM.get());
+                        output.accept(PATRIOT_LAUNCHER_ITEM.get());
+                        output.accept(IRIS_T_LAUNCHER_ITEM.get());
+                        output.accept(PHALANX_CIWS_ITEM.get());
+                        output.accept(NASAMS_LAUNCHER_ITEM.get());
                         output.accept(TARGET_DESIGNATOR_ITEM.get());
                         output.accept(CRUISE_MISSILE_ITEM.get());
                         output.accept(NEPTUNE_MISSILE_ITEM.get());
@@ -730,6 +798,9 @@ public class ModernWarfareCore {
                         output.accept(ANTI_DRONE_NET_ITEM.get());
                         output.accept(REINFORCED_CONCRETE_ITEM.get());
                         output.accept(BUNKER_DOOR_ITEM.get());
+                        output.accept(EW_BACKPACK_ITEM.get());
+                        output.accept(RELAY_DRONE_ITEM.get());
+                        output.accept(REPAIR_KIT_ITEM.get());
                     })
                     .build());
 
@@ -769,6 +840,11 @@ public class ModernWarfareCore {
                 event.accept(MISSILE_LAUNCHER_ITEM.get());
                 event.accept(ATGM_MISSILE_ITEM.get());
                 event.accept(AIR_DEFENSE_TURRET_ITEM.get());
+                event.accept(ACOUSTIC_SENSOR_ITEM.get());
+                event.accept(PATRIOT_LAUNCHER_ITEM.get());
+                event.accept(IRIS_T_LAUNCHER_ITEM.get());
+                event.accept(PHALANX_CIWS_ITEM.get());
+                event.accept(NASAMS_LAUNCHER_ITEM.get());
                 event.accept(TARGET_DESIGNATOR_ITEM.get());
                 event.accept(CRUISE_MISSILE_ITEM.get());
                 event.accept(NEPTUNE_MISSILE_ITEM.get());
@@ -829,6 +905,9 @@ public class ModernWarfareCore {
                 event.accept(ANTI_DRONE_NET_ITEM.get());
                 event.accept(REINFORCED_CONCRETE_ITEM.get());
                 event.accept(BUNKER_DOOR_ITEM.get());
+                event.accept(EW_BACKPACK_ITEM.get());
+                event.accept(RELAY_DRONE_ITEM.get());
+                event.accept(REPAIR_KIT_ITEM.get());
             }
         }
     }

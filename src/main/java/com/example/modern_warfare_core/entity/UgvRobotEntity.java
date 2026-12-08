@@ -307,6 +307,10 @@ public class UgvRobotEntity extends Entity {
         return InteractionResult.PASS;
     }
 
+    public void repairFull() {
+        this.health = 36.0F;
+    }
+
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) return false;

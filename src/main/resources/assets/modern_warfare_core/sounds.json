@@ -70,5 +70,32 @@
         "pitch": 0.85
       }
     ]
+  },
+  "acoustic_ping": {
+    "sounds": ["modern_warfare_core:acoustic_ping"]
+  },
+  "heavy_missile_launch": {
+    "sounds": ["modern_warfare_core:heavy_missile_launch"]
+  },
+  "flak_fire": {
+    "sounds": ["modern_warfare_core:flak_fire"]
+  },
+  "explosion_heavy": {
+    "sounds": ["modern_warfare_core:explosion_heavy"]
+  },
+  "explosion_distant": {
+    "sounds": ["modern_warfare_core:explosion_distant"]
+  },
+  "flak_airburst": {
+    "sounds": ["modern_warfare_core:flak_airburst"]
+  },
+  "flare_deploy": {
+    "sounds": ["modern_warfare_core:flare_deploy"]
+  },
+  "ew_hum": {
+    "sounds": ["modern_warfare_core:ew_hum"]
+  },
+  "repair_wrench": {
+    "sounds": ["modern_warfare_core:repair_wrench"]
   }
 }

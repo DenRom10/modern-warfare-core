@@ -5,9 +5,11 @@ import com.example.modern_warfare_core.entity.AbstractOwaDroneEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.RelayDroneEntity;
 import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -34,8 +36,8 @@ import java.util.List;
  * Fiber-optic FPV drones are completely immune!
  */
 public class EwRifleItem extends Item {
-    private static final double RANGE = 95.0D;
-    private static final double BEAM_COS = Math.cos(Math.toRadians(16.0D));
+    public static final double RANGE = 95.0D;
+    public static final double BEAM_COS = Math.cos(Math.toRadians(16.0D));
 
     public EwRifleItem(Properties properties) {
         super(properties);
@@ -53,8 +55,31 @@ public class EwRifleItem extends Item {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
+        ItemStack stack = player.getItemInHand(hand);
+        if (player.isShiftKeyDown()) {
+            boolean allowFriendly = !isAllowFriendly(stack);
+            stack.getOrCreateTag().putBoolean("AllowFriendly", allowFriendly);
+            player.displayClientMessage(Component.translatable(allowFriendly
+                    ? "message.modern_warfare_core.ew_rifle_iff_all"
+                    : "message.modern_warfare_core.ew_rifle_iff_hostile"), true);
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
+        }
         player.startUsingItem(hand);
-        return InteractionResultHolder.consume(player.getItemInHand(hand));
+        return InteractionResultHolder.consume(stack);
+    }
+
+    public static boolean isAllowFriendly(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        return tag != null && tag.getBoolean("AllowFriendly");
+    }
+
+    public static boolean isDroneEntity(Entity entity) {
+        return entity instanceof FpvDroneEntity
+                || entity instanceof VampireBomberEntity
+                || entity instanceof ReconDroneEntity
+                || entity instanceof AbstractOwaDroneEntity
+                || entity instanceof LancetDroneEntity
+                || entity instanceof RelayDroneEntity;
     }
 
     @Override
@@ -75,14 +100,11 @@ public class EwRifleItem extends Item {
         }
 
         AABB box = player.getBoundingBox().inflate(RANGE);
+        boolean allowFriendly = isAllowFriendly(stack);
         List<Entity> candidates = sl.getEntitiesOfClass(Entity.class, box, e -> {
             if (!e.isAlive() || e == player) return false;
-            if (!(e instanceof FpvDroneEntity || e instanceof VampireBomberEntity
-                    || e instanceof ReconDroneEntity || e instanceof AbstractOwaDroneEntity
-                    || e instanceof LancetDroneEntity)) {
-                return false;
-            }
-            if (TargetClassifier.isOwnerFriendly(sl, player.getUUID(), TargetClassifier.getOwnerUUID(e))) {
+            if (!isDroneEntity(e)) return false;
+            if (!allowFriendly && TargetClassifier.isOwnerFriendly(sl, player.getUUID(), TargetClassifier.getOwnerUUID(e))) {
                 return false;
             }
             Vec3 to = e.position().subtract(eye);
@@ -117,6 +139,9 @@ public class EwRifleItem extends Item {
                 jammedCount++;
             } else if (e instanceof LancetDroneEntity lancet) {
                 lancet.applyExternalJam(18);
+                jammedCount++;
+            } else if (e instanceof RelayDroneEntity relay) {
+                relay.applyExternalJam(18);
                 jammedCount++;
             }
         }

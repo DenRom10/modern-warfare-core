@@ -162,6 +162,16 @@ public class FlakTurretBlockEntity extends BlockEntity {
         return true;
     }
 
+    public void serviceWithRepairKit() {
+        this.fireCooldown = 0;
+        this.burstLeft = 0;
+        this.passiveReloadTimer = 0;
+        if (!tryAddAmmo(24)) {
+            setChanged();
+            syncToClients();
+        }
+    }
+
     public void recordIntercept() {
         this.interceptCount++;
         setChanged();

@@ -607,6 +607,10 @@ public class ReconDroneEntity extends Projectile {
         super.remove(reason);
     }
 
+    public void destroyByIntercept() {
+        this.discard();
+    }
+
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) {

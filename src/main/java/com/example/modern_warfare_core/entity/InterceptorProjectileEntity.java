@@ -33,6 +33,12 @@ import java.util.UUID;
 
 public class InterceptorProjectileEntity extends Projectile {
     private static final double PROXIMITY_FUSE_RADIUS = 2.6D;
+    private double speedMultiplier = 1.0D;
+    private double accelGMultiplier = 1.0D;
+    private float flareSpoofChance;
+    private int verticalBoostTicks;
+    private double proximityFuseRadius = PROXIMITY_FUSE_RADIUS;
+    private int maxLifeTicks = 135;
 
     @Nullable
     private UUID targetUUID;
@@ -70,6 +76,16 @@ public class InterceptorProjectileEntity extends Projectile {
     public void setOwnerInfo(@Nullable UUID ownerUUID, boolean allAirMode) {
         this.ownerUUID = ownerUUID;
         this.allAirMode = allAirMode;
+    }
+
+    public void configureProfile(double speedMultiplier, double accelGMultiplier, float flareSpoofChance,
+                                 int verticalBoostTicks, double proximityFuseRadius, int maxLifeTicks) {
+        this.speedMultiplier = Mth.clamp(speedMultiplier, 0.5D, 2.0D);
+        this.accelGMultiplier = Mth.clamp(accelGMultiplier, 0.5D, 2.0D);
+        this.flareSpoofChance = Mth.clamp(flareSpoofChance, 0.0F, 1.0F);
+        this.verticalBoostTicks = Mth.clamp(verticalBoostTicks, 0, 40);
+        this.proximityFuseRadius = Mth.clamp(proximityFuseRadius, 0.5D, 8.0D);
+        this.maxLifeTicks = Mth.clamp(maxLifeTicks, 20, 400);
     }
 
     private boolean isFriendlyEntity(Entity entity) {
@@ -142,7 +158,7 @@ public class InterceptorProjectileEntity extends Projectile {
             return;
         }
 
-        if (this.tickCount > 135) {
+        if (this.tickCount > this.maxLifeTicks) {
             this.discard();
             return;
         }
@@ -152,13 +168,22 @@ public class InterceptorProjectileEntity extends Projectile {
             target = sl.getEntity(this.targetUUID);
         }
 
-        // Solid-rocket motor phases: boost (0..18t), sustain (18..55t), coast (55..135t)
-        boolean boostPhase = this.tickCount <= 18;
+        // Solid-rocket motor phases: boost, sustain, coast.
+        boolean boostPhase = this.tickCount <= (this.verticalBoostTicks > 0 ? this.verticalBoostTicks : 18);
         boolean motorBurning = this.tickCount <= 55;
-        double baseSpeed = ModConfig.COMMON.interceptorSpeed.get();
+        double baseSpeed = ModConfig.COMMON.interceptorSpeed.get() * this.speedMultiplier;
         double motorTargetSpeed = boostPhase ? baseSpeed * 1.12D : baseSpeed * 0.98D;
-        double motorAccel = boostPhase ? 0.52D : 0.24D;
+        double motorAccel = (boostPhase ? 0.52D : 0.24D) * this.accelGMultiplier;
         double navGain = ModConfig.COMMON.interceptorProNavGain.get();
+
+        if (target != null && target.isAlive() && this.flareSpoofChance > 0.0F
+                && this.level() instanceof ServerLevel sl
+                && sl.random.nextFloat() < this.flareSpoofChance) {
+            FlareCountermeasureEntity flare = FlareCountermeasureEntity.findNearestFlare(sl, this.position(), 18.0D);
+            if (flare != null) {
+                target = flare;
+            }
+        }
 
         if (target != null && target.isAlive()) {
             Vec3 currentPos = this.position();
@@ -169,13 +194,14 @@ public class InterceptorProjectileEntity extends Projectile {
             Vec3 curVel = this.getDeltaMovement();
             Vec3 relVel = curVel.subtract(targetVel);
             double sweptDistSqr = AeroFlightSolver.pointToSegmentDistSqr(targetCenter, currentPos, currentPos.add(relVel));
-            if (dist <= PROXIMITY_FUSE_RADIUS || sweptDistSqr <= PROXIMITY_FUSE_RADIUS * PROXIMITY_FUSE_RADIUS) {
+            if (dist <= this.proximityFuseRadius
+                    || sweptDistSqr <= this.proximityFuseRadius * this.proximityFuseRadius) {
                 detonateIntercept(target);
                 return;
             }
 
             // High-G True 3D Proportional Navigation with smooth fin actuator lag
-            double maxAccelG = motorBurning ? 0.88D : 0.60D;
+            double maxAccelG = (motorBurning ? 0.88D : 0.60D) * this.accelGMultiplier;
             Vec3 nextVel = AeroFlightSolver.stepProportionalNavigationSmooth(
                     this.turnState, this.level(), currentPos, curVel, targetCenter, targetVel,
                     navGain, maxAccelG, motorTargetSpeed, motorAccel,

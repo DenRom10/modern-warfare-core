@@ -210,6 +210,7 @@ public class ClientSetup {
     public static void registerGuiOverlays(RegisterGuiOverlaysEvent event) {
         event.registerAboveAll("fpv_hud", FpvHudOverlay.INSTANCE);
         event.registerAboveAll("missile_hud", MissileHudOverlay.INSTANCE);
+        event.registerAboveAll("manpads_hud", ManpadsHudOverlay.INSTANCE);
         event.registerAboveAll("turret_hud", TurretHudOverlay.INSTANCE);
         event.registerAboveAll("tactical_radar", TacticalRadarOverlay.INSTANCE);
     }

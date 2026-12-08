@@ -1,5 +1,6 @@
 package com.example.modern_warfare_core.network;
 
+import com.example.modern_warfare_core.item.ManpadsLauncherItem;
 import com.example.modern_warfare_core.item.MissileLauncherItem;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -52,16 +53,22 @@ public class FireMissilePacket {
             if (msg.targetEntityId < -1) return;
 
             InteractionHand hand = null;
-            if (player.getMainHandItem().getItem() instanceof MissileLauncherItem) {
+            if (player.getMainHandItem().getItem() instanceof MissileLauncherItem
+                    || player.getMainHandItem().getItem() instanceof ManpadsLauncherItem) {
                 hand = InteractionHand.MAIN_HAND;
-            } else if (player.getOffhandItem().getItem() instanceof MissileLauncherItem) {
+            } else if (player.getOffhandItem().getItem() instanceof MissileLauncherItem
+                    || player.getOffhandItem().getItem() instanceof ManpadsLauncherItem) {
                 hand = InteractionHand.OFF_HAND;
             }
             if (hand == null) return;
 
             ItemStack stack = player.getItemInHand(hand);
-            MissileLauncherItem.fireFromServer(player, stack, msg.targetEntityId,
-                    new Vec3(msg.targetX, msg.targetY, msg.targetZ), msg.locked);
+            if (stack.getItem() instanceof ManpadsLauncherItem) {
+                ManpadsLauncherItem.fireFromServer(player, stack, msg.targetEntityId, msg.locked);
+            } else {
+                MissileLauncherItem.fireFromServer(player, stack, msg.targetEntityId,
+                        new Vec3(msg.targetX, msg.targetY, msg.targetZ), msg.locked);
+            }
         });
         context.setPacketHandled(true);
     }

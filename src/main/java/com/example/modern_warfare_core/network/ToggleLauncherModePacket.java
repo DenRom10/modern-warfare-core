@@ -1,5 +1,6 @@
 package com.example.modern_warfare_core.network;
 
+import com.example.modern_warfare_core.item.ManpadsLauncherItem;
 import com.example.modern_warfare_core.item.MissileLauncherItem;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,14 +28,20 @@ public class ToggleLauncherModePacket {
             ServerPlayer player = context.getSender();
             if (player == null) return;
             ItemStack stack = null;
-            if (player.getMainHandItem().getItem() instanceof MissileLauncherItem) {
+            if (player.getMainHandItem().getItem() instanceof MissileLauncherItem
+                    || player.getMainHandItem().getItem() instanceof ManpadsLauncherItem) {
                 stack = player.getMainHandItem();
-            } else if (player.getOffhandItem().getItem() instanceof MissileLauncherItem) {
+            } else if (player.getOffhandItem().getItem() instanceof MissileLauncherItem
+                    || player.getOffhandItem().getItem() instanceof ManpadsLauncherItem) {
                 stack = player.getOffhandItem();
             }
             if (stack == null) return;
 
-            MissileLauncherItem.toggleAttackMode(stack, player);
+            if (stack.getItem() instanceof ManpadsLauncherItem) {
+                ManpadsLauncherItem.toggleAllowFriendly(stack, player);
+            } else {
+                MissileLauncherItem.toggleAttackMode(stack, player);
+            }
             player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
                     SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.6F, 1.4F);
         });

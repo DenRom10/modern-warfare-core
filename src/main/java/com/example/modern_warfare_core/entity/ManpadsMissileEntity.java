@@ -14,6 +14,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.EnderDragonPart;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
@@ -38,6 +40,7 @@ public class ManpadsMissileEntity extends Projectile {
     private UUID targetUUID;
     @Nullable
     private UUID ownerUUID;
+    private boolean allowFriendly = false;
     private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
 
     public ManpadsMissileEntity(EntityType<? extends ManpadsMissileEntity> type, Level level) {
@@ -45,10 +48,15 @@ public class ManpadsMissileEntity extends Projectile {
     }
 
     public ManpadsMissileEntity(Level level, @Nullable Entity shooter, Vec3 pos, Vec3 launchDir, @Nullable Entity lockedTarget) {
+        this(level, shooter, pos, launchDir, lockedTarget, false);
+    }
+
+    public ManpadsMissileEntity(Level level, @Nullable Entity shooter, Vec3 pos, Vec3 launchDir, @Nullable Entity lockedTarget, boolean allowFriendly) {
         this(ModernWarfareCore.MANPADS_MISSILE_ENTITY.get(), level);
         this.setOwner(shooter);
         if (shooter != null) this.ownerUUID = shooter.getUUID();
         this.targetUUID = lockedTarget != null ? lockedTarget.getUUID() : null;
+        this.allowFriendly = allowFriendly;
         this.setPos(pos.x, pos.y, pos.z);
         Vec3 dir = launchDir.lengthSqr() > 1.0E-5D ? launchDir.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
         this.setDeltaMovement(dir.scale(1.45D));
@@ -101,16 +109,18 @@ public class ManpadsMissileEntity extends Projectile {
             } else {
                 Vec3 curVel = this.getDeltaMovement();
                 Vec3 tVel = target.getDeltaMovement();
+                double effectiveProx = PROXIMITY_RADIUS + Math.min(4.0D, Math.max(target.getBbWidth(), target.getBbHeight()) * 0.42D);
+                double effectiveProxSqr = effectiveProx * effectiveProx;
                 double sweptSqr = AeroFlightSolver.pointToSegmentDistSqr(tCenter, curPos, curPos.add(curVel.subtract(tVel)));
-                if (curPos.distanceToSqr(tCenter) <= PROXIMITY_RADIUS * PROXIMITY_RADIUS
-                        || sweptSqr <= PROXIMITY_RADIUS * PROXIMITY_RADIUS) {
+                if (curPos.distanceToSqr(tCenter) <= effectiveProxSqr
+                        || sweptSqr <= effectiveProxSqr) {
                     detonate(sl, target);
                     return;
                 }
-                double maxG = this.tickCount < 6 ? 0.25D : (motorBurning ? 0.78D : 0.48D);
+                double maxG = this.tickCount < 6 ? 0.25D : (motorBurning ? 0.82D : 0.50D);
                 Vec3 nextVel = AeroFlightSolver.stepProportionalNavigationSmooth(
                         this.turnState, sl, curPos, curVel, tCenter, tVel,
-                        4.1D, maxG, 2.75D, 0.34D, 0.012D, motorBurning, 0.016D, 0.38D);
+                        4.2D, maxG, 2.85D, 0.36D, 0.012D, motorBurning, 0.015D, 0.40D);
                 this.setDeltaMovement(nextVel);
             }
         }
@@ -120,7 +130,7 @@ public class ManpadsMissileEntity extends Projectile {
             AABB prox = this.getBoundingBox().inflate(PROXIMITY_RADIUS);
             List<Entity> near = sl.getEntitiesOfClass(Entity.class, prox,
                     e -> e.isAlive() && TargetClassifier.isAirThreat(e)
-                            && !TargetClassifier.isOwnerFriendly(sl, this.ownerUUID, TargetClassifier.getOwnerUUID(e)));
+                            && (this.allowFriendly || !TargetClassifier.isOwnerFriendly(sl, this.ownerUUID, TargetClassifier.getOwnerUUID(e))));
             if (!near.isEmpty()) {
                 detonate(sl, near.get(0));
                 return;
@@ -148,10 +158,14 @@ public class ManpadsMissileEntity extends Projectile {
             fpv.destroyByIntercept();
         } else if (hit instanceof VampireBomberEntity bomber) {
             bomber.destroyByIntercept();
+        } else if (hit instanceof EnderDragon dragon) {
+            dragon.hurt(dragon.head, this.damageSources().explosion(this, this.getOwner()), 48.0F);
+        } else if (hit instanceof EnderDragonPart part) {
+            part.hurt(this.damageSources().explosion(this, this.getOwner()), 48.0F);
         } else if (hit != null && TargetClassifier.isAirThreat(hit)) {
             hit.discard();
         } else if (hit instanceof LivingEntity living) {
-            living.hurt(this.damageSources().explosion(this, this.getOwner()), 32.0F);
+            living.hurt(this.damageSources().explosion(this, this.getOwner()), 36.0F);
         }
         sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 3, 0.35D, 0.35D, 0.35D, 0.0D);
         sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 18, 0.5D, 0.5D, 0.5D, 0.1D);
@@ -183,6 +197,7 @@ public class ManpadsMissileEntity extends Projectile {
         super.addAdditionalSaveData(tag);
         if (this.targetUUID != null) tag.putUUID("TargetUUID", this.targetUUID);
         if (this.ownerUUID != null) tag.putUUID("OwnerUUID", this.ownerUUID);
+        tag.putBoolean("AllowFriendly", this.allowFriendly);
     }
 
     @Override
@@ -190,6 +205,7 @@ public class ManpadsMissileEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         if (tag.hasUUID("TargetUUID")) this.targetUUID = tag.getUUID("TargetUUID");
         if (tag.hasUUID("OwnerUUID")) this.ownerUUID = tag.getUUID("OwnerUUID");
+        this.allowFriendly = tag.getBoolean("AllowFriendly");
     }
 
     @Override

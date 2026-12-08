@@ -3,6 +3,7 @@ package com.example.modern_warfare_core.client;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
+import com.example.modern_warfare_core.item.ManpadsLauncherItem;
 import com.example.modern_warfare_core.item.MissileLauncherItem;
 import com.example.modern_warfare_core.network.FireMissilePacket;
 import com.example.modern_warfare_core.network.NetworkHandler;
@@ -108,7 +109,9 @@ public class ClientMissileHandler {
 
         if (mc.screen == null && ModKeyBindings.KEY_LAUNCHER_MODE.consumeClick()) {
             boolean holdingLauncher = player.getMainHandItem().getItem() instanceof MissileLauncherItem
-                    || player.getOffhandItem().getItem() instanceof MissileLauncherItem;
+                    || player.getOffhandItem().getItem() instanceof MissileLauncherItem
+                    || player.getMainHandItem().getItem() instanceof ManpadsLauncherItem
+                    || player.getOffhandItem().getItem() instanceof ManpadsLauncherItem;
             if (holdingLauncher) {
                 NetworkHandler.INSTANCE.sendToServer(new ToggleLauncherModePacket());
             }

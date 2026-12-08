@@ -1,71 +1,90 @@
 package com.example.modern_warfare_core.item;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.client.ClientManpadsHandler;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.ManpadsMissileEntity;
 import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.ChatFormatting;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.entity.monster.Phantom;
+import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.UseAnim;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.Team;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 
 import javax.annotation.Nullable;
-import java.util.Comparator;
 import java.util.List;
-import java.util.UUID;
 
 /**
- * Shoulder-fired MANPADS launcher (FIM-92 Stinger / Igla class).
- * Hold Right-Click while aiming at an airborne drone, missile, or flying mob within 140m.
- * Once the IR seeker tone locks (1.1s), release Right-Click to launch a fire-and-forget missile.
+ * Shoulder-fired MANPADS launcher (FIM-92 Stinger Dual-Spectrum IR/UV).
+ * Hold Right-Click while aiming through the optical sight at an airborne drone, missile,
+ * artillery shell, flying mob/boss, or Elytra flyer within 140m.
+ * Once the IR seeker locks (0.9s), release Right-Click to fire a fire-and-forget missile.
+ * Shift+Right-Click (or [M]) toggles IFF between Hostile-Only and Training/All-Targets mode.
  */
 public class ManpadsLauncherItem extends Item {
-    private static final double LOCK_RANGE = 140.0D;
-    private static final double MAX_LOCK_COS = Math.cos(Math.toRadians(14.0D));
-    private static final int LOCK_REQUIRED_TICKS = 22;
-    private static final String TAG_LOCK_UUID = "LockTarget";
-    private static final String TAG_LOCK_TICKS = "LockTicks";
+    public static final double LOCK_RANGE = 140.0D;
+    public static final double MIN_LOCK_RANGE = 3.5D;
+    public static final double LOCK_CONE_DEGREES = 20.0D;
+    public static final double MAX_LOCK_COS = Math.cos(Math.toRadians(LOCK_CONE_DEGREES));
+    public static final double SERVER_FIRE_COS = Math.cos(Math.toRadians(36.0D));
+    public static final int LOCK_REQUIRED_TICKS = 18; // 0.9s smooth IR/UV acquisition
+    public static final int FIRE_COOLDOWN_TICKS = 34;
+
+    public static final String TAG_ALLOW_FRIENDLY = "AllowFriendly";
 
     public ManpadsLauncherItem(Properties properties) {
         super(properties);
     }
 
-    @Override
-    public UseAnim getUseAnimation(ItemStack stack) {
-        return UseAnim.BOW;
+    public static boolean isAllowFriendly(ItemStack stack) {
+        return stack.hasTag() && stack.getTag().getBoolean(TAG_ALLOW_FRIENDLY);
     }
 
-    @Override
-    public int getUseDuration(ItemStack stack) {
-        return 72000;
+    public static void toggleAllowFriendly(ItemStack stack, Player player) {
+        boolean next = !isAllowFriendly(stack);
+        stack.getOrCreateTag().putBoolean(TAG_ALLOW_FRIENDLY, next);
+        player.displayClientMessage(Component.translatable(
+                next ? "message.modern_warfare_core.manpads_mode_all"
+                        : "message.modern_warfare_core.manpads_mode_hostile")
+                .withStyle(next ? ChatFormatting.GOLD : ChatFormatting.AQUA), true);
     }
 
-    private static boolean hasMissileAmmo(Player player) {
-        if (player.getAbilities().instabuild) return true;
+    public static int countAmmo(Player player) {
+        int total = 0;
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-            if (player.getInventory().getItem(i).is(ModernWarfareCore.MANPADS_MISSILE_ITEM.get())) {
-                return true;
+            ItemStack st = player.getInventory().getItem(i);
+            if (st.is(ModernWarfareCore.MANPADS_MISSILE_ITEM.get())) {
+                total += st.getCount();
             }
         }
-        return false;
+        return total;
+    }
+
+    public static boolean hasMissileAmmo(Player player) {
+        return player.getAbilities().instabuild || countAmmo(player) > 0;
     }
 
     private static boolean consumeMissileAmmo(Player player) {
@@ -80,83 +99,175 @@ public class ManpadsLauncherItem extends Item {
         return false;
     }
 
+    /**
+     * Checks whether an entity belongs to the airborne target class supported by FIM-92 Stinger.
+     */
+    public static boolean isAirborneCategory(Entity entity) {
+        if (entity instanceof ManpadsMissileEntity) return false;
+        if (TargetClassifier.isAirThreat(entity)) return true;
+        if (entity instanceof Phantom
+                || entity instanceof Ghast
+                || entity instanceof Blaze
+                || entity instanceof Vex
+                || entity instanceof WitherBoss
+                || entity instanceof EnderDragon) {
+            return true;
+        }
+        return entity instanceof Player other && other.isFallFlying();
+    }
+
+    /**
+     * Returns true if this airborne entity is owned by or allied with the shooter.
+     */
+    public static boolean isFriendlyAirContact(Level level, Player shooter, Entity entity) {
+        if (TargetClassifier.isAirThreat(entity)) {
+            return TargetClassifier.isOwnerFriendly(level, shooter.getUUID(), TargetClassifier.getOwnerUUID(entity));
+        }
+        if (entity instanceof Player other) {
+            if (other.getUUID().equals(shooter.getUUID())) return true;
+            Team myTeam = shooter.getTeam();
+            Team otherTeam = other.getTeam();
+            return myTeam != null && otherTeam != null && myTeam.isAlliedTo(otherTeam);
+        }
+        return false;
+    }
+
+    /**
+     * Full validity check for IR/UV lock acquisition (excluding cone & smoke).
+     */
+    public static boolean isValidAirTarget(Level level, Player shooter, Entity entity, boolean allowFriendly) {
+        if (entity == null || !entity.isAlive() || entity.isSpectator() || entity == shooter) return false;
+        if (!isAirborneCategory(entity)) return false;
+        if (!allowFriendly && isFriendlyAirContact(level, shooter, entity)) return false;
+        return true;
+    }
+
+    public static String getTargetLabel(Entity entity) {
+        if (TargetClassifier.isAirThreat(entity)) return TargetClassifier.getContactLabel(entity);
+        if (entity instanceof EnderDragon) return "DRG";
+        if (entity instanceof WitherBoss) return "WTH";
+        if (entity instanceof Phantom) return "PHT";
+        if (entity instanceof Ghast) return "GHT";
+        if (entity instanceof Blaze) return "BLZ";
+        if (entity instanceof Vex) return "VEX";
+        if (entity instanceof Player) return "ELY";
+        return "AIR";
+    }
+
+    @Override
+    public UseAnim getUseAnimation(ItemStack stack) {
+        return UseAnim.SPYGLASS;
+    }
+
+    @Override
+    public int getUseDuration(ItemStack stack) {
+        return 72000;
+    }
+
+    @Override
+    public boolean shouldCauseReequipAnimation(ItemStack oldStack, ItemStack newStack, boolean slotChanged) {
+        return slotChanged || !ItemStack.isSameItem(oldStack, newStack);
+    }
+
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
+
+        // Shift + Right-Click toggles IFF mode (Hostile-Only vs All/Training)
+        if (player.isShiftKeyDown()) {
+            if (!level.isClientSide) {
+                toggleAllowFriendly(stack, player);
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.UI_BUTTON_CLICK.value(), SoundSource.PLAYERS, 0.65F, 1.45F);
+            }
+            return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+        }
+
         if (!hasMissileAmmo(player)) {
             if (!level.isClientSide) {
                 player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_no_ammo")
                         .withStyle(ChatFormatting.RED), true);
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.DISPENSER_FAIL, SoundSource.PLAYERS, 0.75F, 1.15F);
             }
             return InteractionResultHolder.fail(stack);
         }
-        CompoundTag tag = stack.getOrCreateTag();
-        tag.remove(TAG_LOCK_UUID);
-        tag.putInt(TAG_LOCK_TICKS, 0);
+
+        // Start aiming without mutating ItemStack NBT (prevents slot-sync bobbing & Creative desync)
         player.startUsingItem(hand);
+        if (level.isClientSide) {
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> ClientManpadsHandler::beginAiming);
+        }
         return InteractionResultHolder.consume(stack);
     }
 
     @Override
-    public void onUseTick(Level level, LivingEntity living, ItemStack stack, int remainingUseDuration) {
-        if (level.isClientSide || !(living instanceof Player player) || !(level instanceof ServerLevel sl)) return;
-        int elapsed = getUseDuration(stack) - remainingUseDuration;
-        if (elapsed % 3 != 0) return;
-
-        Entity best = findAimedAirTarget(sl, player);
-        CompoundTag tag = stack.getOrCreateTag();
-        if (best == null) {
-            tag.remove(TAG_LOCK_UUID);
-            tag.putInt(TAG_LOCK_TICKS, 0);
-            if (elapsed % 12 == 0) {
-                player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_searching")
-                        .withStyle(ChatFormatting.GRAY), true);
-            }
-            return;
-        }
-
-        UUID prev = tag.hasUUID(TAG_LOCK_UUID) ? tag.getUUID(TAG_LOCK_UUID) : null;
-        int lockTicks = best.getUUID().equals(prev) ? tag.getInt(TAG_LOCK_TICKS) + 3 : 3;
-        tag.putUUID(TAG_LOCK_UUID, best.getUUID());
-        tag.putInt(TAG_LOCK_TICKS, lockTicks);
-
-        int pct = Math.min(100, (lockTicks * 100) / LOCK_REQUIRED_TICKS);
-        int dist = (int) Math.round(best.distanceTo(player));
-        if (lockTicks >= LOCK_REQUIRED_TICKS) {
-            if (elapsed % 6 == 0) {
-                sl.playSound(null, player.getX(), player.getY(), player.getZ(),
-                        ModSounds.ATGM_LOCKED_TONE.get(), SoundSource.PLAYERS, 0.75F, 1.35F);
-            }
-            player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_locked",
-                    TargetClassifier.getContactLabel(best), dist).withStyle(ChatFormatting.RED), true);
-        } else {
-            if (elapsed % 6 == 0) {
-                sl.playSound(null, player.getX(), player.getY(), player.getZ(),
-                        ModSounds.ATGM_LOCK_TONE.get(), SoundSource.PLAYERS, 0.55F, 0.9F + (pct * 0.005F));
-            }
-            player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_locking",
-                    TargetClassifier.getContactLabel(best), pct, dist).withStyle(ChatFormatting.YELLOW), true);
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity living, int timeLeft) {
+        if (level.isClientSide && living instanceof Player) {
+            int heldTicks = this.getUseDuration(stack) - timeLeft;
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientManpadsHandler.releaseAndFire(heldTicks));
         }
     }
 
-    @Override
-    public void releaseUsing(ItemStack stack, Level level, LivingEntity living, int timeCharged) {
-        if (level.isClientSide || !(living instanceof Player player) || !(level instanceof ServerLevel sl)) return;
-        CompoundTag tag = stack.getOrCreateTag();
-        int lockTicks = tag.getInt(TAG_LOCK_TICKS);
-        UUID targetId = tag.hasUUID(TAG_LOCK_UUID) ? tag.getUUID(TAG_LOCK_UUID) : null;
-        tag.remove(TAG_LOCK_UUID);
-        tag.putInt(TAG_LOCK_TICKS, 0);
-
-        if (lockTicks < LOCK_REQUIRED_TICKS || targetId == null) {
+    /**
+     * Authoritative server-side launch triggered by {@link com.example.modern_warfare_core.network.FireMissilePacket}
+     * once the client optical/IR seeker completes a lock and the player releases Right-Click.
+     */
+    public static void fireFromServer(ServerPlayer player, ItemStack stack, int targetEntityId, boolean locked) {
+        if (player.getCooldowns().isOnCooldown(stack.getItem())) {
+            return;
+        }
+        if (!locked || targetEntityId < 0) {
             player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_lock_aborted")
                     .withStyle(ChatFormatting.YELLOW), true);
             return;
         }
 
-        Entity target = sl.getEntity(targetId);
+        ServerLevel sl = player.serverLevel();
+        Entity target = sl.getEntity(targetEntityId);
+        boolean allowFriendly = isAllowFriendly(stack);
+
         if (target == null || !target.isAlive()) {
             player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_lock_aborted")
+                    .withStyle(ChatFormatting.YELLOW), true);
+            return;
+        }
+
+        if (!allowFriendly && isAirborneCategory(target) && isFriendlyAirContact(sl, player, target)) {
+            player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_friendly_blocked")
+                    .withStyle(ChatFormatting.AQUA), true);
+            return;
+        }
+
+        if (!isValidAirTarget(sl, player, target, allowFriendly)) {
+            player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_lock_aborted")
+                    .withStyle(ChatFormatting.YELLOW), true);
+            return;
+        }
+
+        Vec3 eye = player.getEyePosition();
+        Vec3 look = player.getLookAngle().normalize();
+        Vec3 center = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+        Vec3 toTarget = center.subtract(eye);
+        double dist = toTarget.length();
+        double maxServerRange = LOCK_RANGE * 1.18D;
+
+        if (dist < 2.0D || dist > maxServerRange) {
+            player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_lock_aborted")
+                    .withStyle(ChatFormatting.YELLOW), true);
+            return;
+        }
+
+        double cos = toTarget.scale(1.0D / dist).dot(look);
+        if (cos < SERVER_FIRE_COS) {
+            player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_lock_aborted")
+                    .withStyle(ChatFormatting.YELLOW), true);
+            return;
+        }
+
+        if (ThermalSmokeCloudEntity.isPointObscured(sl, center)
+                || ThermalSmokeCloudEntity.isLineObscured(sl, eye, center)) {
+            player.displayClientMessage(Component.translatable("hud.modern_warfare_core.manpads.smoke_blind")
                     .withStyle(ChatFormatting.YELLOW), true);
             return;
         }
@@ -167,55 +278,33 @@ public class ManpadsLauncherItem extends Item {
             return;
         }
 
-        Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getLookAngle().normalize();
-        Vec3 spawnPos = eye.add(look.scale(1.1D)).add(0.0D, 0.1D, 0.0D);
-        ManpadsMissileEntity missile = new ManpadsMissileEntity(sl, player, spawnPos, look.add(0.0D, 0.12D, 0.0D), target);
+        Vec3 spawnPos = eye.add(look.scale(1.15D)).add(0.0D, 0.12D, 0.0D);
+        Vec3 launchDir = look.add(0.0D, 0.14D, 0.0D).normalize();
+        ManpadsMissileEntity missile = new ManpadsMissileEntity(sl, player, spawnPos, launchDir, target, allowFriendly);
         sl.addFreshEntity(missile);
 
         sl.playSound(null, player.getX(), player.getY(), player.getZ(),
                 ModSounds.MISSILE_LAUNCH.get(), SoundSource.PLAYERS, 1.7F, 1.35F);
         sl.playSound(null, player.getX(), player.getY(), player.getZ(),
                 SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.3F, 1.5F);
-        player.getCooldowns().addCooldown(this, 36);
+        player.getCooldowns().addCooldown(stack.getItem(), FIRE_COOLDOWN_TICKS);
+        player.awardStat(Stats.ITEM_USED.get(stack.getItem()));
         player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_fired",
-                TargetClassifier.getContactLabel(target)).withStyle(ChatFormatting.GREEN), true);
-    }
-
-    @Nullable
-    private Entity findAimedAirTarget(ServerLevel sl, Player player) {
-        Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getLookAngle().normalize();
-        AABB box = player.getBoundingBox().inflate(LOCK_RANGE);
-        List<Entity> list = sl.getEntitiesOfClass(Entity.class, box, e -> {
-            if (!e.isAlive() || e == player) return false;
-            boolean validAir = TargetClassifier.isAirThreat(e)
-                    || e instanceof Phantom || e instanceof Ghast || e instanceof Blaze;
-            if (!validAir) return false;
-            if (TargetClassifier.isAirThreat(e)
-                    && TargetClassifier.isOwnerFriendly(sl, player.getUUID(), TargetClassifier.getOwnerUUID(e))) {
-                return false;
-            }
-            Vec3 center = e.position().add(0.0D, e.getBbHeight() * 0.5D, 0.0D);
-            Vec3 to = center.subtract(eye);
-            double d = to.length();
-            if (d < 4.0D || d > LOCK_RANGE) return false;
-            double cos = to.scale(1.0D / d).dot(look);
-            if (cos < MAX_LOCK_COS) return false;
-            return !ThermalSmokeCloudEntity.isPointObscured(sl, center)
-                    && !ThermalSmokeCloudEntity.isLineObscured(sl, eye, center);
-        });
-        return list.stream()
-                .max(Comparator.comparingDouble(e -> {
-                    Vec3 to = e.position().add(0.0D, e.getBbHeight() * 0.5D, 0.0D).subtract(eye).normalize();
-                    return to.dot(look);
-                }))
-                .orElse(null);
+                getTargetLabel(target)).withStyle(ChatFormatting.GREEN), true);
     }
 
     @Override
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
-        tooltip.add(Component.translatable("tooltip.modern_warfare_core.manpads_launcher.desc").withStyle(ChatFormatting.GRAY));
-        tooltip.add(Component.translatable("tooltip.modern_warfare_core.manpads_launcher.stats").withStyle(ChatFormatting.GREEN));
+        boolean allowFriendly = isAllowFriendly(stack);
+        tooltip.add(Component.translatable("tooltip.modern_warfare_core.manpads_launcher.desc")
+                .withStyle(ChatFormatting.GRAY));
+        tooltip.add(Component.translatable(allowFriendly
+                        ? "tooltip.modern_warfare_core.manpads_launcher.mode_all"
+                        : "tooltip.modern_warfare_core.manpads_launcher.mode_hostile")
+                .withStyle(allowFriendly ? ChatFormatting.GOLD : ChatFormatting.AQUA));
+        tooltip.add(Component.translatable("tooltip.modern_warfare_core.manpads_launcher.stats")
+                .withStyle(ChatFormatting.GREEN));
+        tooltip.add(Component.translatable("tooltip.modern_warfare_core.manpads_launcher.controls")
+                .withStyle(ChatFormatting.YELLOW));
     }
 }

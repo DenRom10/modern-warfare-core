@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.item;
 
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.RelayDroneEntity;
 import com.example.modern_warfare_core.entity.SeaDroneEntity;
 import com.example.modern_warfare_core.entity.UgvRobotEntity;
 import com.example.modern_warfare_core.entity.VampireBomberEntity;
@@ -55,7 +56,7 @@ public class DroneControllerItem extends Item {
             }
         }
 
-        double maxSearch = Math.max(SeaDroneEntity.MAX_RANGE, Math.max(
+        double maxSearch = Math.max(SeaDroneEntity.MAX_RANGE + RelayDroneEntity.RELAY_RADIUS, Math.max(
                 ElectronicWarfareManager.getMaxPossibleLinkRange(false),
                 ElectronicWarfareManager.getMaxPossibleLinkRange(true)));
         AABB search = player.getBoundingBox().inflate(maxSearch);
@@ -109,13 +110,16 @@ public class DroneControllerItem extends Item {
                     && ElectronicWarfareManager.isWithinFpvLink(level, player.position(), fpv.position(), fpv.isFiberOptic());
         }
         if (entity instanceof VampireBomberEntity v) {
-            return v.isOwnedBy(player) && v.distanceToSqr(player) <= VampireBomberEntity.MAX_RANGE * VampireBomberEntity.MAX_RANGE;
+            return v.isOwnedBy(player) && (v.distanceToSqr(player) <= VampireBomberEntity.MAX_RANGE * VampireBomberEntity.MAX_RANGE
+                    || RelayDroneEntity.isVehicleRelayed(level, player.position(), v.position(), v.getOwnerUUID()));
         }
         if (entity instanceof SeaDroneEntity s) {
-            return s.isOwnedBy(player) && s.distanceToSqr(player) <= SeaDroneEntity.MAX_RANGE * SeaDroneEntity.MAX_RANGE;
+            return s.isOwnedBy(player) && (s.distanceToSqr(player) <= SeaDroneEntity.MAX_RANGE * SeaDroneEntity.MAX_RANGE
+                    || RelayDroneEntity.isVehicleRelayed(level, player.position(), s.position(), s.getOwnerUUID()));
         }
         if (entity instanceof UgvRobotEntity u) {
-            return u.isOwnedBy(player) && u.distanceToSqr(player) <= UgvRobotEntity.MAX_RANGE * UgvRobotEntity.MAX_RANGE;
+            return u.isOwnedBy(player) && (u.distanceToSqr(player) <= UgvRobotEntity.MAX_RANGE * UgvRobotEntity.MAX_RANGE
+                    || RelayDroneEntity.isVehicleRelayed(level, player.position(), u.position(), u.getOwnerUUID()));
         }
         return false;
     }

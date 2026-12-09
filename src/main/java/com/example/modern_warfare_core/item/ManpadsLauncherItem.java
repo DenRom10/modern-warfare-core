@@ -2,10 +2,12 @@ package com.example.modern_warfare_core.item;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.client.ClientManpadsHandler;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.ManpadsMissileEntity;
 import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
 import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.CombatStatsManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -283,10 +285,10 @@ public class ManpadsLauncherItem extends Item {
         ManpadsMissileEntity missile = new ManpadsMissileEntity(sl, player, spawnPos, launchDir, target, allowFriendly);
         sl.addFreshEntity(missile);
 
+        CombatVfx.spawnBackblast(sl, eye.subtract(look.scale(0.35D)), launchDir, 0.85F);
+        CombatStatsManager.recordLaunch(sl, "STINGER");
         sl.playSound(null, player.getX(), player.getY(), player.getZ(),
-                ModSounds.MISSILE_LAUNCH.get(), SoundSource.PLAYERS, 1.7F, 1.35F);
-        sl.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.3F, 1.5F);
+                ModSounds.STINGER_LAUNCH.get(), SoundSource.PLAYERS, 1.9F, 1.0F);
         player.getCooldowns().addCooldown(stack.getItem(), FIRE_COOLDOWN_TICKS);
         player.awardStat(Stats.ITEM_USED.get(stack.getItem()));
         player.displayClientMessage(Component.translatable("message.modern_warfare_core.manpads_fired",

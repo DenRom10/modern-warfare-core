@@ -3,18 +3,27 @@ package com.example.modern_warfare_core.world;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import net.minecraft.network.protocol.game.ClientboundLevelChunkWithLightPacket;
+import net.minecraft.network.protocol.game.ClientboundSetCarriedItemPacket;
 import net.minecraft.network.protocol.game.ClientboundSetChunkCacheCenterPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.TicketType;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.item.ItemTossEvent;
+import net.minecraftforge.event.entity.player.AttackEntityEvent;
+import net.minecraftforge.event.entity.player.EntityItemPickupEvent;
+import net.minecraftforge.event.entity.player.PlayerContainerEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.server.ServerStoppingEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -59,6 +68,7 @@ public final class DroneCameraChunkLoader {
     private static final class CameraSession {
         ResourceKey<Level> dimension;
         int cameraEntityId;
+        int lockedHotbarSlot = -1;
         int lastCamCx = Integer.MIN_VALUE;
         int lastCamCz = Integer.MIN_VALUE;
         int lastBodyCx = Integer.MIN_VALUE;
@@ -69,6 +79,10 @@ public final class DroneCameraChunkLoader {
         long lastTouchTick = 0L;
         final Set<Long> sentChunks = new HashSet<>();
         final Deque<ChunkPos> pendingQueue = new ArrayDeque<>();
+    }
+
+    public static boolean isPlayerControlling(Player player) {
+        return player != null && ACTIVE_SESSIONS.containsKey(player.getUUID());
     }
 
     private static final class RestoreSession {
@@ -116,6 +130,15 @@ public final class DroneCameraChunkLoader {
         session.cameraEntityId = cameraEntity.getId();
         session.viewRadius = viewRadius;
         session.lastTouchTick = gameTime;
+        if (session.lockedHotbarSlot < 0) {
+            session.lockedHotbarSlot = Mth.clamp(player.getInventory().selected, 0, 8);
+        } else if (player.getInventory().selected != session.lockedHotbarSlot) {
+            player.getInventory().selected = session.lockedHotbarSlot;
+            player.connection.send(new ClientboundSetCarriedItemPacket(session.lockedHotbarSlot));
+        }
+        if (player.containerMenu != player.inventoryMenu) {
+            player.closeContainer();
+        }
 
         ChunkPos camPos = cameraEntity.chunkPosition();
         ChunkPos bodyPos = player.chunkPosition();
@@ -393,6 +416,74 @@ public final class DroneCameraChunkLoader {
     public static void onPlayerRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer sp) {
             releasePlayer(sp);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onItemPickup(EntityItemPickupEvent event) {
+        if (isPlayerControlling(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onItemToss(ItemTossEvent event) {
+        Player player = event.getPlayer();
+        if (!isPlayerControlling(player)) return;
+        ItemStack dropped = event.getEntity().getItem().copy();
+        event.setCanceled(true);
+        if (!dropped.isEmpty()) {
+            CameraSession session = ACTIVE_SESSIONS.get(player.getUUID());
+            int slot = session != null && session.lockedHotbarSlot >= 0 ? session.lockedHotbarSlot : player.getInventory().selected;
+            if (slot >= 0 && slot < 9 && player.getInventory().getItem(slot).isEmpty()) {
+                player.getInventory().setItem(slot, dropped);
+            } else {
+                player.getInventory().add(dropped);
+            }
+            player.containerMenu.broadcastChanges();
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRightClickItem(PlayerInteractEvent.RightClickItem event) {
+        if (isPlayerControlling(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
+        if (isPlayerControlling(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onLeftClickBlock(PlayerInteractEvent.LeftClickBlock event) {
+        if (isPlayerControlling(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onEntityInteract(PlayerInteractEvent.EntityInteract event) {
+        if (isPlayerControlling(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onAttackEntity(AttackEntityEvent event) {
+        if (isPlayerControlling(event.getEntity())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onContainerOpen(PlayerContainerEvent.Open event) {
+        Player player = event.getEntity();
+        if (player instanceof ServerPlayer sp && isPlayerControlling(sp) && event.getContainer() != sp.inventoryMenu) {
+            sp.closeContainer();
         }
     }
 

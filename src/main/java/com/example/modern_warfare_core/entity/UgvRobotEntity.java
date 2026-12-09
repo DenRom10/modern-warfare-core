@@ -307,6 +307,10 @@ public class UgvRobotEntity extends Entity {
         return InteractionResult.PASS;
     }
 
+    public void repairFull() {
+        this.health = 36.0F;
+    }
+
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) return false;
@@ -368,7 +372,8 @@ public class UgvRobotEntity extends Entity {
             Player pilot = this.pilotUUID != null ? sl.getPlayerByUUID(this.pilotUUID) : null;
             if (pilot == null || !pilot.isAlive() || (this.tickCount - this.lastControlTick) > 25) {
                 setPiloted(false);
-            } else if (pilot.distanceToSqr(this) > MAX_RANGE * MAX_RANGE) {
+            } else if (pilot.distanceToSqr(this) > MAX_RANGE * MAX_RANGE
+                    && !com.example.modern_warfare_core.world.ElectronicWarfareManager.isLinkedViaRepeater(sl, pilot.position(), this.position())) {
                 if (pilot instanceof ServerPlayer sp) {
                     sp.displayClientMessage(Component.translatable("message.modern_warfare_core.drone_signal_lost"), true);
                 }

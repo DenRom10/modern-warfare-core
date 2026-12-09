@@ -87,7 +87,7 @@ public class CommandCenterBlock extends Block {
                         nodePos,
                         turret.getMode().ordinal(),
                         turret.getAmmoInPod(),
-                        AirDefenseTurretBlockEntity.getMaxPodAmmo(),
+                        turret.getMaxAmmoCapacity(),
                         turret.getInterceptCount(),
                         turret.hasActiveTarget()
                 ));
@@ -150,6 +150,12 @@ public class CommandCenterBlock extends Block {
                 supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
                         nodePos, type.ordinal(), sigint.isActive(), sigint.getActiveSignals().size()
                 ));
+            } else if (be instanceof AcousticSensorBlockEntity acoustic) {
+                if (!canView(level, player, acoustic.getOwnerUUID())) continue;
+                supportNodes.add(new SyncCommandNetworkPacket.SupportEntry(
+                        nodePos, TacticalNetworkManager.NodeType.ACOUSTIC_SENSOR.ordinal(),
+                        acoustic.getDetectedCount() > 0, acoustic.getDetectedCount()
+                ));
             }
         }
 
@@ -177,8 +183,13 @@ public class CommandCenterBlock extends Block {
                 .comparing((SyncCommandNetworkPacket.ReconEntry e) -> !e.hasLock())
                 .thenComparingDouble(e -> e.dronePos().distSqr(centerPos)));
 
+        com.example.modern_warfare_core.world.CombatStatsManager stats =
+                com.example.modern_warfare_core.world.CombatStatsManager.get(level);
         SyncCommandNetworkPacket packet = new SyncCommandNetworkPacket(
-                centerPos, openScreen, launchers, turrets, supportNodes, reconDrones);
+                centerPos, openScreen, launchers, turrets, supportNodes, reconDrones,
+                stats.getTotalLaunches(), stats.getSamIntercepts(), stats.getFlakIntercepts(),
+                stats.getManpadsIntercepts(), stats.getNetCatches(), stats.getFlaresSpoofed(),
+                stats.getEwNeutralizations(), stats.getLastEvent());
         NetworkHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 }

@@ -31,6 +31,30 @@ public class TurretHudOverlay implements IGuiOverlay {
         BlockEntity be = minecraft.level.getBlockEntity(pos);
         Font font = minecraft.font;
 
+        if (be instanceof com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity sys) {
+            com.example.modern_warfare_core.block.AirDefenseSystemType st = sys.getSystemType();
+            String title = Component.translatable(st.getBlockTranslationKey()).getString();
+            String status = Component.translatable(sys.getMode().translationKey).getString();
+            if (!sys.isActive() && sys.getMode() != AirDefenseTurretBlockEntity.TurretMode.STANDBY) {
+                status += " [REDSTONE OFF]";
+            } else if (st.isVerticalLaunch() && sys.deployProgress < 0.95F && sys.isActive()) {
+                status += " [ERECTING " + Math.round(sys.deployProgress * 100.0F) + "%]";
+            }
+            String ammo = st.ammoLabel + " " + sys.getAmmoInPod() + "/" + st.maxAmmo
+                    + "  R:" + (int) st.baseScanRadius + "m  K:" + sys.getInterceptCount();
+
+            int boxW = Math.max(font.width(title), Math.max(font.width(status), font.width(ammo))) + 10;
+            int x = 10;
+            int y = height - 48;
+            int border = sys.hasActiveTarget() ? 0xFFFF5555 : (sys.isActive() ? st.accentColor : 0xFF55666E);
+            graphics.fill(x - 4, y - 4, x + boxW, y + 36, 0xCC0A1114);
+            graphics.renderOutline(x - 4, y - 4, boxW + 4, 40, border);
+            graphics.drawString(font, title, x, y, st.accentColor, true);
+            graphics.drawString(font, status, x, y + 11, sys.hasActiveTarget() ? 0xFFFF7777 : 0xFF55FFAA, true);
+            graphics.drawString(font, ammo, x, y + 22, sys.getAmmoInPod() > 0 ? 0xFF66FFAA : 0xFFFF5555, true);
+            return;
+        }
+
         if (be instanceof AirDefenseTurretBlockEntity turret) {
             String title = Component.translatable("block.modern_warfare_core.air_defense_turret").getString();
             String status = Component.translatable(turret.getMode().translationKey).getString();

@@ -2,6 +2,10 @@ package com.example.modern_warfare_core.client;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.client.model.AirDefenseTurretModel;
+import com.example.modern_warfare_core.client.model.IrisTLauncherModel;
+import com.example.modern_warfare_core.client.model.NasamsLauncherModel;
+import com.example.modern_warfare_core.client.model.PatriotLauncherModel;
+import com.example.modern_warfare_core.client.model.PhalanxCiwsModel;
 import com.example.modern_warfare_core.client.model.BallisticLauncherModel;
 import com.example.modern_warfare_core.client.model.BallisticMissileModel;
 import com.example.modern_warfare_core.client.model.BayraktarModel;
@@ -24,6 +28,7 @@ import com.example.modern_warfare_core.client.model.NeptuneMissileModel;
 import com.example.modern_warfare_core.client.model.PalianytsiaMissileModel;
 import com.example.modern_warfare_core.client.model.PrsmMissileModel;
 import com.example.modern_warfare_core.client.model.ReconDroneModel;
+import com.example.modern_warfare_core.client.model.RelayDroneModel;
 import com.example.modern_warfare_core.client.model.SapsanMissileModel;
 import com.example.modern_warfare_core.client.model.Shahed131Model;
 import com.example.modern_warfare_core.client.model.ShahedLauncherModel;
@@ -41,6 +46,7 @@ import com.example.modern_warfare_core.client.model.TomahawkMissileModel;
 import com.example.modern_warfare_core.client.model.TrembitaMissileModel;
 import com.example.modern_warfare_core.client.model.UgvRobotModel;
 import com.example.modern_warfare_core.client.model.VampireBomberModel;
+import com.example.modern_warfare_core.client.renderer.AirDefenseSystemRenderer;
 import com.example.modern_warfare_core.client.renderer.AirDefenseTurretRenderer;
 import com.example.modern_warfare_core.client.renderer.ArtilleryShellRenderer;
 import com.example.modern_warfare_core.client.renderer.BallisticLauncherRenderer;
@@ -52,6 +58,7 @@ import com.example.modern_warfare_core.client.renderer.CruiseMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.EmptyEntityRenderer;
 import com.example.modern_warfare_core.client.renderer.FlakTracerRenderer;
 import com.example.modern_warfare_core.client.renderer.FlakTurretRenderer;
+import com.example.modern_warfare_core.client.renderer.FlareCountermeasureRenderer;
 import com.example.modern_warfare_core.client.renderer.FpvDroneRenderer;
 import com.example.modern_warfare_core.client.renderer.GerberaRenderer;
 import com.example.modern_warfare_core.client.renderer.GlideBombRenderer;
@@ -72,6 +79,7 @@ import com.example.modern_warfare_core.client.renderer.PalianytsiaMissileRendere
 import com.example.modern_warfare_core.client.renderer.PrsmMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.RadarStationRenderer;
 import com.example.modern_warfare_core.client.renderer.ReconDroneRenderer;
+import com.example.modern_warfare_core.client.renderer.RelayDroneRenderer;
 import com.example.modern_warfare_core.client.renderer.SapsanMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.SeaDroneRenderer;
 import com.example.modern_warfare_core.client.renderer.Shahed131Renderer;
@@ -83,12 +91,15 @@ import com.example.modern_warfare_core.client.renderer.TomahawkMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.TrembitaMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.UgvRobotRenderer;
 import com.example.modern_warfare_core.client.renderer.VampireBomberRenderer;
+import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderers;
 import net.minecraft.client.renderer.entity.EntityRenderers;
+import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
+import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -140,6 +151,10 @@ public class ClientSetup {
             EntityRenderers.register(ModernWarfareCore.UGV_ROBOT_ENTITY.get(), UgvRobotRenderer::new);
             EntityRenderers.register(ModernWarfareCore.ARTILLERY_SHELL_ENTITY.get(), ArtilleryShellRenderer::new);
 
+            // v7.0.0 Countermeasures & Airborne Relay
+            EntityRenderers.register(ModernWarfareCore.FLARE_COUNTERMEASURE_ENTITY.get(), FlareCountermeasureRenderer::new);
+            EntityRenderers.register(ModernWarfareCore.RELAY_DRONE_ENTITY.get(), RelayDroneRenderer::new);
+
             BlockEntityRenderers.register(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), AirDefenseTurretRenderer::new);
             BlockEntityRenderers.register(ModernWarfareCore.CRUISE_LAUNCHER_BE.get(), CruiseLauncherRenderer::new);
             BlockEntityRenderers.register(ModernWarfareCore.BALLISTIC_LAUNCHER_BE.get(), BallisticLauncherRenderer::new);
@@ -149,6 +164,12 @@ public class ClientSetup {
             BlockEntityRenderers.register(ModernWarfareCore.FLAK_TURRET_BE.get(), FlakTurretRenderer::new);
             BlockEntityRenderers.register(ModernWarfareCore.RADAR_STATION_BE.get(), RadarStationRenderer::new);
             BlockEntityRenderers.register(ModernWarfareCore.HOWITZER_BE.get(), HowitzerRenderer::new);
+
+            // Real-World Layered Air Defense BlockEntity Renderers
+            BlockEntityRenderers.register(ModernWarfareCore.PATRIOT_LAUNCHER_BE.get(), AirDefenseSystemRenderer::new);
+            BlockEntityRenderers.register(ModernWarfareCore.IRIS_T_LAUNCHER_BE.get(), AirDefenseSystemRenderer::new);
+            BlockEntityRenderers.register(ModernWarfareCore.PHALANX_CIWS_BE.get(), AirDefenseSystemRenderer::new);
+            BlockEntityRenderers.register(ModernWarfareCore.NASAMS_LAUNCHER_BE.get(), AirDefenseSystemRenderer::new);
 
             // Render layer cutouts for transparent netting and reinforced bunker doors
             ItemBlockRenderTypes.setRenderLayer(ModernWarfareCore.ANTI_DRONE_NET_BLOCK.get(), RenderType.cutout());
@@ -204,6 +225,13 @@ public class ClientSetup {
         event.registerLayerDefinition(SeaDroneModel.LAYER_LOCATION, SeaDroneModel::createBodyLayer);
         event.registerLayerDefinition(UgvRobotModel.LAYER_LOCATION, UgvRobotModel::createBodyLayer);
         event.registerLayerDefinition(ArtilleryShellModel.LAYER_LOCATION, ArtilleryShellModel::createBodyLayer);
+        // v7.0.0 Model Layers
+        event.registerLayerDefinition(RelayDroneModel.LAYER_LOCATION, RelayDroneModel::createBodyLayer);
+        // Real-World Air Defense Model Layers
+        event.registerLayerDefinition(PatriotLauncherModel.LAYER_LOCATION, PatriotLauncherModel::createBodyLayer);
+        event.registerLayerDefinition(IrisTLauncherModel.LAYER_LOCATION, IrisTLauncherModel::createBodyLayer);
+        event.registerLayerDefinition(PhalanxCiwsModel.LAYER_LOCATION, PhalanxCiwsModel::createBodyLayer);
+        event.registerLayerDefinition(NasamsLauncherModel.LAYER_LOCATION, NasamsLauncherModel::createBodyLayer);
     }
 
     @SubscribeEvent
@@ -211,7 +239,13 @@ public class ClientSetup {
         event.registerAboveAll("fpv_hud", FpvHudOverlay.INSTANCE);
         event.registerAboveAll("missile_hud", MissileHudOverlay.INSTANCE);
         event.registerAboveAll("manpads_hud", ManpadsHudOverlay.INSTANCE);
+        event.registerAboveAll("ew_rifle_hud", EwRifleHudOverlay.INSTANCE);
         event.registerAboveAll("turret_hud", TurretHudOverlay.INSTANCE);
         event.registerAboveAll("tactical_radar", TacticalRadarOverlay.INSTANCE);
+    }
+
+    @SubscribeEvent
+    public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
+        event.registerReloadListener((ResourceManagerReloadListener) rm -> ObjMeshLoader.clearCache());
     }
 }

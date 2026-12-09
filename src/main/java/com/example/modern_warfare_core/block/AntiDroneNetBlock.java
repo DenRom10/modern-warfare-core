@@ -54,6 +54,8 @@ public class AntiDroneNetBlock extends Block {
         level.playSound(null, pos, SoundEvents.CHAIN_BREAK, SoundSource.BLOCKS, 1.4F, 0.75F);
         level.explode(drone, pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D,
                 1.2F, Level.ExplosionInteraction.NONE);
+        com.example.modern_warfare_core.world.CombatStatsManager.recordNetCatch(
+                level, com.example.modern_warfare_core.combat.TargetClassifier.getContactLabel(drone));
         return true;
     }
 }

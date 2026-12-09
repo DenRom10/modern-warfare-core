@@ -2,8 +2,10 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import com.example.modern_warfare_core.world.CombatStatsManager;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
@@ -41,6 +43,7 @@ public class ManpadsMissileEntity extends Projectile {
     @Nullable
     private UUID ownerUUID;
     private boolean allowFriendly = false;
+    private int flareCheckCooldown = 0;
     private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
 
     public ManpadsMissileEntity(EntityType<? extends ManpadsMissileEntity> type, Level level) {
@@ -97,9 +100,25 @@ public class ManpadsMissileEntity extends Projectile {
         Entity target = this.targetUUID != null ? sl.getEntity(this.targetUUID) : null;
         boolean motorBurning = this.tickCount <= 52;
 
+        if (this.flareCheckCooldown > 0) this.flareCheckCooldown--;
+
         if (target != null && target.isAlive()) {
             Vec3 curPos = this.position();
             Vec3 tCenter = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+
+            // IR seeker can be decoyed onto hot magnesium flares deployed near the target
+            if (!(target instanceof FlareCountermeasureEntity) && this.flareCheckCooldown <= 0) {
+                FlareCountermeasureEntity flare = FlareCountermeasureEntity.findNearestFlare(sl, tCenter, 16.0D);
+                if (flare != null) {
+                    this.flareCheckCooldown = 14;
+                    if (sl.random.nextFloat() < 0.42F) {
+                        this.targetUUID = flare.getUUID();
+                        target = flare;
+                        tCenter = flare.position();
+                        CombatStatsManager.recordFlareSpoof(sl);
+                    }
+                }
+            }
 
             // IR seeker loses lock if target slips behind an aerosol thermal smoke screen
             if (ThermalSmokeCloudEntity.isPointObscured(sl, tCenter)
@@ -154,23 +173,32 @@ public class ManpadsMissileEntity extends Projectile {
 
     private void detonate(ServerLevel sl, @Nullable Entity hit) {
         if (this.isRemoved()) return;
-        if (hit instanceof FpvDroneEntity fpv) {
+        boolean killedAir = false;
+        if (hit instanceof FlareCountermeasureEntity flare) {
+            flare.discard();
+        } else if (hit instanceof FpvDroneEntity fpv) {
             fpv.destroyByIntercept();
+            killedAir = true;
         } else if (hit instanceof VampireBomberEntity bomber) {
             bomber.destroyByIntercept();
+            killedAir = true;
+        } else if (hit instanceof ReconDroneEntity recon) {
+            recon.destroyByIntercept();
+            killedAir = true;
         } else if (hit instanceof EnderDragon dragon) {
             dragon.hurt(dragon.head, this.damageSources().explosion(this, this.getOwner()), 48.0F);
         } else if (hit instanceof EnderDragonPart part) {
             part.hurt(this.damageSources().explosion(this, this.getOwner()), 48.0F);
         } else if (hit != null && TargetClassifier.isAirThreat(hit)) {
             hit.discard();
+            killedAir = true;
         } else if (hit instanceof LivingEntity living) {
             living.hurt(this.damageSources().explosion(this, this.getOwner()), 36.0F);
         }
-        sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 3, 0.35D, 0.35D, 0.35D, 0.0D);
-        sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 18, 0.5D, 0.5D, 0.5D, 0.1D);
-        sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.PLAYERS, 1.8F, 1.1F);
+        if (killedAir && hit != null) {
+            CombatStatsManager.recordManpadsIntercept(sl, TargetClassifier.getContactLabel(hit));
+        }
+        CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ());
         this.discard();
     }
 

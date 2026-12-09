@@ -67,6 +67,30 @@ public class AirRaidSirenBlock extends BaseEntityBlock {
         }
     }
 
+    @Override
+    public net.minecraft.world.InteractionResult use(BlockState state, Level level, BlockPos pos, Player player,
+                                                     net.minecraft.world.InteractionHand hand,
+                                                     net.minecraft.world.phys.BlockHitResult hit) {
+        if (level.isClientSide) {
+            return net.minecraft.world.InteractionResult.SUCCESS;
+        }
+        if (level.getBlockEntity(pos) instanceof AirRaidSirenBlockEntity be) {
+            int mode = be.cycleMode();
+            String key = mode == AirRaidSirenBlockEntity.MODE_MUTED
+                    ? "message.modern_warfare_core.siren_mode_muted"
+                    : (mode == AirRaidSirenBlockEntity.MODE_TEST
+                    ? "message.modern_warfare_core.siren_mode_test"
+                    : "message.modern_warfare_core.siren_mode_auto");
+            net.minecraft.ChatFormatting color = mode == AirRaidSirenBlockEntity.MODE_TEST
+                    ? net.minecraft.ChatFormatting.RED
+                    : (mode == AirRaidSirenBlockEntity.MODE_MUTED
+                    ? net.minecraft.ChatFormatting.GRAY
+                    : net.minecraft.ChatFormatting.GREEN);
+            player.displayClientMessage(net.minecraft.network.chat.Component.translatable(key).withStyle(color), true);
+        }
+        return net.minecraft.world.InteractionResult.CONSUME;
+    }
+
     @Nullable
     @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {

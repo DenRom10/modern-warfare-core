@@ -11,9 +11,12 @@ import com.example.modern_warfare_core.entity.LancetDroneEntity;
 import com.example.modern_warfare_core.entity.LyutyiDroneEntity;
 import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.RelayDroneEntity;
+import com.example.modern_warfare_core.entity.SeaDroneEntity;
 import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
 import com.example.modern_warfare_core.entity.SwitchbladeDroneEntity;
 import com.example.modern_warfare_core.entity.TrembitaMissileEntity;
+import com.example.modern_warfare_core.entity.UgvRobotEntity;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -153,7 +156,11 @@ public class DroneDetectorItem extends Item {
     }
 
     private static boolean isDetectableThreat(Level level, Player player, Entity entity) {
-        if (!entity.isAlive() || !TargetClassifier.isAirThreat(entity)) return false;
+        if (!entity.isAlive()) return false;
+        boolean detectable = TargetClassifier.isAirThreat(entity)
+                || entity instanceof SeaDroneEntity
+                || entity instanceof UgvRobotEntity;
+        if (!detectable) return false;
         if (TargetClassifier.isFriendlyToPlayer(level, player, entity)) return false;
         // Fiber-optic FPV drones emit zero RF and can only be picked up acoustically at very close range
         if (entity instanceof FpvDroneEntity fpv && fpv.isFiberOptic()) {
@@ -197,6 +204,9 @@ public class DroneDetectorItem extends Item {
         if (e instanceof LyutyiDroneEntity) return "915MHz SatLink";
         if (e instanceof Shahed131DroneEntity) return "433MHz Swarm";
         if (e instanceof HaropDroneEntity) return "1.2GHz SEAD";
+        if (e instanceof SeaDroneEntity) return "2.4GHz USV";
+        if (e instanceof UgvRobotEntity) return "900MHz UGV";
+        if (e instanceof RelayDroneEntity) return "1.3GHz Relay";
         if (e instanceof GerberaDroneEntity) return "2.4GHz Swarm";
         return "1.5GHz GNSS";
     }

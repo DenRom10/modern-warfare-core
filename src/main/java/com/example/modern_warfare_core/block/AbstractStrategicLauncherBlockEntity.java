@@ -1046,6 +1046,10 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         serverLevel.sendParticles(ParticleTypes.FLAME, cx, cy, cz, lowPower ? 12 : 26, 0.35D, 0.25D, 0.35D, 0.08D);
         serverLevel.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, cx, cy + 0.2D, cz, lowPower ? 8 : 16, 0.42D, 0.30D, 0.42D, 0.05D);
         serverLevel.sendParticles(ParticleTypes.CLOUD, cx, this.worldPosition.getY() + 0.35D, cz, lowPower ? 6 : 14, 0.55D, 0.12D, 0.55D, 0.07D);
+        com.example.modern_warfare_core.combat.CombatVfx.spawnBackblast(serverLevel, new Vec3(cx, cy, cz),
+                projectile.getDeltaMovement().lengthSqr() > 1.0E-4D ? projectile.getDeltaMovement().normalize() : new Vec3(0, 1, 0), 1.05F);
+        com.example.modern_warfare_core.world.CombatStatsManager.recordLaunch(serverLevel,
+                com.example.modern_warfare_core.combat.TargetClassifier.getContactLabel(projectile));
         serverLevel.playSound(null, this.worldPosition, getLaunchSound(), SoundSource.BLOCKS, 2.3F, getLaunchSoundPitch(slotType));
 
         this.slotTypes[slot] = SLOT_EMPTY;

@@ -138,6 +138,11 @@ public class SeaDroneEntity extends Entity {
         return Mth.clamp(this.entityData.get(DATA_FUEL) / (float) MAX_FUEL, 0.0F, 1.0F);
     }
 
+    public void repairFull() {
+        this.health = 28.0F;
+        this.entityData.set(DATA_FUEL, MAX_FUEL);
+    }
+
     public void startPiloting(ServerPlayer player) {
         this.pilotUUID = player.getUUID();
         this.lastControlTick = this.tickCount;
@@ -262,7 +267,8 @@ public class SeaDroneEntity extends Entity {
             Player pilot = this.pilotUUID != null ? sl.getPlayerByUUID(this.pilotUUID) : null;
             if (pilot == null || !pilot.isAlive() || (this.tickCount - this.lastControlTick) > 25) {
                 setPiloted(false);
-            } else if (pilot.distanceToSqr(this) > MAX_RANGE * MAX_RANGE) {
+            } else if (pilot.distanceToSqr(this) > MAX_RANGE * MAX_RANGE
+                    && !com.example.modern_warfare_core.world.ElectronicWarfareManager.isLinkedViaRepeater(sl, pilot.position(), this.position())) {
                 if (pilot instanceof ServerPlayer sp) {
                     sp.displayClientMessage(Component.translatable("message.modern_warfare_core.drone_signal_lost"), true);
                 }

@@ -1,6 +1,13 @@
 package com.example.modern_warfare_core.client.renderer;
 
+import com.example.modern_warfare_core.client.obj.ObjMesh;
+import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
+import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
+import com.example.modern_warfare_core.entity.BallisticMissileEntity;
+import com.example.modern_warfare_core.entity.CruiseMissileEntity;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.model.EntityModel;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -11,25 +18,38 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
+import javax.annotation.Nullable;
+
 /**
- * Shared high-fidelity aerodynamic entity renderer with smooth yaw/pitch interpolation
- * and optional aerodynamic roll banking during turns.
+ * Shared high-fidelity aerodynamic entity renderer with smooth yaw/pitch interpolation,
+ * aerodynamic roll banking during turns, articulated Wavefront {@code .obj} mesh rendering
+ * (folding wings, panning EO/IR gimbals, spinning propellers, and pulsing afterburners),
+ * and seamless fallback to native cuboid {@link EntityModel}s.
  */
 public abstract class AbstractAeroRenderer<T extends Entity, M extends EntityModel<T>> extends EntityRenderer<T> {
     protected final M model;
     private final ResourceLocation texture;
+    @Nullable
+    private final ResourceLocation objLocation;
     private final float scale;
     private final double yOffset;
     private final boolean bankOnTurn;
 
     protected AbstractAeroRenderer(EntityRendererProvider.Context context, M model, ResourceLocation texture,
                                    float scale, double yOffset, boolean bankOnTurn) {
+        this(context, model, texture, scale, yOffset, bankOnTurn, null);
+    }
+
+    protected AbstractAeroRenderer(EntityRendererProvider.Context context, M model, ResourceLocation texture,
+                                   float scale, double yOffset, boolean bankOnTurn,
+                                   @Nullable ResourceLocation objLocation) {
         super(context);
         this.model = model;
         this.texture = texture;
         this.scale = scale;
         this.yOffset = yOffset;
         this.bankOnTurn = bankOnTurn;
+        this.objLocation = objLocation;
     }
 
     @Override
@@ -40,24 +60,102 @@ public abstract class AbstractAeroRenderer<T extends Entity, M extends EntityMod
 
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
-
-        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
-        poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
+        float ageInTicks = entity.tickCount + partialTicks;
+        float bank = 0.0F;
         if (this.bankOnTurn) {
             float yawRate = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
             float targetBank = Mth.clamp(-yawRate * 4.2F, -38.0F, 38.0F);
-            float bank = com.example.modern_warfare_core.physics.AeroFlightSolver.getSmoothedBankRoll(
-                    entity.getId(), targetBank, 0.14F);
-            poseStack.mulPose(Axis.ZP.rotationDegrees(bank));
+            bank = AeroFlightSolver.getSmoothedBankRoll(entity.getId(), targetBank, 0.14F);
         }
-        poseStack.scale(-this.scale, -this.scale, this.scale);
 
-        this.model.setupAnim(entity, 0.0F, 0.0F, entity.tickCount + partialTicks, 0.0F, 0.0F);
-        this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(this.texture)),
-                packedLight, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
+        ObjMesh mesh = this.objLocation != null ? ObjMeshLoader.getOrLoad(this.objLocation) : null;
+        if (mesh != null) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
+            if (this.bankOnTurn) {
+                poseStack.mulPose(Axis.ZP.rotationDegrees(-bank));
+            }
+            renderObjMesh(mesh, entity, ageInTicks, poseStack, buffer, packedLight);
+        } else {
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+            poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
+            if (this.bankOnTurn) {
+                poseStack.mulPose(Axis.ZP.rotationDegrees(bank));
+            }
+            poseStack.scale(-this.scale, -this.scale, this.scale);
+
+            this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
+            this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(this.texture)),
+                    packedLight, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
+        }
         poseStack.popPose();
 
         super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);
+    }
+
+    private void renderObjMesh(ObjMesh mesh, T entity, float ageInTicks, PoseStack ps,
+                               MultiBufferSource buffer, int packedLight) {
+        int overlay = OverlayTexture.NO_OVERLAY;
+        VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
+        ObjRenderHelper.renderGroup(mesh, "body", ps, solid, packedLight, overlay);
+
+        if (mesh.hasGroup("wing_left") && mesh.hasGroup("wing_right")) {
+            float deploy = (entity instanceof CruiseMissileEntity cruise)
+                    ? (cruise.getPhase() >= 1 ? 1.0F : Mth.clamp((ageInTicks - 4.0F) / 7.0F, 0.0F, 1.0F))
+                    : Mth.clamp(ageInTicks / 7.0F, 0.0F, 1.0F);
+            float sweepDeg = Mth.lerp(deploy, 79.0F, 3.5F);
+
+            ps.pushPose();
+            ObjRenderHelper.rotateAroundPivot(ps, mesh.getPivot("wing_left"), 0.0F, sweepDeg, 0.0F);
+            ObjRenderHelper.renderGroup(mesh, "wing_left", ps, solid, packedLight, overlay);
+            ps.popPose();
+
+            ps.pushPose();
+            ObjRenderHelper.rotateAroundPivot(ps, mesh.getPivot("wing_right"), 0.0F, -sweepDeg, 0.0F);
+            ObjRenderHelper.renderGroup(mesh, "wing_right", ps, solid, packedLight, overlay);
+            ps.popPose();
+
+            if (mesh.hasGroup("aft_left") && mesh.hasGroup("aft_right")) {
+                ps.pushPose();
+                ObjRenderHelper.rotateAroundPivot(ps, mesh.getPivot("aft_left"), 0.0F, sweepDeg * 0.95F, 0.0F);
+                ObjRenderHelper.renderGroup(mesh, "aft_left", ps, solid, packedLight, overlay);
+                ps.popPose();
+
+                ps.pushPose();
+                ObjRenderHelper.rotateAroundPivot(ps, mesh.getPivot("aft_right"), 0.0F, -sweepDeg * 0.95F, 0.0F);
+                ObjRenderHelper.renderGroup(mesh, "aft_right", ps, solid, packedLight, overlay);
+                ps.popPose();
+            }
+        }
+
+        if (mesh.hasGroup("gimbal")) {
+            ps.pushPose();
+            ObjRenderHelper.rotateAroundPivot(ps, mesh.getPivot("gimbal"),
+                    0.0F, Mth.sin(ageInTicks * 0.045F) * 24.0F, 0.0F);
+            ObjRenderHelper.renderGroup(mesh, "gimbal", ps, solid, packedLight, overlay);
+            ps.popPose();
+        }
+
+        if (mesh.hasGroup("propeller")) {
+            ps.pushPose();
+            ObjRenderHelper.rotateAroundPivot(ps, mesh.getPivot("propeller"),
+                    0.0F, 0.0F, ageInTicks * 105.0F);
+            ObjRenderHelper.renderGroup(mesh, "propeller", ps, solid, packedLight, overlay);
+            ps.popPose();
+        }
+
+        if (mesh.hasGroup("afterburner")) {
+            boolean burning = !(entity instanceof BallisticMissileEntity bm) || (bm.getPhase() == 0 || bm.getPhase() == 2);
+            if (burning) {
+                float pulse = 0.88F + 0.24F * Mth.sin(ageInTicks * 1.85F);
+                float zPulse = 0.90F + 0.34F * Mth.cos(ageInTicks * 2.30F);
+                ps.pushPose();
+                ObjRenderHelper.scaleAroundPivot(ps, mesh.getPivot("afterburner"), pulse, pulse, zPulse);
+                ObjRenderHelper.renderEmissive(mesh, "afterburner", ps, ObjRenderHelper.emissiveBuffer(buffer),
+                        overlay, 1.0F, 0.72F, 0.24F, 0.92F);
+                ps.popPose();
+            }
+        }
     }
 
     @Override

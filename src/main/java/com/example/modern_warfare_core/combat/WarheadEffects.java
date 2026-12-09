@@ -319,7 +319,7 @@ public final class WarheadEffects {
         }
 
         if (type != WarheadType.SMOKE_SCREEN) {
-            BallisticsOverpressure.playDistantThunderCue(level, x, y, z, finalBlast);
+            CombatVfx.spawnWarheadDetonation(level, x, y, z, finalBlast, type == WarheadType.THERMOBARIC, underwater);
         }
 
         level.explode(source, x, y, z, finalBlast, interaction);

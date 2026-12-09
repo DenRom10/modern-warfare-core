@@ -257,7 +257,10 @@ public class HowitzerBlockEntity extends BlockEntity {
         if (effOwner != null) shell.setSyncedOwnerUUID(effOwner);
         sl.addFreshEntity(shell);
 
-        sl.playSound(null, this.worldPosition, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 2.8F, 0.62F);
+        sl.playSound(null, this.worldPosition, com.example.modern_warfare_core.sound.ModSounds.HOWITZER_FIRE.get(),
+                SoundSource.BLOCKS, 3.6F, 0.95F + (sl.random.nextFloat() - 0.5F) * 0.08F);
+        com.example.modern_warfare_core.combat.CombatVfx.spawnBackblast(sl, muzzle, launchVel.normalize().scale(-1.0D), 1.25F);
+        com.example.modern_warfare_core.world.CombatStatsManager.recordLaunch(sl, "HOWITZER");
         sl.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 22, 0.28D, 0.28D, 0.28D, 0.14D);
         sl.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, muzzle.x, muzzle.y, muzzle.z, 18, 0.4D, 0.3D, 0.4D, 0.06D);
         sl.sendParticles(ParticleTypes.CLOUD, base.x, base.y - 0.6D, base.z, 14, 0.8D, 0.1D, 0.8D, 0.08D);

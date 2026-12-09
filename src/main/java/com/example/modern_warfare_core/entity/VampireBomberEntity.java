@@ -13,6 +13,7 @@ import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.DroneCameraChunkLoader;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -514,8 +515,23 @@ public class VampireBomberEntity extends Entity {
 
         this.move(MoverType.SELF, this.getDeltaMovement());
         if (this.horizontalCollision || this.verticalCollision) {
+            if (this.level() instanceof ServerLevel sl && tryCatchInNearbyNet(sl)) {
+                return;
+            }
             this.setDeltaMovement(this.getDeltaMovement().scale(0.35D));
         }
+    }
+
+    private boolean tryCatchInNearbyNet(ServerLevel sl) {
+        BlockPos base = this.blockPosition();
+        BlockPos[] checks = {base, base.below(), base.above(), base.north(), base.south(), base.east(), base.west()};
+        for (BlockPos p : checks) {
+            if (com.example.modern_warfare_core.block.AntiDroneNetBlock.tryCatchDrone(sl, p, this)) {
+                destroyByIntercept();
+                return true;
+            }
+        }
+        return false;
     }
 
     private void disconnectPilot(String key) {

@@ -278,6 +278,18 @@ public class BallisticMissileEntity extends Projectile {
                     this.setDeltaMovement(nextVel);
                 }
             } else {
+                if (this.level() instanceof ServerLevel sl) {
+                    if (this.tickCount % 6 == 0) {
+                        com.example.modern_warfare_core.combat.CombatVfx.spawnSonicBoomRing(sl, current, this.getDeltaMovement(), 1.9D);
+                    }
+                    if (this.flareCooldown > 0) this.flareCooldown--;
+                    if (this.flaresRemaining > 0 && this.flareCooldown <= 0 && this.tickCount % 5 == 0) {
+                        if (FlareCountermeasureEntity.tryAutoDeploy(sl, this, 0.32F)) {
+                            this.flaresRemaining--;
+                            this.flareCooldown = 34;
+                        }
+                    }
+                }
                 // Phase 2: Supersonic kinetic terminal re-entry
                 if (!this.gpsDriftApplied && this.level() instanceof ServerLevel sl) {
                     Vec3 drifted = ElectronicWarfareManager.applyGpsJamming(sl, this.targetPosition, getSyncedOwnerUUID());
@@ -371,11 +383,15 @@ public class BallisticMissileEntity extends Projectile {
         }
     }
 
+    private int flaresRemaining = 3;
+    private int flareCooldown = 0;
+
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("Phase", getPhase());
         tag.putFloat("Health", this.health);
+        tag.putInt("Flares", this.flaresRemaining);
         tag.putDouble("TotalHoriz", this.totalHorizDist);
         tag.putDouble("ApexAlt", this.apexAltitude);
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
@@ -400,6 +416,7 @@ public class BallisticMissileEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
+        if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         if (tag.contains("TotalHoriz")) this.totalHorizDist = Math.max(1.0D, tag.getDouble("TotalHoriz"));
         if (tag.contains("ApexAlt")) this.apexAltitude = tag.getDouble("ApexAlt");
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");

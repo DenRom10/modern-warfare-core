@@ -300,15 +300,24 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                 float pitch = getPhase() == 2 ? p.divePitch() : p.enginePitch();
                 if (damaged) pitch *= (0.72F + this.random.nextFloat() * 0.25F);
                 sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                        ModSounds.SHAHED_ENGINE.get(), SoundSource.HOSTILE, p.engineVolume(), pitch);
+                        p.isTurbojet() ? ModSounds.JET_TURBINE.get() : ModSounds.SHAHED_ENGINE.get(),
+                        SoundSource.HOSTILE, p.engineVolume(), pitch);
+            }
+        }
+
+        // Auto-deploy thermal flares on high-value turbojet/UCAV drones when SAM/MANPADS closes in
+        if (this.flareCooldown > 0) this.flareCooldown--;
+        if (this.flaresRemaining > 0 && this.flareCooldown <= 0 && this.tickCount % 6 == 0) {
+            if (FlareCountermeasureEntity.tryAutoDeploy(sl, this, 0.34F)) {
+                this.flaresRemaining--;
+                this.flareCooldown = 42;
             }
         }
 
         // Supersonic sonic boom cone for turbojet Shahed-238 in steep high-speed dives
         if (p.isTurbojet() && AtmosphereModel.isSupersonic(this.getDeltaMovement().length())
-                && this.tickCount % 26 == 0) {
-            BallisticsOverpressure.spawnSonicBoomCone(sl, this.position(), this.getDeltaMovement(),
-                    ModConfig.COMMON.lowPowerMode.get());
+                && this.tickCount % 18 == 0) {
+            com.example.modern_warfare_core.combat.CombatVfx.spawnSonicBoomRing(sl, this.position(), this.getDeltaMovement(), 1.45D);
         }
 
         Vec3 current = this.position();
@@ -502,9 +511,17 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         explode();
     }
 
+    private int flaresRemaining = (this instanceof BayraktarDroneEntity || this instanceof JetShahedDroneEntity) ? 2 : 0;
+    private int flareCooldown = 0;
+
     @Override
     protected void onHitBlock(BlockHitResult result) {
         super.onHitBlock(result);
+        if (this instanceof SwitchbladeDroneEntity && this.level() instanceof ServerLevel sl
+                && com.example.modern_warfare_core.block.AntiDroneNetBlock.tryCatchDrone(sl, result.getBlockPos(), this)) {
+            this.discard();
+            return;
+        }
         explode();
     }
 
@@ -523,6 +540,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         super.addAdditionalSaveData(tag);
         tag.putDouble("LaunchY", this.launchY);
         tag.putFloat("Health", this.health);
+        tag.putInt("Flares", this.flaresRemaining);
         tag.putInt("Phase", getPhase());
         tag.putBoolean("Damaged", isDamagedAirframe());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
@@ -556,6 +574,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         this.launchY = tag.getDouble("LaunchY");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
+        if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         this.entityData.set(DATA_DAMAGED, tag.getBoolean("Damaged"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");

@@ -260,7 +260,11 @@ public class HarmMissileEntity extends Projectile {
         BlockPos origin = this.blockPosition();
         TacticalNetworkManager.NodeType[] priority = {
                 TacticalNetworkManager.NodeType.RADAR_STATION,
+                TacticalNetworkManager.NodeType.PATRIOT_LAUNCHER,
+                TacticalNetworkManager.NodeType.IRIS_T_LAUNCHER,
+                TacticalNetworkManager.NodeType.NASAMS_LAUNCHER,
                 TacticalNetworkManager.NodeType.TURRET,
+                TacticalNetworkManager.NodeType.PHALANX_CIWS,
                 TacticalNetworkManager.NodeType.FLAK_TURRET,
                 TacticalNetworkManager.NodeType.EW_JAMMER,
                 TacticalNetworkManager.NodeType.SIGINT_STATION

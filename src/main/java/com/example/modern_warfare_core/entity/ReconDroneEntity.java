@@ -616,10 +616,22 @@ public class ReconDroneEntity extends Projectile {
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.45F, 1.6F);
         if (this.health <= 0.0F) {
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), 1.5F, Level.ExplosionInteraction.NONE);
-            this.discard();
+            this.destroyByIntercept();
         }
         return true;
+    }
+
+    public void destroyByIntercept() {
+        if (this.level().isClientSide || this.isRemoved()) return;
+        if (this.level() instanceof ServerLevel sl) {
+            UUID vid = this.activeViewerUUID != null ? this.activeViewerUUID : getSyncedOwnerUUID();
+            if (isViewed() && vid != null && sl.getPlayerByUUID(vid) instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.translatable("message.modern_warfare_core.drone_intercepted")
+                        .withStyle(ChatFormatting.RED), true);
+            }
+            sl.explode(this, this.getX(), this.getY(), this.getZ(), 1.5F, Level.ExplosionInteraction.NONE);
+        }
+        this.discard();
     }
 
     @Override

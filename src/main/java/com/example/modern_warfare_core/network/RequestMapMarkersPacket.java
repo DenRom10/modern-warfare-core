@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
+import com.example.modern_warfare_core.block.AcousticSensorBlockEntity;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
 import com.example.modern_warfare_core.block.AirRaidSirenBlockEntity;
 import com.example.modern_warfare_core.block.EwJammerBlockEntity;
@@ -75,10 +76,12 @@ public class RequestMapMarkersPacket {
                 boolean active = true;
 
                 switch (type) {
-                    case TURRET -> {
+                    case TURRET, PATRIOT_LAUNCHER, IRIS_T_LAUNCHER, PHALANX_CIWS, NASAMS_LAUNCHER -> {
                         if (be instanceof AirDefenseTurretBlockEntity turret) {
                             if (!isFriendlyOrUnowned(level, player, turret.getOwnerUUID())) continue;
-                            radius = (int) Math.round(AirDefenseTurretBlockEntity.getScanRadius());
+                            boolean boosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, turret.getOwnerUUID());
+                            double baseR = turret.getBaseScanRadiusValue();
+                            radius = (int) Math.round(boosted ? baseR * RadarStationBlockEntity.RANGE_MULTIPLIER : baseR);
                             active = turret.isActive();
                         }
                     }
@@ -147,6 +150,13 @@ public class RequestMapMarkersPacket {
                             if (!isFriendlyOrUnowned(level, player, siren.getOwnerUUID())) continue;
                             radius = (int) Math.round(AirRaidSirenBlockEntity.LOCAL_DETECT_RADIUS);
                             active = siren.isAlarmActive();
+                        }
+                    }
+                    case ACOUSTIC_SENSOR -> {
+                        if (be instanceof AcousticSensorBlockEntity acoustic) {
+                            if (!isFriendlyOrUnowned(level, player, acoustic.getOwnerUUID())) continue;
+                            radius = (int) Math.round(AcousticSensorBlockEntity.LISTEN_RADIUS);
+                            active = acoustic.getDetectedCount() > 0;
                         }
                     }
                     default -> {

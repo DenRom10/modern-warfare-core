@@ -12,7 +12,9 @@ import com.example.modern_warfare_core.network.DroneControlPacket;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.ReconActionPacket;
 import net.minecraft.client.CameraType;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -22,6 +24,7 @@ import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.MovementInputUpdateEvent;
+import net.minecraftforge.client.event.RenderHandEvent;
 import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -52,6 +55,7 @@ public class ClientFpvHandler {
     private static float savedPlayerYRot;
     private static float savedPlayerXRot;
     private static CameraType savedCameraType = CameraType.FIRST_PERSON;
+    private static int lockedHotbarSlot = -1;
     private static int controlTicks = 0;
     private static boolean zoomActive = false;
     private static int reconZoomStep = 0;
@@ -201,6 +205,7 @@ public class ClientFpvHandler {
         activeType = VehicleType.FPV;
         pendingDroneId = -1;
         pendingTicks = 0;
+        lockedHotbarSlot = -1;
         controlTicks = 0;
         zoomActive = false;
         reconZoomStep = 0;
@@ -212,6 +217,7 @@ public class ClientFpvHandler {
             savedPlayerYRot = player.getYRot();
             savedPlayerXRot = player.getXRot();
             savedCameraType = mc.options.getCameraType();
+            lockedHotbarSlot = Mth.clamp(player.getInventory().selected, 0, 8);
         } else {
             clearPreviousEntityFlag(mc);
         }
@@ -243,6 +249,7 @@ public class ClientFpvHandler {
             savedPlayerYRot = player.getYRot();
             savedPlayerXRot = player.getXRot();
             savedCameraType = mc.options.getCameraType();
+            lockedHotbarSlot = Mth.clamp(player.getInventory().selected, 0, 8);
         } else {
             clearPreviousEntityFlag(mc);
         }
@@ -295,6 +302,7 @@ public class ClientFpvHandler {
         clearPreviousEntityFlag(mc);
         activeDroneId = -1;
         activeType = VehicleType.FPV;
+        lockedHotbarSlot = -1;
         controlTicks = 0;
         zoomActive = false;
         reconZoomStep = 0;
@@ -324,6 +332,20 @@ public class ClientFpvHandler {
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         resetState();
+    }
+
+    @SubscribeEvent
+    public static void onRenderHand(RenderHandEvent event) {
+        if (activeDroneId != -1) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent
+    public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
+        if (activeDroneId != -1) {
+            event.setCanceled(true);
+        }
     }
 
     @SubscribeEvent
@@ -422,11 +444,44 @@ public class ClientFpvHandler {
         }
     }
 
+    private static void suppressItemControls(Minecraft mc, Player player) {
+        if (lockedHotbarSlot >= 0 && lockedHotbarSlot < 9 && player.getInventory().selected != lockedHotbarSlot) {
+            player.getInventory().selected = lockedHotbarSlot;
+        }
+        for (KeyMapping slotKey : mc.options.keyHotbarSlots) {
+            while (slotKey.consumeClick()) {
+                // Consume hotbar 1..9 key presses while flying a drone
+            }
+            slotKey.setDown(false);
+        }
+        KeyMapping[] blockedKeys = {
+                mc.options.keySwapOffhand,
+                mc.options.keyDrop,
+                mc.options.keyInventory,
+                mc.options.keyPickItem
+        };
+        for (KeyMapping key : blockedKeys) {
+            while (key.consumeClick()) {
+                // Consume item/hand manipulation key presses
+            }
+            key.setDown(false);
+        }
+        if (mc.screen instanceof AbstractContainerScreen<?>) {
+            player.closeContainer();
+        }
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;
+        if (event.phase == TickEvent.Phase.START) {
+            if (activeDroneId != -1 && player != null && player.isAlive()) {
+                suppressItemControls(mc, player);
+            }
+            return;
+        }
+        if (event.phase != TickEvent.Phase.END) return;
 
         // Pending drone attach retry
         if (pendingDroneId != -1) {
@@ -466,6 +521,8 @@ public class ClientFpvHandler {
             exitControlLocal();
             return;
         }
+
+        suppressItemControls(mc, player);
 
         Entity cam = getActiveCameraEntity();
         if (cam == null) {

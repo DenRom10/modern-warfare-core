@@ -164,21 +164,67 @@ public class FpvHudOverlay implements IGuiOverlay {
         int cy = height / 2;
         int visionMode = ClientFpvHandler.getVisionMode();
         int hudColor = (visionMode == 3) ? 0xFF44FF66 : (visionMode > 0 ? 0xFFFFBB55 : 0xFF44FFCC);
+        int dimColor = (hudColor & 0x00FFFFFF) | 0x44000000;
 
+        // Subtle horizontal optical scanlines
+        for (int y = 0; y < height; y += 4) {
+            g.fill(0, y, width, y + 1, 0x10000000);
+        }
+
+        // Corner framing brackets
+        int pad = 12;
+        int bl = 16;
+        g.fill(pad, pad, pad + bl, pad + 2, hudColor);
+        g.fill(pad, pad, pad + 2, pad + bl, hudColor);
+        g.fill(width - pad - bl, pad, width - pad, pad + 2, hudColor);
+        g.fill(width - pad - 2, pad, width - pad, pad + bl, hudColor);
+        g.fill(pad, height - pad - 2, pad + bl, height - pad, hudColor);
+        g.fill(pad, height - pad - bl, pad + 2, height - pad, hudColor);
+        g.fill(width - pad - bl, height - pad - 2, width - pad, height - pad, hudColor);
+        g.fill(width - pad - 2, height - pad - bl, width - pad, height - pad, hudColor);
+
+        // Maritime horizon & crosshair reticle
+        g.fill(cx - 56, cy, cx - 22, cy + 1, dimColor);
+        g.fill(cx + 23, cy, cx + 57, cy + 1, dimColor);
         g.fill(cx - 18, cy, cx - 6, cy + 1, hudColor);
         g.fill(cx + 7, cy, cx + 19, cy + 1, hudColor);
         g.fill(cx, cy - 12, cx + 1, cy - 4, hudColor);
         g.fill(cx, cy + 5, cx + 1, cy + 13, hudColor);
+        g.fill(cx - 1, cy - 1, cx + 2, cy + 2, sea.isArmed() ? 0xFFFF4444 : hudColor);
 
-        double kts = sea.getDeltaMovement().horizontalDistance() * 38.8D;
-        int fuel = Math.round(sea.getFuelPercent() * 100.0F);
+        double mps = sea.getDeltaMovement().horizontalDistance() * 20.0D;
+        double kts = mps * 1.94384D;
+        float fuelFrac = Math.max(0.0F, Math.min(1.0F, sea.getFuelPercent()));
+        int fuel = Math.round(fuelFrac * 100.0F);
         long dist = Math.round(sea.distanceTo(player));
+        int hdg = Math.floorMod(Math.round(sea.getViewYRot(pt)) + 180, 360);
         String arm = sea.isArmed() ? "ARMED" : "SAFE";
-        g.drawString(font, "MAGURA V5 USV // " + arm, 16, 16, sea.isArmed() ? 0xFFFF4444 : hudColor, true);
-        g.drawString(font, String.format("SPEED: %.1f KTS | FUEL: %d%% | DIST: %dm", kts, fuel, dist), 16, 28, hudColor, true);
+
+        // Top-left telemetry card
+        g.fill(18, 18, 224, 62, 0x77061418);
+        g.renderOutline(18, 18, 206, 44, dimColor);
+        g.drawString(font, "MAGURA V5 USV // " + arm, 24, 22, sea.isArmed() ? 0xFFFF4444 : hudColor, true);
+        g.drawString(font, String.format("SPD %.1f KTS (%.1fm/s) | HDG %03d", kts, mps, hdg), 24, 34, hudColor, true);
+        g.drawString(font, String.format("FUEL %3d%%", fuel), 24, 47, fuel > 20 ? hudColor : 0xFFFF5555, true);
+        int barX = 82;
+        int barY = 48;
+        int barW = 86;
+        g.fill(barX, barY, barX + barW, barY + 6, 0xAA0A1C22);
+        g.fill(barX, barY, barX + Math.round(barW * fuelFrac), barY + 6, fuel > 20 ? hudColor : 0xFFFF4444);
+        g.renderOutline(barX, barY, barW, 6, dimColor);
+        g.drawString(font, dist + "m", barX + barW + 6, 47, 0xFFC0ECE4, false);
+
+        // Top-center heading badge
+        String hdgBadge = String.format("HDG %03d", hdg);
+        int hw = font.width(hdgBadge) + 12;
+        g.fill(cx - hw / 2, 16, cx + hw / 2, 29, 0x88061418);
+        g.renderOutline(cx - hw / 2, 16, hw, 13, dimColor);
+        g.drawCenteredString(font, hdgBadge, cx, 19, hudColor);
+
         String vTag = getVisionTag(visionMode);
-        g.drawString(font, vTag, width - font.width(vTag) - 16, 16, hudColor, true);
-        g.drawString(font, "LMB/V: DETONATE | RMB/C: SAFE/ARM | R: FLIR/NVG | Z: ZOOM | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
+        g.drawString(font, vTag, width - font.width(vTag) - 20, 20, hudColor, true);
+        String footer = "LMB/V: DETONATE | RMB/C: SAFE/ARM | R: FLIR/NVG | Z: ZOOM | G: EXIT";
+        g.drawCenteredString(font, footer, cx, height - 26, 0xFFFFAA00);
     }
 
     private void renderUgvHud(Minecraft mc, Player player, UgvRobotEntity ugv, GuiGraphics g, float pt, int width, int height) {
@@ -188,20 +234,71 @@ public class FpvHudOverlay implements IGuiOverlay {
         int cy = height / 2;
         int visionMode = ClientFpvHandler.getVisionMode();
         int hudColor = (visionMode == 3) ? 0xFF44FF66 : (visionMode > 0 ? 0xFFFFBB55 : 0xFF55FF88);
+        int dimColor = (hudColor & 0x00FFFFFF) | 0x44000000;
 
+        // Subtle horizontal optical scanlines
+        for (int y = 0; y < height; y += 4) {
+            g.fill(0, y, width, y + 1, 0x10000000);
+        }
+
+        // Corner framing brackets
+        int pad = 12;
+        int bl = 16;
+        g.fill(pad, pad, pad + bl, pad + 2, hudColor);
+        g.fill(pad, pad, pad + 2, pad + bl, hudColor);
+        g.fill(width - pad - bl, pad, width - pad, pad + 2, hudColor);
+        g.fill(width - pad - 2, pad, width - pad, pad + bl, hudColor);
+        g.fill(pad, height - pad - 2, pad + bl, height - pad, hudColor);
+        g.fill(pad, height - pad - bl, pad + 2, height - pad, hudColor);
+        g.fill(width - pad - bl, height - pad - 2, width - pad, height - pad, hudColor);
+        g.fill(width - pad - 2, height - pad - bl, width - pad, height - pad, hudColor);
+
+        // Ground steering guide tracks & reticle
+        g.fill(cx - 42, cy + 28, cx - 26, cy + 30, dimColor);
+        g.fill(cx + 26, cy + 28, cx + 42, cy + 30, dimColor);
         g.renderOutline(cx - 12, cy - 12, 24, 24, hudColor);
+        g.fill(cx - 20, cy, cx - 13, cy + 1, hudColor);
+        g.fill(cx + 13, cy, cx + 20, cy + 1, hudColor);
         g.fill(cx - 2, cy - 2, cx + 2, cy + 2, 0xFFFF4444);
 
         String mode = ugv.getMode().name();
         int mines = ugv.getMinesRemaining();
         long dist = Math.round(ugv.distanceTo(player));
-        g.drawString(font, "TERMIT UGV // " + mode, 16, 16, hudColor, true);
-        g.drawString(font, "MINES: " + mines + "/" + UgvRobotEntity.MAX_MINES
-                + " | CARGO: " + (ugv.isCarryingCargo() ? "YES" : "NO")
-                + " | DIST: " + dist + "m", 16, 28, hudColor, true);
+        double mps = ugv.getDeltaMovement().horizontalDistance() * 20.0D;
+        int hdg = Math.floorMod(Math.round(ugv.getViewYRot(pt)) + 180, 360);
+
+        // Top-left telemetry card
+        g.fill(18, 18, 224, 64, 0x7707160C);
+        g.renderOutline(18, 18, 206, 46, dimColor);
+        g.drawString(font, "TERMIT UGV // " + mode, 24, 22, hudColor, true);
+        g.drawString(font, String.format("SPD %.1fm/s | HDG %03d | DIST %dm", mps, hdg, dist), 24, 34, hudColor, true);
+        g.drawString(font, "RACK", 24, 48, 0xFFC0ECC8, true);
+
+        // 8-slot graphical mine rack
+        int slotStartX = 56;
+        int slotY = 48;
+        int totalSlots = Math.max(1, UgvRobotEntity.MAX_MINES);
+        for (int i = 0; i < totalSlots; i++) {
+            int sx = slotStartX + i * 11;
+            boolean loaded = i < mines;
+            g.fill(sx, slotY, sx + 9, slotY + 7, loaded ? 0xFFFFAA33 : 0x6616281C);
+            g.renderOutline(sx, slotY, 9, 7, loaded ? 0xFFFFDD77 : dimColor);
+        }
+        String cargoTag = ugv.isCarryingCargo() ? "CRG:YES" : "CRG:NO";
+        g.drawString(font, cargoTag, slotStartX + totalSlots * 11 + 6, 48,
+                ugv.isCarryingCargo() ? 0xFF55EEFF : 0xFF88AA94, false);
+
+        // Top-center heading badge
+        String hdgBadge = String.format("HDG %03d", hdg);
+        int hw = font.width(hdgBadge) + 12;
+        g.fill(cx - hw / 2, 16, cx + hw / 2, 29, 0x8807160C);
+        g.renderOutline(cx - hw / 2, 16, hw, 13, dimColor);
+        g.drawCenteredString(font, hdgBadge, cx, 19, hudColor);
+
         String vTag = getVisionTag(visionMode);
-        g.drawString(font, vTag, width - font.width(vTag) - 16, 16, hudColor, true);
-        g.drawString(font, "LMB/V: ACTION | RMB/C: CYCLE MODE | R: FLIR/NVG | G: EXIT", 16, height - 24, 0xFFFFAA00, true);
+        g.drawString(font, vTag, width - font.width(vTag) - 20, 20, hudColor, true);
+        String footer = "LMB/V: ACTION | RMB/C: CYCLE MODE | R: FLIR/NVG | G: EXIT";
+        g.drawCenteredString(font, footer, cx, height - 26, 0xFFFFAA00);
     }
 
     private void renderFpvHud(Minecraft mc, Player player, FpvDroneEntity drone, GuiGraphics g, float partialTick, int width, int height) {

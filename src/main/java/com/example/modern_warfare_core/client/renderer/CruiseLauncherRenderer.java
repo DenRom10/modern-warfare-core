@@ -3,7 +3,11 @@ package com.example.modern_warfare_core.client.renderer;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.CruiseMissileLauncherBlockEntity;
 import com.example.modern_warfare_core.client.model.CruiseLauncherModel;
+import com.example.modern_warfare_core.client.obj.ObjMesh;
+import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
+import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -14,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 public class CruiseLauncherRenderer implements BlockEntityRenderer<CruiseMissileLauncherBlockEntity> {
+    private static final ResourceLocation OBJ_LOC = ObjRenderHelper.objLoc("cruise_launcher");
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/cruise_launcher.png");
     private final CruiseLauncherModel model;
@@ -43,31 +48,64 @@ public class CruiseLauncherRenderer implements BlockEntityRenderer<CruiseMissile
             this.slotScratch[i] = be.getSlotType(i);
         }
 
-        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
-        poseStack.scale(-1.0F, -1.0F, 1.0F);
+        float[] bc = ObjRenderHelper.launcherBeaconColor(be.isArming() || be.isSalvoFiring(),
+                be.hasTarget(), be.getAmmo(), be.getCooldownRemaining(), gameTime);
 
-        this.model.configurePose(elev, hatch, recoil, satcomDeg, this.slotScratch);
-        this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
-                packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
+        ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
+        if (mesh != null) {
+            VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
+            VertexConsumer emissive = ObjRenderHelper.emissiveBuffer(buffer);
 
-        // Emissive status beacon LED
-        float br = 0.25F, bg = 0.25F, bb = 0.25F;
-        if (be.isArming() || be.isSalvoFiring()) {
-            boolean flash = ((gameTime / 3L) % 2L) == 0L;
-            br = flash ? 1.0F : 0.45F;
-            bg = flash ? 0.45F : 0.12F;
-            bb = 0.05F;
-        } else if (be.getAmmo() <= 0) {
-            br = 0.9F; bg = 0.16F; bb = 0.16F;
-        } else if (be.getCooldownRemaining() > 0) {
-            br = 1.0F; bg = 0.85F; bb = 0.2F;
-        } else if (be.hasTarget()) {
-            br = 0.18F; bg = 1.0F; bb = 0.48F;
+            ObjRenderHelper.renderGroup(mesh, "base", poseStack, solid, packedLight, packedOverlay);
+
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            ObjRenderHelper.renderGroup(mesh, "turret", poseStack, solid, packedLight, packedOverlay);
+            ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, bc[0], bc[1], bc[2]);
+
+            poseStack.pushPose();
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("satcom_dish"), 0.0F, satcomDeg, 0.0F);
+            ObjRenderHelper.renderGroup(mesh, "satcom_dish", poseStack, solid, packedLight, packedOverlay);
+            poseStack.popPose();
+
+            float rackPitch = -elev + recoil * 3.2F;
+            ObjRenderHelper.renderTelescopingRam(mesh, poseStack, solid, packedLight, packedOverlay,
+                    0.44F, 0.22F, 0.60F, -0.32F - recoil * 0.09F, 0.12F, 0.54F, rackPitch, 0.24F);
+
+            poseStack.pushPose();
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), rackPitch, 0.0F, 0.0F);
+            poseStack.translate(0.0F, 0.0F, -recoil * 0.09F);
+            ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
+
+            for (int i = 0; i < 4; i++) {
+                boolean loaded = this.slotScratch[i] != 0;
+                float openDeg = (loaded ? hatch : hatch * 0.25F) * 102.0F;
+                poseStack.pushPose();
+                ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("hatch_" + i), -openDeg, 0.0F, 0.0F);
+                ObjRenderHelper.renderGroup(mesh, "hatch_" + i, poseStack, solid, packedLight, packedOverlay);
+                poseStack.popPose();
+
+                if (loaded) {
+                    ObjRenderHelper.renderGroup(mesh, "missile_" + i, poseStack, solid, packedLight, packedOverlay);
+                }
+            }
+            if (recoil > 0.25F) {
+                float flashAlpha = Mth.clamp((recoil - 0.25F) / 0.75F, 0.0F, 1.0F);
+                ObjRenderHelper.renderEmissive(mesh, "exhaust_flash", poseStack, emissive,
+                        packedOverlay, 1.0F, 0.68F, 0.24F, flashAlpha * 0.88F);
+            }
+            poseStack.popPose();
+            poseStack.popPose();
         } else {
-            br = 0.25F; bg = 0.78F; bb = 1.0F;
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+            poseStack.scale(-1.0F, -1.0F, 1.0F);
+
+            this.model.configurePose(elev, hatch, recoil, satcomDeg, this.slotScratch);
+            this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                    packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
+            this.model.renderBeacon(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                    LightTexture.FULL_BRIGHT, packedOverlay, bc[0], bc[1], bc[2]);
         }
-        this.model.renderBeacon(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
-                LightTexture.FULL_BRIGHT, packedOverlay, br, bg, bb);
 
         poseStack.popPose();
     }

@@ -23,6 +23,7 @@ import com.example.modern_warfare_core.entity.NeptuneMissileEntity;
 import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
 import com.example.modern_warfare_core.entity.PrsmMissileEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.RelayDroneEntity;
 import com.example.modern_warfare_core.entity.SapsanMissileEntity;
 import com.example.modern_warfare_core.entity.SeaDroneEntity;
 import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
@@ -96,6 +97,7 @@ public final class TargetClassifier {
         if (entity instanceof VampireBomberEntity bomber) return bomber.getOwnerUUID();
         if (entity instanceof SeaDroneEntity sea) return sea.getOwnerUUID();
         if (entity instanceof UgvRobotEntity ugv) return ugv.getOwnerUUID();
+        if (entity instanceof RelayDroneEntity relay) return relay.getOwnerUUID();
         if (entity instanceof GuidedMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof HarmMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof CruiseMissileEntity m) return m.getSyncedOwnerUUID();
@@ -180,6 +182,7 @@ public final class TargetClassifier {
         if (entity instanceof HaropDroneEntity) return "HRP";
         if (entity instanceof GerberaDroneEntity) return "STM"; // Spoofed cruise missile radar echo
         if (entity instanceof ReconDroneEntity) return "RCN";
+        if (entity instanceof RelayDroneEntity) return "RLY";
         return switch (getContactType(entity)) {
             case MISSILE -> "MSL";
             case DRONE -> "DRN";

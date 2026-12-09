@@ -164,10 +164,10 @@ public class MissileLauncherItem extends Item {
         missile.updateRotationFromVelocity();
         level.addFreshEntity(missile);
 
+        com.example.modern_warfare_core.combat.CombatVfx.spawnBackblast(level, eye.subtract(look.scale(0.35D)), look, 0.9F);
+        com.example.modern_warfare_core.world.CombatStatsManager.recordLaunch(level, "JAVELIN");
         level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                ModSounds.MISSILE_LAUNCH.get(), SoundSource.PLAYERS, 1.3F, 1.05F);
-        level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS, 0.35F, 1.7F);
+                ModSounds.MISSILE_LAUNCH.get(), SoundSource.PLAYERS, 1.55F, 1.0F);
 
         player.getCooldowns().addCooldown(stack.getItem(), 25);
         player.awardStat(Stats.ITEM_USED.get(stack.getItem()));

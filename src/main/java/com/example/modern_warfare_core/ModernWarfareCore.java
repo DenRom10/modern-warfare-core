@@ -214,6 +214,14 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> MINE_ARTILLERY_SHELL_ITEM = ITEMS.register("mine_artillery_shell",
             () -> tooltipItem(8, "tooltip.modern_warfare_core.mine_artillery_shell.desc", ChatFormatting.YELLOW));
 
+    // v7.0.0 Countermeasures, Passive Acoustics, Personal EW, Relay & Field Engineering
+    public static final RegistryObject<Item> EW_BACKPACK_ITEM = ITEMS.register("ew_backpack",
+            () -> new EwBackpackItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> RELAY_DRONE_ITEM = ITEMS.register("relay_drone",
+            () -> new RelayDroneItem(new Item.Properties().stacksTo(4)));
+    public static final RegistryObject<Item> REPAIR_KIT_ITEM = ITEMS.register("repair_kit",
+            () -> new RepairKitItem(new Item.Properties().durability(64)));
+
     private static Item tooltipItem(int maxStack, String descKey, ChatFormatting color) {
         return new Item(new Item.Properties().stacksTo(maxStack)) {
             @Override
@@ -343,6 +351,45 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> LANDMINE_ITEM = ITEMS.register("landmine",
             () -> new BlockItem(LANDMINE_BLOCK.get(), new Item.Properties().stacksTo(16)));
 
+    public static final RegistryObject<Block> ACOUSTIC_SENSOR_BLOCK = BLOCKS.register("acoustic_sensor",
+            () -> new AcousticSensorBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(3.0F, 10.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> ACOUSTIC_SENSOR_ITEM = ITEMS.register("acoustic_sensor",
+            () -> new BlockItem(ACOUSTIC_SENSOR_BLOCK.get(), new Item.Properties()));
+
+    // Real-World Layered Air Defense Systems (Patriot PAC-3, IRIS-T SLM, Phalanx CIWS, NASAMS-3)
+    public static final RegistryObject<Block> PATRIOT_LAUNCHER_BLOCK = BLOCKS.register("patriot_launcher",
+            () -> new com.example.modern_warfare_core.block.AirDefenseSystemBlock(
+                    com.example.modern_warfare_core.block.AirDefenseSystemType.PATRIOT,
+                    BlockBehaviour.Properties.of().mapColor(MapColor.SAND).strength(6.0F, 22.0F)
+                            .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> PATRIOT_LAUNCHER_ITEM = ITEMS.register("patriot_launcher",
+            () -> new BlockItem(PATRIOT_LAUNCHER_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> IRIS_T_LAUNCHER_BLOCK = BLOCKS.register("iris_t_launcher",
+            () -> new com.example.modern_warfare_core.block.AirDefenseSystemBlock(
+                    com.example.modern_warfare_core.block.AirDefenseSystemType.IRIS_T,
+                    BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GREEN).strength(5.5F, 20.0F)
+                            .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> IRIS_T_LAUNCHER_ITEM = ITEMS.register("iris_t_launcher",
+            () -> new BlockItem(IRIS_T_LAUNCHER_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> PHALANX_CIWS_BLOCK = BLOCKS.register("phalanx_ciws",
+            () -> new com.example.modern_warfare_core.block.AirDefenseSystemBlock(
+                    com.example.modern_warfare_core.block.AirDefenseSystemType.PHALANX,
+                    BlockBehaviour.Properties.of().mapColor(MapColor.QUARTZ).strength(5.0F, 18.0F)
+                            .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> PHALANX_CIWS_ITEM = ITEMS.register("phalanx_ciws",
+            () -> new BlockItem(PHALANX_CIWS_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> NASAMS_LAUNCHER_BLOCK = BLOCKS.register("nasams_launcher",
+            () -> new com.example.modern_warfare_core.block.AirDefenseSystemBlock(
+                    com.example.modern_warfare_core.block.AirDefenseSystemType.NASAMS,
+                    BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GREEN).strength(5.2F, 19.0F)
+                            .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> NASAMS_LAUNCHER_ITEM = ITEMS.register("nasams_launcher",
+            () -> new BlockItem(NASAMS_LAUNCHER_BLOCK.get(), new Item.Properties()));
+
     // Block Entities
     public static final RegistryObject<BlockEntityType<AirDefenseTurretBlockEntity>> AIR_DEFENSE_TURRET_BE =
             BLOCK_ENTITIES.register("air_defense_turret", () ->
@@ -395,6 +442,38 @@ public class ModernWarfareCore {
     public static final RegistryObject<BlockEntityType<LandmineBlockEntity>> LANDMINE_BE =
             BLOCK_ENTITIES.register("landmine", () ->
                     BlockEntityType.Builder.of(LandmineBlockEntity::new, LANDMINE_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<AcousticSensorBlockEntity>> ACOUSTIC_SENSOR_BE =
+            BLOCK_ENTITIES.register("acoustic_sensor", () ->
+                    BlockEntityType.Builder.of(AcousticSensorBlockEntity::new, ACOUSTIC_SENSOR_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity>> PATRIOT_LAUNCHER_BE =
+            BLOCK_ENTITIES.register("patriot_launcher", () ->
+                    BlockEntityType.Builder.of(
+                            (pos, state) -> new com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity(
+                                    com.example.modern_warfare_core.block.AirDefenseSystemType.PATRIOT, pos, state),
+                            PATRIOT_LAUNCHER_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity>> IRIS_T_LAUNCHER_BE =
+            BLOCK_ENTITIES.register("iris_t_launcher", () ->
+                    BlockEntityType.Builder.of(
+                            (pos, state) -> new com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity(
+                                    com.example.modern_warfare_core.block.AirDefenseSystemType.IRIS_T, pos, state),
+                            IRIS_T_LAUNCHER_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity>> PHALANX_CIWS_BE =
+            BLOCK_ENTITIES.register("phalanx_ciws", () ->
+                    BlockEntityType.Builder.of(
+                            (pos, state) -> new com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity(
+                                    com.example.modern_warfare_core.block.AirDefenseSystemType.PHALANX, pos, state),
+                            PHALANX_CIWS_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity>> NASAMS_LAUNCHER_BE =
+            BLOCK_ENTITIES.register("nasams_launcher", () ->
+                    BlockEntityType.Builder.of(
+                            (pos, state) -> new com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity(
+                                    com.example.modern_warfare_core.block.AirDefenseSystemType.NASAMS, pos, state),
+                            NASAMS_LAUNCHER_BLOCK.get()).build(null));
 
     // Menus
     public static final RegistryObject<MenuType<MissileDepotMenu>> MISSILE_DEPOT_MENU =
@@ -656,6 +735,22 @@ public class ModernWarfareCore {
                     .updateInterval(1)
                     .build("artillery_shell"));
 
+    // v7.0.0 Entities
+    public static final RegistryObject<EntityType<FlareCountermeasureEntity>> FLARE_COUNTERMEASURE_ENTITY = ENTITIES.register("flare_countermeasure", () ->
+            EntityType.Builder.<FlareCountermeasureEntity>of(FlareCountermeasureEntity::new, MobCategory.MISC)
+                    .sized(0.25F, 0.25F)
+                    .fireImmune()
+                    .clientTrackingRange(24)
+                    .updateInterval(1)
+                    .build("flare_countermeasure"));
+
+    public static final RegistryObject<EntityType<RelayDroneEntity>> RELAY_DRONE_ENTITY = ENTITIES.register("relay_drone", () ->
+            EntityType.Builder.<RelayDroneEntity>of(RelayDroneEntity::new, MobCategory.MISC)
+                    .sized(1.0F, 0.45F)
+                    .clientTrackingRange(32)
+                    .updateInterval(2)
+                    .build("relay_drone"));
+
     // Creative Mode Tab
     public static final RegistryObject<CreativeModeTab> MODERN_WARFARE_TAB = CREATIVE_MODE_TABS.register("modern_warfare_tab",
             () -> CreativeModeTab.builder()
@@ -730,6 +825,16 @@ public class ModernWarfareCore {
                         output.accept(ANTI_DRONE_NET_ITEM.get());
                         output.accept(REINFORCED_CONCRETE_ITEM.get());
                         output.accept(BUNKER_DOOR_ITEM.get());
+                        // v7.0.0 additions
+                        output.accept(ACOUSTIC_SENSOR_ITEM.get());
+                        output.accept(EW_BACKPACK_ITEM.get());
+                        output.accept(RELAY_DRONE_ITEM.get());
+                        output.accept(REPAIR_KIT_ITEM.get());
+                        // Real-World Layered Air Defense Systems
+                        output.accept(PATRIOT_LAUNCHER_ITEM.get());
+                        output.accept(IRIS_T_LAUNCHER_ITEM.get());
+                        output.accept(PHALANX_CIWS_ITEM.get());
+                        output.accept(NASAMS_LAUNCHER_ITEM.get());
                     })
                     .build());
 
@@ -829,6 +934,14 @@ public class ModernWarfareCore {
                 event.accept(ANTI_DRONE_NET_ITEM.get());
                 event.accept(REINFORCED_CONCRETE_ITEM.get());
                 event.accept(BUNKER_DOOR_ITEM.get());
+                event.accept(ACOUSTIC_SENSOR_ITEM.get());
+                event.accept(EW_BACKPACK_ITEM.get());
+                event.accept(RELAY_DRONE_ITEM.get());
+                event.accept(REPAIR_KIT_ITEM.get());
+                event.accept(PATRIOT_LAUNCHER_ITEM.get());
+                event.accept(IRIS_T_LAUNCHER_ITEM.get());
+                event.accept(PHALANX_CIWS_ITEM.get());
+                event.accept(NASAMS_LAUNCHER_ITEM.get());
             }
         }
     }

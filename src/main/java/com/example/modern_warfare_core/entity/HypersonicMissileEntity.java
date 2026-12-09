@@ -185,7 +185,19 @@ public class HypersonicMissileEntity extends Projectile {
 
         if (this.tickCount % 10 == 0) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    ModSounds.MISSILE_LAUNCH.get(), SoundSource.HOSTILE, 1.4F, 1.45F);
+                    ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.65F, 1.45F);
+        }
+        if (this.level() instanceof ServerLevel sl) {
+            if (this.tickCount % 5 == 0 && this.getDeltaMovement().lengthSqr() > 1.8D) {
+                com.example.modern_warfare_core.combat.CombatVfx.spawnSonicBoomRing(sl, this.position(), this.getDeltaMovement(), 2.2D);
+            }
+            if (this.flareCooldown > 0) this.flareCooldown--;
+            if (this.flaresRemaining > 0 && this.flareCooldown <= 0 && this.tickCount % 4 == 0) {
+                if (FlareCountermeasureEntity.tryAutoDeploy(sl, this, 0.38F)) {
+                    this.flaresRemaining--;
+                    this.flareCooldown = 30;
+                }
+            }
         }
 
         if (this.targetPos != null) {
@@ -309,12 +321,16 @@ public class HypersonicMissileEntity extends Projectile {
         }
     }
 
+    private int flaresRemaining = 3;
+    private int flareCooldown = 0;
+
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putDouble("LaunchY", this.launchY);
         tag.putBoolean("AirLaunched", this.airLaunched);
         tag.putFloat("Health", this.health);
+        tag.putInt("Flares", this.flaresRemaining);
         tag.putInt("Phase", getPhase());
         tag.putString("WarheadType", this.warheadType.name());
         UUID ownerId = getSyncedOwnerUUID();
@@ -332,6 +348,7 @@ public class HypersonicMissileEntity extends Projectile {
         this.launchY = tag.getDouble("LaunchY");
         this.airLaunched = tag.getBoolean("AirLaunched");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
+        if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.HIGH_EXPLOSIVE);
         if (tag.hasUUID("SyncedOwnerUUID")) {

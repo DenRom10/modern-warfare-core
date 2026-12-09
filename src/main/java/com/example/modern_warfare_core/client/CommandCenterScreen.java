@@ -284,7 +284,13 @@ public class CommandCenterScreen extends Screen {
                 g.fill(colRight + 2, rowY, colRight + colW - 2, rowY + 23,
                         e.activeTarget() ? 0xAA2D1B1E : 0xAA16262C);
                 AirDefenseTurretBlockEntity.TurretMode mode = modes[Math.floorMod(e.modeOrdinal(), modes.length)];
-                String turretTag = e.maxAmmo() >= 64 ? "FLK" : "SAM";
+                String turretTag = switch (e.maxAmmo()) {
+                    case 120 -> "C-R";
+                    case 16 -> "PAT";
+                    case 8 -> "IRS";
+                    case 6 -> "NAS";
+                    default -> e.maxAmmo() >= 64 ? "FLK" : "SAM";
+                };
                 String line1 = String.format("%s %d/%d K:%d (%d,%d)",
                         turretTag, e.ammo(), e.maxAmmo(), e.intercepts(), e.pos().getX(), e.pos().getZ());
                 String line2 = Component.translatable(mode.translationKey).getString();
@@ -382,6 +388,12 @@ public class CommandCenterScreen extends Screen {
                                 e.active() ? "ALARM" : "STANDBY");
                         col = e.active() ? 0xFFFF5555 : 0xFF889999;
                     }
+                    case ACOUSTIC_SENSOR -> {
+                        label = String.format("ACS ACOUSTIC (%d, %d, %d) - %s [%d DET]",
+                                e.pos().getX(), e.pos().getY(), e.pos().getZ(),
+                                e.active() ? "ALERT" : "LISTEN", e.itemCount());
+                        col = e.active() ? 0xFF34D399 : 0xFF557766;
+                    }
                     default -> {
                         label = String.format("DEPOT (%d, %d, %d) - %d items",
                                 e.pos().getX(), e.pos().getY(), e.pos().getZ(), e.itemCount());
@@ -391,6 +403,31 @@ public class CommandCenterScreen extends Screen {
                 int maxSupW = Math.max(80, panelW - 76);
                 g.drawString(this.font, this.font.plainSubstrByWidth(label, maxSupW), left + 14, rowY + 5, col, false);
             }
+        }
+
+        // Compact combat telemetry footer strip (centered between Refresh and Done buttons)
+        int footX = left + 84;
+        int footRight = left + panelW - 84;
+        int footY = top + panelH - 25;
+        if (footRight - footX >= 80) {
+            int footW = footRight - footX;
+            g.fill(footX, footY, footRight, footY + 18, 0xAA081216);
+            g.renderOutline(footX, footY, footW, 18, 0xFF2B4D54);
+            String statsLine = String.format("L:%d SAM:%d FLK:%d MAN:%d NET:%d FLR:%d EW:%d",
+                    snapshot.getTotalLaunches(),
+                    snapshot.getSamIntercepts(),
+                    snapshot.getFlakIntercepts(),
+                    snapshot.getManpadsIntercepts(),
+                    snapshot.getNetCatches(),
+                    snapshot.getFlaresSpoofed(),
+                    snapshot.getEwNeutralizations());
+            String lastEvt = snapshot.getLastEvent();
+            if (lastEvt == null || lastEvt.isBlank()) {
+                lastEvt = Component.translatable("screen.modern_warfare_core.command_center.telemetry_idle").getString();
+            }
+            int maxFootW = Math.max(40, footW - 8);
+            g.drawString(this.font, this.font.plainSubstrByWidth(statsLine, maxFootW), footX + 4, footY + 1, 0xFF7BE8D6, false);
+            g.drawString(this.font, this.font.plainSubstrByWidth(lastEvt, maxFootW), footX + 4, footY + 10, 0xFF9AB4B8, false);
         }
 
         super.render(g, mouseX, mouseY, partialTick);

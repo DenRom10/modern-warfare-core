@@ -24,11 +24,17 @@ public class AirRaidSirenBlockEntity extends BlockEntity {
     public static final double LOCAL_DETECT_RADIUS = 140.0D;
     private static final DustParticleOptions RED_BEACON = new DustParticleOptions(new Vector3f(1.0F, 0.12F, 0.12F), 1.6F);
 
+    public static final int MODE_AUTO = 0;
+    public static final int MODE_MUTED = 1;
+    public static final int MODE_TEST = 2;
+
     @Nullable
     private UUID ownerUUID;
     private boolean alarmActive = false;
     private int holdTimer = 0;
     private int soundCooldown = 0;
+    private int mode = MODE_AUTO;
+    private int testTimer = 0;
 
     public AirRaidSirenBlockEntity(BlockPos pos, BlockState state) {
         super(ModernWarfareCore.AIR_RAID_SIREN_BE.get(), pos, state);
@@ -72,11 +78,33 @@ public class AirRaidSirenBlockEntity extends BlockEntity {
         return this.alarmActive;
     }
 
+    public int cycleMode() {
+        this.mode = (this.mode + 1) % 3;
+        if (this.mode == MODE_TEST) {
+            this.testTimer = 140; // 7s manual test
+            this.soundCooldown = 0;
+        } else {
+            this.testTimer = 0;
+        }
+        setChanged();
+        return this.mode;
+    }
+
     public static void serverTick(Level level, BlockPos pos, BlockState state, AirRaidSirenBlockEntity be) {
         if (be.soundCooldown > 0) be.soundCooldown--;
 
-        if (level.getGameTime() % 15 == 0) {
-            boolean threat = RadarStationBlockEntity.hasFriendlyRadarAlert(level, pos, be.ownerUUID);
+        if (be.testTimer > 0) {
+            be.testTimer--;
+            if (be.testTimer == 0 && be.mode == MODE_TEST) {
+                be.mode = MODE_AUTO;
+                be.setChanged();
+            }
+        }
+
+        if (level.getGameTime() % 15 == 0 || (be.mode == MODE_TEST && !be.alarmActive)) {
+            boolean threat = be.mode == MODE_TEST
+                    || RadarStationBlockEntity.hasFriendlyRadarAlert(level, pos, be.ownerUUID)
+                    || AcousticSensorBlockEntity.hasFriendlyAcousticAlert(level, pos, be.ownerUUID);
             if (!threat) {
                 AABB box = new AABB(pos).inflate(LOCAL_DETECT_RADIUS);
                 List<Entity> near = level.getEntitiesOfClass(Entity.class, box, e -> {
@@ -103,9 +131,9 @@ public class AirRaidSirenBlockEntity extends BlockEntity {
         }
 
         if (be.alarmActive && level instanceof ServerLevel sl) {
-            if (be.soundCooldown <= 0) {
-                be.soundCooldown = 80;
-                sl.playSound(null, pos, ModSounds.AIR_RAID_SIREN.get(), SoundSource.BLOCKS, 2.8F, 1.0F);
+            if (be.mode != MODE_MUTED && be.soundCooldown <= 0) {
+                be.soundCooldown = 62;
+                sl.playSound(null, pos, ModSounds.AIR_RAID_SIREN.get(), SoundSource.BLOCKS, 3.1F, 1.0F);
             }
             if (level.getGameTime() % 8 == 0) {
                 sl.sendParticles(RED_BEACON, pos.getX() + 0.5D, pos.getY() + 1.18D, pos.getZ() + 0.5D,
@@ -119,6 +147,7 @@ public class AirRaidSirenBlockEntity extends BlockEntity {
         super.saveAdditional(tag);
         if (this.ownerUUID != null) tag.putUUID("OwnerUUID", this.ownerUUID);
         tag.putBoolean("Alarm", this.alarmActive);
+        tag.putInt("Mode", this.mode);
     }
 
     @Override
@@ -126,5 +155,6 @@ public class AirRaidSirenBlockEntity extends BlockEntity {
         super.load(tag);
         if (tag.hasUUID("OwnerUUID")) this.ownerUUID = tag.getUUID("OwnerUUID");
         this.alarmActive = tag.getBoolean("Alarm");
+        this.mode = tag.getInt("Mode");
     }
 }

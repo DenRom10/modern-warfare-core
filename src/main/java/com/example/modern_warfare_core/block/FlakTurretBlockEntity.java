@@ -3,6 +3,7 @@ package com.example.modern_warfare_core.block;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.FlakTracerEntity;
+import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -162,6 +163,14 @@ public class FlakTurretBlockEntity extends BlockEntity {
         return true;
     }
 
+    public void serviceWithRepairKit() {
+        this.fireCooldown = 0;
+        this.burstLeft = 0;
+        this.ammo = Math.min(MAX_AMMO, this.ammo + 24);
+        setChanged();
+        syncToClients();
+    }
+
     public void recordIntercept() {
         this.interceptCount++;
         setChanged();
@@ -313,8 +322,8 @@ public class FlakTurretBlockEntity extends BlockEntity {
                 sl.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 2, 0.04D, 0.04D, 0.04D, 0.02D);
                 sl.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z, 2, 0.05D, 0.05D, 0.05D, 0.02D);
             }
-            level.playSound(null, pos, SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.BLOCKS,
-                    0.95F, 1.75F + (level.random.nextFloat() - 0.5F) * 0.16F);
+            level.playSound(null, pos, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
+                    1.35F, 0.94F + (level.random.nextFloat() - 0.5F) * 0.14F);
             be.shotCounter++;
             be.setChanged();
             be.syncToClients();

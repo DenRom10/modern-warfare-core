@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.world.DroneCameraChunkLoader;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
@@ -50,7 +51,12 @@ public class ReconActionPacket {
             if (player == null || msg.action == null || msg.droneId < 0) return;
             if (!Float.isFinite(msg.gimbalYaw) || !Float.isFinite(msg.gimbalPitch)) return;
             Entity entity = player.level().getEntity(msg.droneId);
-            if (!(entity instanceof ReconDroneEntity recon) || !recon.isOwnedBy(player)) return;
+            if (!(entity instanceof ReconDroneEntity recon) || !recon.isOwnedBy(player)) {
+                if (msg.action == Action.DISCONNECT) {
+                    DroneCameraChunkLoader.releasePlayer(player);
+                }
+                return;
+            }
 
             switch (msg.action) {
                 case DISCONNECT -> recon.setViewing(false);

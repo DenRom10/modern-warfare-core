@@ -17,6 +17,11 @@
     "modern_warfare_core:anti_drone_net",
     "modern_warfare_core:reinforced_concrete",
     "modern_warfare_core:bunker_door",
-    "modern_warfare_core:landmine"
+    "modern_warfare_core:landmine",
+    "modern_warfare_core:acoustic_sensor",
+    "modern_warfare_core:patriot_launcher",
+    "modern_warfare_core:iris_t_launcher",
+    "modern_warfare_core:phalanx_ciws",
+    "modern_warfare_core:nasams_launcher"
   ]
 }

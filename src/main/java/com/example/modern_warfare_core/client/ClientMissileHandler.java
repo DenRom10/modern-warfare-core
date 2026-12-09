@@ -3,6 +3,7 @@ package com.example.modern_warfare_core.client;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
+import com.example.modern_warfare_core.item.EwRifleItem;
 import com.example.modern_warfare_core.item.ManpadsLauncherItem;
 import com.example.modern_warfare_core.item.MissileLauncherItem;
 import com.example.modern_warfare_core.network.FireMissilePacket;
@@ -23,6 +24,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -32,12 +34,14 @@ import javax.annotation.Nullable;
 @Mod.EventBusSubscriber(modid = ModernWarfareCore.MOD_ID, value = Dist.CLIENT)
 public class ClientMissileHandler {
     public static final int LOCK_REQUIRED_TICKS = 16; // 0.8s lock time
+    private static final double CLU_ZOOM_FACTOR = 0.66D;
 
     private static int lockedEntityId = -1;
     private static String targetDisplayName = "";
     private static Vec3 targetPos = null;
     private static int lockTicks = 0;
     private static boolean smokeBlocked = false;
+    private static double zoomBlend = 0.0D;
 
     public static void beginAiming() {
         lockedEntityId = -1;
@@ -95,9 +99,24 @@ public class ClientMissileHandler {
         return targetPos;
     }
 
+    public static int getLockedEntityId() {
+        return lockedEntityId;
+    }
+
+    @SubscribeEvent
+    public static void onComputeFov(ViewportEvent.ComputeFov event) {
+        double target = isAiming() ? 1.0D : 0.0D;
+        zoomBlend += (target - zoomBlend) * 0.22D;
+        if (zoomBlend > 0.005D) {
+            double scale = 1.0D - zoomBlend * (1.0D - CLU_ZOOM_FACTOR);
+            event.setFOV(event.getFOV() * scale);
+        }
+    }
+
     @SubscribeEvent
     public static void onLoggingOut(ClientPlayerNetworkEvent.LoggingOut event) {
         beginAiming();
+        zoomBlend = 0.0D;
     }
 
     @SubscribeEvent
@@ -111,7 +130,9 @@ public class ClientMissileHandler {
             boolean holdingLauncher = player.getMainHandItem().getItem() instanceof MissileLauncherItem
                     || player.getOffhandItem().getItem() instanceof MissileLauncherItem
                     || player.getMainHandItem().getItem() instanceof ManpadsLauncherItem
-                    || player.getOffhandItem().getItem() instanceof ManpadsLauncherItem;
+                    || player.getOffhandItem().getItem() instanceof ManpadsLauncherItem
+                    || player.getMainHandItem().getItem() instanceof EwRifleItem
+                    || player.getOffhandItem().getItem() instanceof EwRifleItem;
             if (holdingLauncher) {
                 NetworkHandler.INSTANCE.sendToServer(new ToggleLauncherModePacket());
             }

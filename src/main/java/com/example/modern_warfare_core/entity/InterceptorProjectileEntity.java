@@ -3,8 +3,10 @@ package com.example.modern_warfare_core.entity;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import com.example.modern_warfare_core.world.CombatStatsManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -41,6 +43,13 @@ public class InterceptorProjectileEntity extends Projectile {
     @Nullable
     private UUID ownerUUID;
     private boolean allAirMode = false;
+    private int flareCheckCooldown = 0;
+    private double speedMult = 1.0D;
+    private double accelGMult = 1.0D;
+    private float flareSpoofChance = 0.22F;
+    private int verticalBoostTicks = 0;
+    private double proximityFuseRadius = PROXIMITY_FUSE_RADIUS;
+    private int maxLifeTicks = 135;
     private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
 
     private int lerpSteps;
@@ -70,6 +79,23 @@ public class InterceptorProjectileEntity extends Projectile {
     public void setOwnerInfo(@Nullable UUID ownerUUID, boolean allAirMode) {
         this.ownerUUID = ownerUUID;
         this.allAirMode = allAirMode;
+    }
+
+    public void configureProfile(double speedMult, double accelGMult, float flareSpoofChance,
+                                 int verticalBoostTicks, double proximityFuseRadius, int maxLifeTicks) {
+        this.speedMult = Mth.clamp(speedMult, 0.5D, 2.2D);
+        this.accelGMult = Mth.clamp(accelGMult, 0.5D, 2.5D);
+        this.flareSpoofChance = Mth.clamp(flareSpoofChance, 0.0F, 1.0F);
+        this.verticalBoostTicks = Math.max(0, Math.min(25, verticalBoostTicks));
+        this.proximityFuseRadius = Mth.clamp(proximityFuseRadius, 1.8D, 5.0D);
+        this.maxLifeTicks = Math.max(80, Math.min(300, maxLifeTicks));
+        if (this.verticalBoostTicks > 0) {
+            this.setDeltaMovement(0.0D, 1.35D * this.speedMult, 0.0D);
+            updateRotationFromVelocity();
+        } else if (this.getDeltaMovement().lengthSqr() > 1.0E-5D) {
+            this.setDeltaMovement(this.getDeltaMovement().normalize().scale(1.65D * this.speedMult));
+            updateRotationFromVelocity();
+        }
     }
 
     private boolean isFriendlyEntity(Entity entity) {
@@ -142,7 +168,7 @@ public class InterceptorProjectileEntity extends Projectile {
             return;
         }
 
-        if (this.tickCount > 135) {
+        if (this.tickCount > this.maxLifeTicks) {
             this.discard();
             return;
         }
@@ -152,37 +178,68 @@ public class InterceptorProjectileEntity extends Projectile {
             target = sl.getEntity(this.targetUUID);
         }
 
-        // Solid-rocket motor phases: boost (0..18t), sustain (18..55t), coast (55..135t)
-        boolean boostPhase = this.tickCount <= 18;
-        boolean motorBurning = this.tickCount <= 55;
-        double baseSpeed = ModConfig.COMMON.interceptorSpeed.get();
+        // Solid-rocket motor phases: VLS vertical kick (optional), boost, sustain, coast
+        boolean boostPhase = this.tickCount <= 20;
+        boolean motorBurning = this.tickCount <= Math.max(55, this.maxLifeTicks / 2);
+        double baseSpeed = ModConfig.COMMON.interceptorSpeed.get() * this.speedMult;
         double motorTargetSpeed = boostPhase ? baseSpeed * 1.12D : baseSpeed * 0.98D;
-        double motorAccel = boostPhase ? 0.52D : 0.24D;
+        double motorAccel = (boostPhase ? 0.54D : 0.25D) * Math.sqrt(this.speedMult);
         double navGain = ModConfig.COMMON.interceptorProNavGain.get();
 
-        if (target != null && target.isAlive()) {
+        if (this.flareCheckCooldown > 0) this.flareCheckCooldown--;
+
+        if (this.verticalBoostTicks > 0 && this.tickCount <= this.verticalBoostTicks) {
+            // Vertical Launch System (IRIS-T SLM) straight climb with gentle pitch-over near apex
+            double climbSpd = Math.min(motorTargetSpeed, 1.15D + this.tickCount * 0.14D);
+            Vec3 steer = new Vec3(0.0D, 1.0D, 0.0D);
+            if (target != null && target.isAlive() && this.tickCount > this.verticalBoostTicks - 4) {
+                Vec3 toTgt = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D).subtract(this.position());
+                if (toTgt.lengthSqr() > 1.0E-4D) {
+                    double blend = (this.tickCount - (this.verticalBoostTicks - 4)) / 5.0D;
+                    steer = steer.scale(1.0D - blend * 0.48D).add(toTgt.normalize().scale(blend * 0.48D)).normalize();
+                }
+            }
+            this.setDeltaMovement(steer.scale(climbSpd));
+            if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
+                sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                        this.getX(), this.getY() - 0.3D, this.getZ(), 1, 0.06D, 0.06D, 0.06D, 0.01D);
+            }
+        } else if (target != null && target.isAlive()) {
             Vec3 currentPos = this.position();
             Vec3 targetCenter = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+
+            if (this.level() instanceof ServerLevel sl && !(target instanceof FlareCountermeasureEntity) && this.flareCheckCooldown <= 0) {
+                FlareCountermeasureEntity flare = FlareCountermeasureEntity.findNearestFlare(sl, targetCenter, 14.0D);
+                if (flare != null) {
+                    this.flareCheckCooldown = 16;
+                    if (sl.random.nextFloat() < this.flareSpoofChance) {
+                        this.targetUUID = flare.getUUID();
+                        target = flare;
+                        targetCenter = flare.position();
+                        CombatStatsManager.recordFlareSpoof(sl);
+                    }
+                }
+            }
             Vec3 targetVel = target.getDeltaMovement();
             double dist = targetCenter.distanceTo(currentPos);
 
             Vec3 curVel = this.getDeltaMovement();
             Vec3 relVel = curVel.subtract(targetVel);
             double sweptDistSqr = AeroFlightSolver.pointToSegmentDistSqr(targetCenter, currentPos, currentPos.add(relVel));
-            if (dist <= PROXIMITY_FUSE_RADIUS || sweptDistSqr <= PROXIMITY_FUSE_RADIUS * PROXIMITY_FUSE_RADIUS) {
+            if (dist <= this.proximityFuseRadius || sweptDistSqr <= this.proximityFuseRadius * this.proximityFuseRadius) {
                 detonateIntercept(target);
                 return;
             }
 
             // High-G True 3D Proportional Navigation with smooth fin actuator lag
-            double maxAccelG = motorBurning ? 0.88D : 0.60D;
+            double maxAccelG = (motorBurning ? 0.88D : 0.60D) * this.accelGMult;
             Vec3 nextVel = AeroFlightSolver.stepProportionalNavigationSmooth(
                     this.turnState, this.level(), currentPos, curVel, targetCenter, targetVel,
                     navGain, maxAccelG, motorTargetSpeed, motorAccel,
                     0.012D, motorBurning, 0.014D, 0.44D);
             this.setDeltaMovement(nextVel);
         } else {
-            AABB proximity = this.getBoundingBox().inflate(PROXIMITY_FUSE_RADIUS);
+            AABB proximity = this.getBoundingBox().inflate(this.proximityFuseRadius);
             List<Entity> nearby = this.level().getEntitiesOfClass(Entity.class, proximity,
                     e -> e.isAlive() && TargetClassifier.isAirThreat(e) && !isFriendlyEntity(e));
             if (!nearby.isEmpty()) {
@@ -246,12 +303,16 @@ public class InterceptorProjectileEntity extends Projectile {
         if (this.level().isClientSide || this.isRemoved()) return;
 
         boolean interceptedThreat = false;
-        if (hit instanceof FpvDroneEntity drone) {
-            // Non-destructive mid-air intercept so base blocks are preserved
+        if (hit instanceof FlareCountermeasureEntity flare) {
+            flare.discard();
+        } else if (hit instanceof FpvDroneEntity drone) {
             drone.destroyByIntercept();
             interceptedThreat = true;
         } else if (hit instanceof VampireBomberEntity bomber) {
             bomber.destroyByIntercept();
+            interceptedThreat = true;
+        } else if (hit instanceof ReconDroneEntity recon) {
+            recon.destroyByIntercept();
             interceptedThreat = true;
         } else if (hit != null && TargetClassifier.isAirThreat(hit)) {
             hit.discard();
@@ -267,13 +328,11 @@ public class InterceptorProjectileEntity extends Projectile {
         }
 
         if (this.level() instanceof ServerLevel sl) {
-            boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
-            sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), lowPower ? 1 : 3, 0.3D, 0.3D, 0.3D, 0.0D);
-            sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), lowPower ? 8 : 18, 0.45D, 0.45D, 0.45D, 0.09D);
-            sl.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY(), this.getZ(), lowPower ? 4 : 8, 0.3D, 0.3D, 0.3D, 0.04D);
+            if (interceptedThreat && hit != null) {
+                CombatStatsManager.recordSamIntercept(sl, TargetClassifier.getContactLabel(hit));
+            }
+            CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ());
         }
-        this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.BLOCKS, 1.3F, 1.2F);
         this.discard();
     }
 
@@ -292,6 +351,12 @@ public class InterceptorProjectileEntity extends Projectile {
             tag.putUUID("OwnerUUID", this.ownerUUID);
         }
         tag.putBoolean("AllAirMode", this.allAirMode);
+        tag.putDouble("SpeedMult", this.speedMult);
+        tag.putDouble("AccelGMult", this.accelGMult);
+        tag.putFloat("FlareSpoof", this.flareSpoofChance);
+        tag.putInt("VlsTicks", this.verticalBoostTicks);
+        tag.putDouble("ProxRad", this.proximityFuseRadius);
+        tag.putInt("MaxLife", this.maxLifeTicks);
     }
 
     @Override
@@ -307,6 +372,12 @@ public class InterceptorProjectileEntity extends Projectile {
             this.ownerUUID = tag.getUUID("OwnerUUID");
         }
         this.allAirMode = tag.getBoolean("AllAirMode");
+        if (tag.contains("SpeedMult")) this.speedMult = tag.getDouble("SpeedMult");
+        if (tag.contains("AccelGMult")) this.accelGMult = tag.getDouble("AccelGMult");
+        if (tag.contains("FlareSpoof")) this.flareSpoofChance = tag.getFloat("FlareSpoof");
+        if (tag.contains("VlsTicks")) this.verticalBoostTicks = tag.getInt("VlsTicks");
+        if (tag.contains("ProxRad")) this.proximityFuseRadius = tag.getDouble("ProxRad");
+        if (tag.contains("MaxLife")) this.maxLifeTicks = tag.getInt("MaxLife");
     }
 
     @Override

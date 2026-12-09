@@ -1,9 +1,14 @@
 package com.example.modern_warfare_core.client.renderer;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
 import com.example.modern_warfare_core.block.BallisticMissileLauncherBlockEntity;
 import com.example.modern_warfare_core.client.model.BallisticLauncherModel;
+import com.example.modern_warfare_core.client.obj.ObjMesh;
+import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
+import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -14,6 +19,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 public class BallisticLauncherRenderer implements BlockEntityRenderer<BallisticMissileLauncherBlockEntity> {
+    private static final ResourceLocation OBJ_LOC = ObjRenderHelper.objLoc("ballistic_launcher");
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/ballistic_launcher.png");
     private final BallisticLauncherModel model;
@@ -39,13 +45,6 @@ public class BallisticLauncherRenderer implements BlockEntityRenderer<BallisticM
         this.slotScratch[0] = be.getSlotType(0);
         this.slotScratch[1] = be.getSlotType(1);
 
-        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
-        poseStack.scale(-1.0F, -1.0F, 1.0F);
-
-        this.model.configurePose(elev, hatch, recoil, this.slotScratch);
-        this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
-                packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
-
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
         float br, bg, bb;
         if (be.isArming() || be.isSalvoFiring()) {
@@ -67,8 +66,68 @@ public class BallisticLauncherRenderer implements BlockEntityRenderer<BallisticM
             br = 0.25F; bg = 0.78F; bb = 1.0F;
         }
 
-        this.model.renderBeacons(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
-                LightTexture.FULL_BRIGHT, packedOverlay, br, bg, bb);
+        ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
+        if (mesh != null) {
+            VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
+            VertexConsumer emissive = ObjRenderHelper.emissiveBuffer(buffer);
+
+            ObjRenderHelper.renderGroup(mesh, "base", poseStack, solid, packedLight, packedOverlay);
+
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            ObjRenderHelper.renderGroup(mesh, "turret", poseStack, solid, packedLight, packedOverlay);
+            ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, br, bg, bb);
+
+            float t = Mth.clamp((elev - 20.0F) / 66.0F, 0.0F, 1.0F);
+            poseStack.pushPose();
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("blast_deflector"),
+                    Mth.lerp(t, 56.0F, 0.0F), 0.0F, 0.0F);
+            ObjRenderHelper.renderGroup(mesh, "blast_deflector", poseStack, solid, packedLight, packedOverlay);
+            poseStack.popPose();
+
+            float rackPitch = -elev + recoil * 3.0F;
+            ObjRenderHelper.renderTelescopingRam(mesh, poseStack, solid, packedLight, packedOverlay,
+                    0.48F, 0.24F, 0.68F, -0.46F - recoil * 0.095F, 0.20F, 0.70F, rackPitch, 0.30F);
+
+            poseStack.pushPose();
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), rackPitch, 0.0F, 0.0F);
+            poseStack.translate(0.0F, 0.0F, -recoil * 0.095F);
+            ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
+
+            for (int i = 0; i < 2; i++) {
+                byte s = this.slotScratch[i];
+                boolean loaded = s != AbstractStrategicLauncherBlockEntity.SLOT_EMPTY;
+                boolean isSleek = (s == AbstractStrategicLauncherBlockEntity.SLOT_SECONDARY
+                        || s == AbstractStrategicLauncherBlockEntity.SLOT_PRSM);
+                float capOpen = (loaded ? hatch : hatch * 0.2F) * 112.0F;
+
+                poseStack.pushPose();
+                ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("cap_" + i), -capOpen, 0.0F, 0.0F);
+                ObjRenderHelper.renderGroup(mesh, "cap_" + i, poseStack, solid, packedLight, packedOverlay);
+                poseStack.popPose();
+
+                if (loaded) {
+                    ObjRenderHelper.renderGroup(mesh, isSleek ? ("sleek_" + i) : ("missile_" + i),
+                            poseStack, solid, packedLight, packedOverlay);
+                }
+            }
+            if (recoil > 0.25F) {
+                float flashAlpha = Mth.clamp((recoil - 0.25F) / 0.75F, 0.0F, 1.0F);
+                ObjRenderHelper.renderEmissive(mesh, "exhaust_flash", poseStack, emissive,
+                        packedOverlay, 1.0F, 0.65F, 0.22F, flashAlpha * 0.88F);
+            }
+            poseStack.popPose();
+            poseStack.popPose();
+        } else {
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+            poseStack.scale(-1.0F, -1.0F, 1.0F);
+
+            this.model.configurePose(elev, hatch, recoil, this.slotScratch);
+            this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                    packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
+            this.model.renderBeacons(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                    LightTexture.FULL_BRIGHT, packedOverlay, br, bg, bb);
+        }
 
         poseStack.popPose();
     }

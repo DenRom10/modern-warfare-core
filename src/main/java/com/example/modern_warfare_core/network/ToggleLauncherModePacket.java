@@ -1,5 +1,6 @@
 package com.example.modern_warfare_core.network;
 
+import com.example.modern_warfare_core.item.EwRifleItem;
 import com.example.modern_warfare_core.item.ManpadsLauncherItem;
 import com.example.modern_warfare_core.item.MissileLauncherItem;
 import net.minecraft.network.FriendlyByteBuf;
@@ -29,16 +30,20 @@ public class ToggleLauncherModePacket {
             if (player == null) return;
             ItemStack stack = null;
             if (player.getMainHandItem().getItem() instanceof MissileLauncherItem
-                    || player.getMainHandItem().getItem() instanceof ManpadsLauncherItem) {
+                    || player.getMainHandItem().getItem() instanceof ManpadsLauncherItem
+                    || player.getMainHandItem().getItem() instanceof EwRifleItem) {
                 stack = player.getMainHandItem();
             } else if (player.getOffhandItem().getItem() instanceof MissileLauncherItem
-                    || player.getOffhandItem().getItem() instanceof ManpadsLauncherItem) {
+                    || player.getOffhandItem().getItem() instanceof ManpadsLauncherItem
+                    || player.getOffhandItem().getItem() instanceof EwRifleItem) {
                 stack = player.getOffhandItem();
             }
             if (stack == null) return;
 
             if (stack.getItem() instanceof ManpadsLauncherItem) {
                 ManpadsLauncherItem.toggleAllowFriendly(stack, player);
+            } else if (stack.getItem() instanceof EwRifleItem) {
+                EwRifleItem.toggleAllowFriendly(stack, player);
             } else {
                 MissileLauncherItem.toggleAttackMode(stack, player);
             }

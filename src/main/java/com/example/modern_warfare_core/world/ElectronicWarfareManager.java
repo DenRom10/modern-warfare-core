@@ -4,9 +4,12 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.block.EwJammerBlockEntity;
 import com.example.modern_warfare_core.block.FpvRepeaterBlockEntity;
 import com.example.modern_warfare_core.combat.TargetClassifier;
+import com.example.modern_warfare_core.entity.RelayDroneEntity;
+import com.example.modern_warfare_core.item.EwBackpackItem;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.Vec3;
@@ -38,6 +41,28 @@ public final class ElectronicWarfareManager {
                 if (strength > maxJam) {
                     maxJam = strength;
                 }
+            }
+        }
+
+        // Personal wearable trench EW dome backpacks
+        double packRadius = EwBackpackItem.JAM_RADIUS;
+        for (Player p : level.players()) {
+            if (!p.isAlive() || !EwBackpackItem.isPlayerEmitting(p)) continue;
+            if (TargetClassifier.isOwnerFriendly(level, p.getUUID(), assetOwnerId)) continue;
+            double dist = Math.sqrt(pos.distanceToSqr(p.getX(), p.getY() + 1.2D, p.getZ()));
+            if (dist < packRadius) {
+                float strength = (float) Mth.clamp(1.0D - (dist / packRadius), 0.0D, 1.0D);
+                if (strength > maxJam) {
+                    maxJam = strength;
+                }
+            }
+        }
+
+        // Friendly airborne Matka relay drone punches through 35% of RF noise
+        if (maxJam > 0.01F && assetOwnerId != null) {
+            Player owner = level.getPlayerByUUID(assetOwnerId);
+            if (owner != null && RelayDroneEntity.isVehicleRelayed(level, owner.position(), pos, assetOwnerId)) {
+                maxJam *= 0.65F;
             }
         }
         return maxJam;
@@ -86,7 +111,7 @@ public final class ElectronicWarfareManager {
                 return true;
             }
         }
-        return false;
+        return RelayDroneEntity.isVehicleRelayed(level, operatorPos, dronePos, null);
     }
 
     public static double getMaxPossibleLinkRange(boolean fiberOptic) {

@@ -925,6 +925,31 @@ public class TargetMapScreen extends Screen {
                     color = marker.active() ? 0xFFFF4444 : 0xFF889999;
                     tag = "SRN";
                 }
+                case ACOUSTIC_SENSOR -> {
+                    color = marker.active() ? 0xFF34D399 : 0xFF3A6B55;
+                    ringColor = marker.active() ? 0x6634D399 : 0x223A6B55;
+                    tag = "ACS";
+                }
+                case PATRIOT_LAUNCHER -> {
+                    color = marker.active() ? 0xFFE2C275 : 0xFF776A4A;
+                    ringColor = marker.active() ? 0x66E2C275 : 0x22776A4A;
+                    tag = "PAT";
+                }
+                case IRIS_T_LAUNCHER -> {
+                    color = marker.active() ? 0xFF38E8B0 : 0xFF386B5B;
+                    ringColor = marker.active() ? 0x6638E8B0 : 0x22386B5B;
+                    tag = "IRS";
+                }
+                case PHALANX_CIWS -> {
+                    color = marker.active() ? 0xFFF0F4F8 : 0xFF6B747C;
+                    ringColor = marker.active() ? 0x77FFE066 : 0x226B747C;
+                    tag = "C-R";
+                }
+                case NASAMS_LAUNCHER -> {
+                    color = marker.active() ? 0xFF60B8FF : 0xFF3A5C77;
+                    ringColor = marker.active() ? 0x6660B8FF : 0x223A5C77;
+                    tag = "NAS";
+                }
                 default -> {
                     color = 0xFFFFFFFF;
                     tag = "?";

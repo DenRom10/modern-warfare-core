@@ -227,6 +227,21 @@ public class CruiseMissileEntity extends Projectile {
         }
 
         // Preserve finalTargetPosition across all intermediate waypoints
+        if (this.level() instanceof ServerLevel sl) {
+            if (this.flareCooldown > 0) this.flareCooldown--;
+            if (this.flaresRemaining > 0 && this.flareCooldown <= 0 && this.tickCount % 6 == 0) {
+                if (FlareCountermeasureEntity.tryAutoDeploy(sl, this, 0.30F)) {
+                    this.flaresRemaining--;
+                    this.flareCooldown = 40;
+                }
+            }
+            if (!(this instanceof TrembitaMissileEntity) && this.tickCount % 16 == 0) {
+                sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                        com.example.modern_warfare_core.sound.ModSounds.JET_TURBINE.get(),
+                        net.minecraft.sounds.SoundSource.HOSTILE, 1.35F, 1.05F);
+            }
+        }
+
         Vec3 activeTarget = this.finalTargetPosition;
         boolean followingWaypoint = false;
         if (this.routeIndex < this.routePoints.size()) {
@@ -396,11 +411,15 @@ public class CruiseMissileEntity extends Projectile {
         }
     }
 
+    private int flaresRemaining = 2;
+    private int flareCooldown = 0;
+
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putDouble("LaunchY", this.launchY);
         tag.putFloat("Health", this.health);
+        tag.putInt("Flares", this.flaresRemaining);
         tag.putInt("Phase", getPhase());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
         tag.putBoolean("WarheadExplicit", this.warheadExplicitlySet);
@@ -431,6 +450,7 @@ public class CruiseMissileEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         this.launchY = tag.getDouble("LaunchY");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
+        if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
         this.warheadExplicitlySet = tag.getBoolean("WarheadExplicit");

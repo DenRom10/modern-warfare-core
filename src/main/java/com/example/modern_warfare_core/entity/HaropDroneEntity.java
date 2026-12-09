@@ -147,18 +147,21 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
         }
 
         BlockPos center = this.blockPosition();
-        BlockPos found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.RADAR_STATION, myOwner);
-        if (found == null) {
-            found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.TURRET, myOwner);
-        }
-        if (found == null) {
-            found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.FLAK_TURRET, myOwner);
-        }
-        if (found == null) {
-            found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.EW_JAMMER, myOwner);
-        }
-        if (found == null) {
-            found = findClosestHostileEmitter(sl, center, TacticalNetworkManager.NodeType.SIGINT_STATION, myOwner);
+        TacticalNetworkManager.NodeType[] seadPriority = {
+                TacticalNetworkManager.NodeType.RADAR_STATION,
+                TacticalNetworkManager.NodeType.PATRIOT_LAUNCHER,
+                TacticalNetworkManager.NodeType.IRIS_T_LAUNCHER,
+                TacticalNetworkManager.NodeType.NASAMS_LAUNCHER,
+                TacticalNetworkManager.NodeType.TURRET,
+                TacticalNetworkManager.NodeType.PHALANX_CIWS,
+                TacticalNetworkManager.NodeType.FLAK_TURRET,
+                TacticalNetworkManager.NodeType.EW_JAMMER,
+                TacticalNetworkManager.NodeType.SIGINT_STATION
+        };
+        BlockPos found = null;
+        for (TacticalNetworkManager.NodeType nt : seadPriority) {
+            found = findClosestHostileEmitter(sl, center, nt, myOwner);
+            if (found != null) break;
         }
 
         if (found != null) {

@@ -2,8 +2,12 @@ package com.example.modern_warfare_core.client.renderer;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.client.model.Shahed131Model;
+import com.example.modern_warfare_core.client.obj.ObjMesh;
+import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
+import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -13,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 public class Shahed131Renderer extends EntityRenderer<Shahed131DroneEntity> {
+    private static final ResourceLocation OBJ_LOC = ObjRenderHelper.objLoc("shahed_131");
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/shahed_131.png");
     private final Shahed131Model<Shahed131DroneEntity> model;
@@ -32,15 +37,31 @@ public class Shahed131Renderer extends EntityRenderer<Shahed131DroneEntity> {
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
         float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
         float bankRoll = Mth.clamp(-yawDelta * 4.4F, -42.0F, 42.0F);
+        float ageInTicks = entity.tickCount + partialTicks;
 
-        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
-        poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
-        poseStack.mulPose(Axis.ZP.rotationDegrees(bankRoll));
-        poseStack.scale(-0.96F, -0.96F, 0.96F);
+        ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
+        if (mesh != null) {
+            poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(-bankRoll));
 
-        this.model.setupAnim(entity, 0.0F, 0.0F, entity.tickCount + partialTicks, 0.0F, 0.0F);
-        this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),
-                packedLight, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
+            int overlay = OverlayTexture.NO_OVERLAY;
+            VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
+            ObjRenderHelper.renderGroup(mesh, "body", poseStack, solid, packedLight, overlay);
+            poseStack.pushPose();
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("propeller"), 0.0F, 0.0F, ageInTicks * 112.0F);
+            ObjRenderHelper.renderGroup(mesh, "propeller", poseStack, solid, packedLight, overlay);
+            poseStack.popPose();
+        } else {
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+            poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(bankRoll));
+            poseStack.scale(-0.96F, -0.96F, 0.96F);
+
+            this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
+            this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),
+                    packedLight, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
+        }
         poseStack.popPose();
 
         super.render(entity, entityYaw, partialTicks, poseStack, buffer, packedLight);

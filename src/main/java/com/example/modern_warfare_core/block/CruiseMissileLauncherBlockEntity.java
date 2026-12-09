@@ -151,7 +151,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
 
     @Override
     protected SoundEvent getLaunchSound() {
-        return ModSounds.MISSILE_LAUNCH.get();
+        return ModSounds.HEAVY_MISSILE_LAUNCH.get();
     }
 
     @Override

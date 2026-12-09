@@ -2,8 +2,10 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import com.example.modern_warfare_core.world.CombatStatsManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -136,32 +138,42 @@ public class FlakTracerEntity extends Projectile {
                 e -> e.isAlive() && e != this && !(e instanceof FlakTracerEntity) && !isFriendly(e));
 
         boolean killed = false;
+        String killedLabel = "AIR";
         for (Entity e : hits) {
             if (e instanceof FpvDroneEntity fpv) {
                 fpv.destroyByIntercept();
                 killed = true;
+                killedLabel = TargetClassifier.getContactLabel(fpv);
             } else if (e instanceof VampireBomberEntity bomber) {
                 bomber.hurt(this.damageSources().explosion(this, null), 10.0F);
-                if (bomber.isRemoved()) killed = true;
+                if (bomber.isRemoved()) { killed = true; killedLabel = "VMP"; }
+            } else if (e instanceof ReconDroneEntity recon) {
+                recon.destroyByIntercept();
+                killed = true;
+                killedLabel = "RCN";
             } else if (TargetClassifier.isAirThreat(e)) {
                 e.hurt(this.damageSources().explosion(this, null), 9.5F);
-                if (e.isRemoved()) killed = true;
+                if (e.isRemoved()) { killed = true; killedLabel = TargetClassifier.getContactLabel(e); }
             } else if (e instanceof LivingEntity living) {
                 living.hurt(this.damageSources().explosion(this, null), 7.5F);
-                if (!living.isAlive()) killed = true;
+                if (!living.isAlive()) { killed = true; killedLabel = "MOB"; }
             }
         }
 
-        if (killed && this.turretPos != null
-                && this.level().getBlockEntity(this.turretPos) instanceof FlakTurretBlockEntity flak) {
-            flak.recordIntercept();
+        if (killed && this.turretPos != null) {
+            net.minecraft.world.level.block.entity.BlockEntity be = this.level().getBlockEntity(this.turretPos);
+            if (be instanceof FlakTurretBlockEntity flak) {
+                flak.recordIntercept();
+            } else if (be instanceof com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity sys) {
+                sys.recordGunIntercept();
+            }
         }
 
         if (this.level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 7, 0.45D, 0.45D, 0.45D, 0.05D);
-            sl.sendParticles(ParticleTypes.CRIT, this.getX(), this.getY(), this.getZ(), 10, 0.55D, 0.55D, 0.55D, 0.25D);
-            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.FIREWORK_ROCKET_TWINKLE, SoundSource.BLOCKS, 0.85F, 1.45F);
+            if (killed) {
+                CombatStatsManager.recordFlakIntercept(sl, killedLabel);
+            }
+            CombatVfx.spawnFlakAirburst(sl, this.getX(), this.getY(), this.getZ());
         }
         this.discard();
     }

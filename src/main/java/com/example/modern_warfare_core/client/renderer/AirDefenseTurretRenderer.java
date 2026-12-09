@@ -3,7 +3,11 @@ package com.example.modern_warfare_core.client.renderer;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
 import com.example.modern_warfare_core.client.model.AirDefenseTurretModel;
+import com.example.modern_warfare_core.client.obj.ObjMesh;
+import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
+import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -14,6 +18,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 
 public class AirDefenseTurretRenderer implements BlockEntityRenderer<AirDefenseTurretBlockEntity> {
+    private static final ResourceLocation OBJ_LOC = ObjRenderHelper.objLoc("air_defense_turret");
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/air_defense_turret.png");
     private final AirDefenseTurretModel model;
@@ -35,27 +40,49 @@ public class AirDefenseTurretRenderer implements BlockEntityRenderer<AirDefenseT
         float radarDiff = Mth.wrapDegrees(be.radarAngle - be.prevRadarAngle);
         float radar = be.prevRadarAngle + radarDiff * partialTick;
 
-        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
-        poseStack.scale(-1.0F, -1.0F, 1.0F);
-
-        this.model.configurePose(pitch, radar, be.getAmmoInPod());
-        this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
-                packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
-
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
-        float br, bg, bb;
-        if (be.getMode() == AirDefenseTurretBlockEntity.TurretMode.STANDBY) {
-            br = 0.35F; bg = 0.35F; bb = 0.42F;
-        } else if (be.hasActiveTarget()) {
-            boolean flash = ((gameTime / 3L) % 2L) == 0L;
-            br = 1.0F; bg = flash ? 0.25F : 0.08F; bb = 0.08F;
-        } else if (be.getAmmoInPod() <= 0) {
-            br = 1.0F; bg = 0.78F; bb = 0.15F;
+        boolean standby = be.getMode() == AirDefenseTurretBlockEntity.TurretMode.STANDBY;
+        float[] bc = ObjRenderHelper.turretBeaconColor(!standby, be.hasActiveTarget(),
+                be.getAmmoInPod() <= 0, gameTime, 3L);
+
+        ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
+        if (mesh != null) {
+            VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
+            VertexConsumer emissive = ObjRenderHelper.emissiveBuffer(buffer);
+
+            ObjRenderHelper.renderGroup(mesh, "base", poseStack, solid, packedLight, packedOverlay);
+
+            poseStack.pushPose();
+            poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            ObjRenderHelper.renderGroup(mesh, "turret", poseStack, solid, packedLight, packedOverlay);
+            ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, bc[0], bc[1], bc[2]);
+
+            poseStack.pushPose();
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("radar_dish"), 0.0F, radar, 0.0F);
+            ObjRenderHelper.renderGroup(mesh, "radar_dish", poseStack, solid, packedLight, packedOverlay);
+            poseStack.popPose();
+
+            poseStack.pushPose();
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), pitch, 0.0F, 0.0F);
+            ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
+            int ammo = be.getAmmoInPod();
+            for (int i = 0; i < 4; i++) {
+                if (i < ammo) {
+                    ObjRenderHelper.renderGroup(mesh, "missile_" + i, poseStack, solid, packedLight, packedOverlay);
+                }
+            }
+            poseStack.popPose();
+            poseStack.popPose();
         } else {
-            br = 0.18F; bg = 1.0F; bb = 0.62F;
+            poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+            poseStack.scale(-1.0F, -1.0F, 1.0F);
+
+            this.model.configurePose(pitch, radar, be.getAmmoInPod());
+            this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                    packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
+            this.model.renderBeacon(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
+                    LightTexture.FULL_BRIGHT, packedOverlay, bc[0], bc[1], bc[2]);
         }
-        this.model.renderBeacon(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
-                LightTexture.FULL_BRIGHT, packedOverlay, br, bg, bb);
 
         poseStack.popPose();
     }

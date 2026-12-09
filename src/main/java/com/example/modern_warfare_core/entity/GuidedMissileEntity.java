@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -18,6 +19,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.boss.EnderDragonPart;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
@@ -166,6 +169,8 @@ public class GuidedMissileEntity extends Projectile {
         }
 
         Vec3 trackedTargetVel = Vec3.ZERO;
+        double adaptiveProxRadius = 1.9D;
+        Entity trackedEntity = null;
         if (this.targetEntityUUID != null && this.level() instanceof ServerLevel serverLevel) {
             Entity target = serverLevel.getEntity(this.targetEntityUUID);
             if (target != null && target.isAlive()) {
@@ -175,8 +180,10 @@ public class GuidedMissileEntity extends Projectile {
                     // Aerosol screen breaks IR/laser homing lock; missile flies to last known spot
                     this.targetEntityUUID = null;
                 } else {
+                    trackedEntity = target;
                     this.targetPosition = candidate;
                     trackedTargetVel = target.getDeltaMovement();
+                    adaptiveProxRadius = 1.9D + Math.min(4.2D, Math.max(target.getBbWidth(), target.getBbHeight()) * 0.42D);
                 }
             }
         }
@@ -220,8 +227,8 @@ public class GuidedMissileEntity extends Projectile {
                     this.entityData.set(DATA_STAGE, 2);
                 }
 
-                if (getStage() == 2 && currentPos.distanceToSqr(this.targetPosition) < 3.6D) {
-                    explode(null);
+                if (getStage() == 2 && currentPos.distanceToSqr(this.targetPosition) < adaptiveProxRadius * adaptiveProxRadius) {
+                    explode(trackedEntity);
                     return;
                 }
 
@@ -316,18 +323,31 @@ public class GuidedMissileEntity extends Projectile {
 
     private void explode(@Nullable Entity directHit) {
         if (!this.level().isClientSide && !this.isRemoved()) {
-            if (directHit != null) {
-                directHit.hurt(this.damageSources().explosion(this, this.getOwner()), 38.0F);
+            DamageSource dmgSrc = this.damageSources().explosion(this, this.getOwner());
+            if (directHit instanceof EnderDragon dragon) {
+                dragon.hurt(dragon.head, dmgSrc, 56.0F);
+            } else if (directHit instanceof EnderDragonPart part) {
+                part.hurt(dmgSrc, 56.0F);
+            } else if (directHit != null) {
+                directHit.hurt(dmgSrc, 38.0F);
             }
-            AABB splash = this.getBoundingBox().inflate(4.5D);
+            AABB splash = this.getBoundingBox().inflate(5.2D);
             for (LivingEntity living : this.level().getEntitiesOfClass(LivingEntity.class, splash)) {
                 if (living != directHit && living.isAlive()) {
                     double d = living.distanceTo(this);
-                    if (Double.isFinite(d) && d < 4.5D) {
-                        float dmg = Math.max(1.0F, (float) (20.0D * (1.0D - d / 5.0D)));
-                        living.hurt(this.damageSources().explosion(this, this.getOwner()), dmg);
+                    if (Double.isFinite(d) && d < 5.2D) {
+                        float dmg = Math.max(1.0F, (float) (22.0D * (1.0D - d / 5.6D)));
+                        if (living instanceof EnderDragon dragon) {
+                            dragon.hurt(dragon.head, dmgSrc, dmg);
+                        } else {
+                            living.hurt(dmgSrc, dmg);
+                        }
                     }
                 }
+            }
+            if (this.level() instanceof ServerLevel sl) {
+                CombatVfx.spawnWarheadDetonation(sl, this.getX(), this.getY(), this.getZ(),
+                        4.8F, false, this.isInWater());
             }
             this.level().explode(this, this.getX(), this.getY(), this.getZ(), 4.8F, Level.ExplosionInteraction.TNT);
             this.discard();

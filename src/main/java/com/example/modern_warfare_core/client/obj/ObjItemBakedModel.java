@@ -1,7 +1,6 @@
 package com.example.modern_warfare_core.client.obj;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.block.model.ItemOverrides;
 import net.minecraft.client.renderer.block.model.ItemTransforms;
@@ -11,7 +10,6 @@ import net.minecraft.client.resources.model.ModelResourceLocation;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
@@ -75,10 +73,6 @@ public final class ObjItemBakedModel implements BakedModel {
     }
 
     public static void applyToBakedModels(ModelEvent.ModifyBakingResult event) {
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null) return;
-        TextureAtlasSprite whiteSprite = mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS)
-                .apply(new ResourceLocation(ModernWarfareCore.MOD_ID, "block/obj_white"));
         Map<ResourceLocation, BakedModel> models = event.getModels();
 
         for (Map.Entry<String, String> entry : ITEM_TO_OBJ.entrySet()) {
@@ -86,11 +80,15 @@ public final class ObjItemBakedModel implements BakedModel {
                     new ResourceLocation(ModernWarfareCore.MOD_ID, entry.getKey()), "inventory");
             BakedModel original = models.get(mrl);
             if (original == null) continue;
+            TextureAtlasSprite sprite = original.getParticleIcon();
+            if (sprite == null) {
+                throw new IllegalStateException("OBJ item model has no particle sprite: " + mrl);
+            }
             ObjMesh mesh = ObjMeshLoader.getOrLoad(ObjRenderHelper.objLoc(entry.getValue()));
             if (mesh == null) continue;
-            List<BakedQuad> baked = bakeMeshQuads(mesh, whiteSprite);
+            List<BakedQuad> baked = bakeMeshQuads(mesh, sprite);
             if (!baked.isEmpty()) {
-                models.put(mrl, new ObjItemBakedModel(baked, whiteSprite, original.getTransforms()));
+                models.put(mrl, new ObjItemBakedModel(baked, sprite, original.getTransforms()));
             }
         }
     }

@@ -278,6 +278,9 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             return;
         }
 
+        if (!be.hasActiveTarget && ((now + pos.hashCode()) & 3) != 0) {
+            return;
+        }
         boolean radarBoosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, be.ownerUUID);
         double effectiveRadius = radarBoosted
                 ? be.systemType.baseScanRadius * RadarStationBlockEntity.RANGE_MULTIPLIER
@@ -398,8 +401,8 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             if (systemType == AirDefenseSystemType.PATRIOT) {
                 level.playSound(null, pos, ModSounds.HEAVY_MISSILE_LAUNCH.get(), SoundSource.BLOCKS, 1.55F, 1.12F);
             } else {
-                level.playSound(null, pos, ModSounds.MISSILE_LAUNCH.get(), SoundSource.BLOCKS, 1.35F,
-                        systemType.isVerticalLaunch() ? 1.28F : 1.18F);
+                level.playSound(null, pos, ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.45F,
+                        systemType.isVerticalLaunch() ? 1.12F : 1.0F);
             }
             this.setChanged();
             syncToClients();

@@ -541,12 +541,19 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
                 + Math.pow(this.targetZ + 0.5D - pz, 2));
 
         double nominalSpeed = estimateNominalSpeedBlocksPerTick(st);
-        int climbOverhead = (getNetworkNodeType() == TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER) ? 45 : 22;
+        TacticalNetworkManager.NodeType nodeType = getNetworkNodeType();
+        int climbOverhead = switch (nodeType) {
+            case BALLISTIC_LAUNCHER -> 45;
+            case HIMARS_LAUNCHER -> 35;
+            case TACTICAL_UAV_LAUNCHER -> 18;
+            default -> 22;
+        };
         return getArmingDurationTicks() + climbOverhead + Mth.clamp((int) Math.round(totalDist / Math.max(0.45D, nominalSpeed)), 15, 720);
     }
 
     protected double estimateNominalSpeedBlocksPerTick(byte slotType) {
-        if (getNetworkNodeType() == TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER) {
+        TacticalNetworkManager.NodeType nodeType = getNetworkNodeType();
+        if (nodeType == TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER) {
             return switch (slotType) {
                 case SLOT_SECONDARY -> 3.45D; // Hypersonic
                 case SLOT_PRSM -> 2.75D;
@@ -555,13 +562,28 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
                 default -> 2.40D;
             };
         }
-        if (getNetworkNodeType() == TacticalNetworkManager.NodeType.CRUISE_LAUNCHER) {
+        if (nodeType == TacticalNetworkManager.NodeType.HIMARS_LAUNCHER) {
+            return switch (slotType) {
+                case SLOT_PRSM -> 2.75D;
+                case SLOT_PRIMARY -> 2.40D; // ATACMS
+                default -> 2.10D; // GMLRS
+            };
+        }
+        if (nodeType == TacticalNetworkManager.NodeType.CRUISE_LAUNCHER) {
             return switch (slotType) {
                 case SLOT_HARM -> 2.35D;
                 case SLOT_PALIANYTSIA -> 1.65D;
                 case SLOT_NEPTUNE, SLOT_TAURUS, SLOT_TOMAHAWK -> 1.48D;
                 case SLOT_TREMBITA -> 1.25D;
                 default -> 1.42D;
+            };
+        }
+        if (nodeType == TacticalNetworkManager.NodeType.TACTICAL_UAV_LAUNCHER) {
+            return switch (slotType) {
+                case SLOT_SWITCHBLADE -> 1.08D;
+                case SLOT_SECONDARY -> 0.96D; // Lancet
+                case SLOT_BAYRAKTAR -> 0.88D;
+                default -> 0.82D;
             };
         }
         return switch (slotType) {

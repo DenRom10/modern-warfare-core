@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
@@ -85,6 +86,9 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
             SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     protected static final EntityDataAccessor<Boolean> DATA_DAMAGED =
             SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    protected static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.INT);
+
 
     @Nullable
     protected Vec3 finalTargetPos;
@@ -195,7 +199,19 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     }
 
     public boolean isDamagedAirframe() {
-        return this.entityData.get(DATA_DAMAGED);
+        return this.entityData.get(DATA_DAMAGED) || hasDamageFlag(BallisticHitEngine.FLAG_WING_LOSS | BallisticHitEngine.FLAG_TUMBLE);
+    }
+
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
+    public void addDamageFlag(int flag) {
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | flag);
+    }
+
+    public boolean hasDamageFlag(int flag) {
+        return (getDamageFlags() & flag) != 0;
     }
 
     @Override
@@ -203,6 +219,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         this.entityData.define(DATA_PHASE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
         this.entityData.define(DATA_DAMAGED, false);
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
     }
 
     @Override
@@ -224,14 +241,24 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         AeroProfile p = getProfile();
         this.health -= amount;
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.45F, p.isTurbojet() ? 1.8F : 1.55F);
+                ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.65F, p.isTurbojet() ? 1.55F : 1.25F);
+
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, null, this.getDeltaMovement());
+        addDamageFlag(eval.newFlags());
 
         if (this.health > 0.0F && this.health <= p.maxHealth() * 0.35F
                 && ModConfig.COMMON.enableDamagedSpiral.get()) {
             this.entityData.set(DATA_DAMAGED, true);
         }
 
+        if (eval.immediateAirburst()) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            explode();
+            return true;
+        }
+
         if (this.health <= 0.0F) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (p.explodeOnShotDown()) {
                 explode();
             } else {
@@ -243,6 +270,8 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                 }
                 this.discard();
             }
+        } else {
+            BallisticHitEngine.notifyAttacker(source, eval, this, false);
         }
         return true;
     }
@@ -303,6 +332,15 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                         p.isTurbojet() ? ModSounds.JET_TURBINE.get() : ModSounds.SHAHED_ENGINE.get(),
                         SoundSource.HOSTILE, p.engineVolume(), pitch);
             }
+        }
+        if (getPhase() == 2 && this.tickCount % 18 == 0) {
+            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE,
+                    p.isTurbojet() ? 1.35F : 0.95F, p.isTurbojet() ? 1.15F : 0.85F);
+        }
+        if (hasDamageFlag(BallisticHitEngine.FLAG_FUEL_LEAK | BallisticHitEngine.FLAG_ENGINE_FIRE) && this.tickCount % 20 == 0) {
+            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 0.35F, 1.4F);
         }
 
         // Auto-deploy thermal flares on high-value turbojet/UCAV drones when SAM/MANPADS closes in
@@ -444,6 +482,9 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                 nextVel = nextVel.scale(0.92D).add(perp.scale(wobble)).add(0.0D, -0.022D, 0.0D);
             }
 
+            // BallisticHitEngine critical damage physics (wing loss spin, fuel leak sink, engine stall)
+            nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
+
             this.setDeltaMovement(nextVel);
         }
 
@@ -493,6 +534,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                 this.level().addParticle(ParticleTypes.FLAME, this.getX(), this.getY() + 0.2D, this.getZ(), 0.0D, 0.02D, 0.0D);
             }
         }
+        BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), p.exhaustOffset(), fwd);
         spawnExtraClientEffects(lowPower, fwd, px, py, pz);
     }
 
@@ -517,13 +559,14 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     @Override
     protected void onHitBlock(BlockHitResult result) {
         super.onHitBlock(result);
-        if (this instanceof SwitchbladeDroneEntity && this.level() instanceof ServerLevel sl
-                && com.example.modern_warfare_core.block.AntiDroneNetBlock.tryCatchDrone(sl, result.getBlockPos(), this)) {
+        if (this.level() instanceof ServerLevel sl
+                && BallisticHitEngine.checkAntiDroneNetCatch(sl, result.getBlockPos(), this)) {
             this.discard();
             return;
         }
         explode();
     }
+
 
     protected void explode() {
         if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
@@ -543,6 +586,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         tag.putInt("Flares", this.flaresRemaining);
         tag.putInt("Phase", getPhase());
         tag.putBoolean("Damaged", isDamagedAirframe());
+        tag.putInt("DamageFlags", getDamageFlags());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
         tag.putInt("RouteIndex", this.routeIndex);
         tag.putString("WarheadType", this.warheadType.name());
@@ -577,6 +621,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         this.entityData.set(DATA_DAMAGED, tag.getBoolean("Damaged"));
+        if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
         this.routeIndex = tag.getInt("RouteIndex");
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), getProfile().defaultWarhead());

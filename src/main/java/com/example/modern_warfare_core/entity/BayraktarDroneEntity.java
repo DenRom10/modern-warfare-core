@@ -2,10 +2,10 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.item.WarheadType;
+import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -86,7 +86,7 @@ public class BayraktarDroneEntity extends AbstractOwaDroneEntity {
             level.addFreshEntity(mamL);
             level.sendParticles(ParticleTypes.CLOUD, dropPos.x, dropPos.y, dropPos.z, 5, 0.15D, 0.1D, 0.15D, 0.03D);
             level.playSound(null, dropPos.x, dropPos.y, dropPos.z,
-                    SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.HOSTILE, 1.35F, 1.25F);
+                    ModSounds.CATAPULT_LAUNCH.get(), SoundSource.HOSTILE, 1.0F, 1.55F);
 
             this.mamRemaining--;
             this.dropCooldown = 14;

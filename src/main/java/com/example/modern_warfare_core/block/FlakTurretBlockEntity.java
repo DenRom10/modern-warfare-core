@@ -250,6 +250,9 @@ public class FlakTurretBlockEntity extends BlockEntity {
             return;
         }
 
+        if (!be.hasActiveTarget && ((level.getGameTime() + pos.hashCode()) & 3) != 0) {
+            return;
+        }
         boolean radarBoosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, be.ownerUUID);
         double scanRadius = radarBoosted ? BASE_SCAN_RADIUS * RadarStationBlockEntity.RANGE_MULTIPLIER : BASE_SCAN_RADIUS;
         Vec3 eye = new Vec3(pos.getX() + 0.5D, pos.getY() + 1.05D, pos.getZ() + 0.5D);

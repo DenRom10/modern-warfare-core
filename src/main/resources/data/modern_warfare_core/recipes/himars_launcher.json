@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "D D",
+    "RBR",
+    "III"
+  ],
+  "key": {
+    "D": { "item": "minecraft:dispenser" },
+    "R": { "item": "minecraft:redstone_block" },
+    "B": { "item": "minecraft:iron_block" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": {
+    "item": "modern_warfare_core:himars_launcher",
+    "count": 1
+  }
+}

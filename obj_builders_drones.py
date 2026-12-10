@@ -8,18 +8,18 @@ from typing import Dict
 from generate_obj_models import MaterialDef, ObjBuilder, hex_rgb
 
 
-def _drone_mats(prefix: str, skin_hex: str = "#dfe4ea", dark_hex: str = "#21262c", accent_hex: str = "#e5a620") -> list[MaterialDef]:
+def _drone_mats(prefix: str, skin_hex: str = "#9aa2aa", dark_hex: str = "#1c2025", accent_hex: str = "#9c7c38") -> list[MaterialDef]:
     return [
-        MaterialDef(f"{prefix}_skin", hex_rgb(skin_hex), roughness=0.45, metalness=0.10),
-        MaterialDef(f"{prefix}_carbon", hex_rgb("#1c2024"), roughness=0.38, metalness=0.28),
-        MaterialDef(f"{prefix}_dark", hex_rgb(dark_hex), roughness=0.48, metalness=0.52),
-        MaterialDef(f"{prefix}_metal", hex_rgb("#687482"), roughness=0.32, metalness=0.82),
-        MaterialDef(f"{prefix}_olive", hex_rgb("#48573b"), roughness=0.58, metalness=0.16),
-        MaterialDef(f"{prefix}_accent", hex_rgb(accent_hex), roughness=0.40, metalness=0.15),
-        MaterialDef(f"{prefix}_ua_blue", hex_rgb("#1f64c8"), roughness=0.38, metalness=0.10),
-        MaterialDef(f"{prefix}_optic", hex_rgb("#0b2c46"), roughness=0.06, metalness=0.40),
-        MaterialDef(f"{prefix}_brass", hex_rgb("#c29b42"), roughness=0.34, metalness=0.80),
-        MaterialDef(f"{prefix}_beacon", hex_rgb("#2ee87a"), roughness=0.20, metalness=0.05, emissive=hex_rgb("#1fd168")),
+        MaterialDef(f"{prefix}_skin", hex_rgb(skin_hex), roughness=0.70, metalness=0.08),
+        MaterialDef(f"{prefix}_carbon", hex_rgb("#171a1e"), roughness=0.48, metalness=0.25),
+        MaterialDef(f"{prefix}_dark", hex_rgb(dark_hex), roughness=0.62, metalness=0.48),
+        MaterialDef(f"{prefix}_metal", hex_rgb("#515b65"), roughness=0.42, metalness=0.80),
+        MaterialDef(f"{prefix}_olive", hex_rgb("#3b4631"), roughness=0.72, metalness=0.12),
+        MaterialDef(f"{prefix}_accent", hex_rgb(accent_hex), roughness=0.66, metalness=0.12),
+        MaterialDef(f"{prefix}_ua_blue", hex_rgb("#294c7a"), roughness=0.62, metalness=0.10),
+        MaterialDef(f"{prefix}_optic", hex_rgb("#082033"), roughness=0.08, metalness=0.40),
+        MaterialDef(f"{prefix}_brass", hex_rgb("#947738"), roughness=0.42, metalness=0.76),
+        MaterialDef(f"{prefix}_beacon", hex_rgb("#26b862"), roughness=0.25, metalness=0.05, emissive=hex_rgb("#1aa352")),
         MaterialDef(f"{prefix}_flash", hex_rgb("#ffae33"), roughness=0.12, metalness=0.00, emissive=hex_rgb("#ff7b14"), opacity=0.92),
     ]
 
@@ -28,7 +28,7 @@ def _drone_mats(prefix: str, skin_hex: str = "#dfe4ea", dark_hex: str = "#21262c
 # 12. 7-INCH MARK4 / APEX FPV KAMIKAZE DRONE + UNDERSLUNG PG-7VR WARHEAD
 # ==============================================================================
 def build_fpv_drone() -> ObjBuilder:
-    mats = _drone_mats("fpv", "#2a2f36", "#181b1f", "#e5a620")
+    mats = _drone_mats("fpv", "#2a2f36", "#181b1f", "#9c7c38")
     b = ObjBuilder("7-inch Mark4 Carbon FPV + PG-7VR", "fpv_drone.mtl", mats)
 
     b.set_group("body", (0.0, 0.0, 0.0))
@@ -55,9 +55,9 @@ def build_fpv_drone() -> ObjBuilder:
         (-0.22, 0.024), (-0.16, 0.024), (-0.08, 0.036), (0.04, 0.038),
         (0.14, 0.066), (0.23, 0.066), (0.31, 0.038), (0.37, 0.015), (0.41, 0.0),
     ]
-    b.add_lathe((0, -0.092, 0.0), (0, 0, 1), pg7_prof, segs=14, mat="fpv_olive", smooth=True)
+    b.add_lathe((0, -0.092, 0.0), (0, 0, 1), pg7_prof, segs=18, mat="fpv_olive", smooth=True)
     b.add_cylinder((0, -0.092, 0.39), (0, -0.092, 0.45), 0.011, 0.005, segs=8, mat="fpv_brass")
-    b.add_cylinder((0, -0.092, 0.21), (0, -0.092, 0.24), 0.067, 0.067, segs=14, mat="fpv_accent", cap0=False, cap1=False)
+    b.add_cylinder((0, -0.092, 0.21), (0, -0.092, 0.24), 0.067, 0.067, segs=18, mat="fpv_accent", cap0=False, cap1=False)
     for sgn in (-1.0, 1.0):
         b.add_cylinder((sgn * 0.042, -0.092, -0.02), (sgn * 0.042, -0.02, -0.02), 0.007, 0.007, segs=6, mat="fpv_accent")
         b.add_cylinder((sgn * 0.042, -0.092, 0.14), (sgn * 0.042, -0.02, 0.14), 0.007, 0.007, segs=6, mat="fpv_accent")
@@ -98,11 +98,11 @@ def build_recon_drone() -> ObjBuilder:
         (-0.34, 0.0), (-0.30, 0.036), (-0.16, 0.064), (0.12, 0.070),
         (0.38, 0.056), (0.56, 0.032), (0.68, 0.0),
     ]
-    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse_prof, segs=16, mat="rec_skin", smooth=True)
+    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse_prof, segs=20, mat="rec_skin", smooth=True)
     b.add_cylinder((0, 0.0, 0.66), (0, 0.0, 0.82), 0.007, 0.004, segs=8, mat="rec_metal")
     # UA air-recognition bands
-    b.add_cylinder((0, 0.0, 0.24), (0, 0.0, 0.31), 0.068, 0.065, segs=16, mat="rec_accent", cap0=False, cap1=False)
-    b.add_cylinder((0, 0.0, 0.17), (0, 0.0, 0.24), 0.070, 0.068, segs=16, mat="rec_ua_blue", cap0=False, cap1=False)
+    b.add_cylinder((0, 0.0, 0.24), (0, 0.0, 0.31), 0.068, 0.065, segs=20, mat="rec_accent", cap0=False, cap1=False)
+    b.add_cylinder((0, 0.0, 0.17), (0, 0.0, 0.24), 0.070, 0.068, segs=20, mat="rec_ua_blue", cap0=False, cap1=False)
     # Long raised carbon tail boom with tall swept dorsal T-tail stabilizer (Shark signature!)
     b.add_cylinder((0, 0.03, -0.26), (0, 0.06, -0.88), 0.025, 0.017, segs=10, mat="rec_carbon")
     b.add_fin((0.0, 0.06, -0.80), 0.22, 0.15, 0.08, 0.014, sweep_z=-0.06, mat="rec_skin")
@@ -168,7 +168,7 @@ def build_relay_drone() -> ObjBuilder:
     ]
     for _, (ax, ay, az) in arm_coords:
         b.add_cylinder((0, 0.01, 0), (ax, ay, az), 0.024, 0.018, segs=10, mat="rly_carbon")
-        b.add_cylinder((ax, ay - 0.03, az), (ax, ay + 0.035, az), 0.050, 0.046, segs=14, mat="rly_dark")
+        b.add_cylinder((ax, ay - 0.03, az), (ax, ay + 0.035, az), 0.050, 0.046, segs=18, mat="rly_dark")
     for rname, (ax, ay, az) in arm_coords:
         piv = (ax, ay + 0.048, az)
         b.set_group(rname, piv)
@@ -218,7 +218,7 @@ def build_vampire_bomber() -> ObjBuilder:
         b.set_group(f"bomb_{idx}", (bx, by, bz))
         if idx < 2:
             # Round olive TM-62M landmine hung flat under drop servo
-            b.add_cylinder((bx, by - 0.035, bz), (bx, by + 0.035, bz), 0.088, 0.084, segs=16, mat="vam_olive")
+            b.add_cylinder((bx, by - 0.035, bz), (bx, by + 0.035, bz), 0.088, 0.084, segs=20, mat="vam_olive")
             b.add_cylinder((bx, by + 0.035, bz), (bx, by + 0.055, bz), 0.036, 0.032, segs=12, mat="vam_accent")
         else:
             # Finned 120mm/82mm mortar bomb pointed down/forward
@@ -261,10 +261,10 @@ def build_sea_drone() -> ObjBuilder:
         b.add_cylinder((sx, 0.05, 1.08), (sx, 0.05, 1.32), 0.015, 0.011, segs=8, mat="sea_metal")
         b.add_sphere((sx, 0.05, 1.33), 0.020, segs=8, rings=5, mat="sea_brass")
     # Rear shrouded waterjet pump nozzle
-    b.add_tube((0, -0.04, -0.80), (0, -0.04, -1.00), 0.11, 0.075, segs=16, mat="sea_metal", inner_mat="sea_dark")
+    b.add_tube((0, -0.04, -0.80), (0, -0.04, -1.00), 0.11, 0.075, segs=20, mat="sea_metal", inner_mat="sea_dark")
 
     b.set_group("afterburner", (0, -0.04, -1.00))
-    b.add_cylinder((0, -0.04, -1.00), (0, -0.04, -1.46), 0.078, 0.01, segs=14, mat="sea_accent")
+    b.add_cylinder((0, -0.04, -1.00), (0, -0.04, -1.46), 0.078, 0.01, segs=18, mat="sea_accent")
 
     b.set_group("beacon", (0.0, 0.0, 0.0))
     b.add_sphere((0, 0.54, 0.24), 0.022, segs=8, rings=5, mat="sea_beacon")
@@ -275,7 +275,7 @@ def build_sea_drone() -> ObjBuilder:
 # 17. TERMIT 6x6 COMBAT GROUND ROBOT (UGV + Twin TM-62 Mines)
 # ==============================================================================
 def build_ugv_robot() -> ObjBuilder:
-    mats = _drone_mats("ugv", "#4c5a3f", "#1e2328", "#e5a620")
+    mats = _drone_mats("ugv", "#4c5a3f", "#1e2328", "#9c7c38")
     b = ObjBuilder("Termit 6x6 Combat UGV", "ugv_robot.mtl", mats)
 
     b.set_group("body", (0.0, 0.0, 0.0))
@@ -306,7 +306,7 @@ def build_ugv_robot() -> ObjBuilder:
             piv = (sx, 0.14, wz)
             b.set_group(f"wheel_{idx}", piv)
             x0, x1 = (sx - 0.065, sx + 0.065)
-            b.add_tube((x0, 0.14, wz), (x1, 0.14, wz), 0.14, 0.075, segs=16, mat="ugv_carbon", inner_mat="ugv_metal")
+            b.add_tube((x0, 0.14, wz), (x1, 0.14, wz), 0.14, 0.075, segs=20, mat="ugv_carbon", inner_mat="ugv_metal")
             b.add_cylinder((x0 + 0.01, 0.14, wz), (x1 - 0.01, 0.14, wz), 0.075, 0.075, segs=12, mat="ugv_metal")
             b.add_bolt_ring((sx + (0.055 if sx > 0 else -0.055), 0.14, wz), (1 if sx > 0 else -1, 0, 0), 0.05, 5, 0.008, 0.008, "ugv_dark")
             idx += 1
@@ -320,7 +320,7 @@ def build_ugv_robot() -> ObjBuilder:
 # 18. HESA SHAHED-136 / GERAN-2 (Authentic Blended-Wing-Body + Dual Endplates)
 # ==============================================================================
 def build_shahed() -> ObjBuilder:
-    mats = _drone_mats("shd", "#d4d6d0", "#222528", "#e5a620")
+    mats = _drone_mats("shd", "#d4d6d0", "#222528", "#9c7c38")
     b = ObjBuilder("Shahed-136 / Geran-2 BWB Delta", "shahed.mtl", mats)
 
     b.set_group("body", (0.0, 0.0, 0.0))
@@ -329,7 +329,7 @@ def build_shahed() -> ObjBuilder:
         (-0.66, 0.0), (-0.56, 0.058), (-0.15, 0.072),
         ( 0.28, 0.062), (0.56, 0.036), (0.72, 0.0),
     ]
-    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse, segs=16, mat="shd_skin", smooth=True)
+    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse, segs=20, mat="shd_skin", smooth=True)
     # Multi-station continuous Blended-Wing-Body delta (straight leading-edge sweep, cropped tips!)
     bwb = [
         (0.03, 0.0,  0.54, -0.60, 0.095),
@@ -343,10 +343,13 @@ def build_shahed() -> ObjBuilder:
     for tx in (0.72, -0.72):
         b.add_fin((tx, 0.0, -0.52),  0.14, 0.19, 0.09, 0.012, sweep_z=-0.04, mat="shd_dark")
         b.add_fin((tx, 0.0, -0.52), -0.10, 0.17, 0.08, 0.012, sweep_z=-0.03, mat="shd_dark")
-    # Underside MD-550 4-cylinder boxer engine pod + twin cylinder head bumps
+    # Dorsal CRPA anti-jamming GPS puck + pitot tube + underside MD-550 boxer engine pod & twin exhausts
+    b.add_cylinder((0, 0.068, 0.10), (0, 0.088, 0.10), 0.042, 0.036, segs=18, mat="shd_dark")
+    b.add_cylinder((0, 0.0, 0.68), (0, 0.0, 0.80), 0.006, 0.004, segs=8, mat="shd_metal")
     b.add_beveled_box((0, -0.045, -0.46), (0.11, 0.055, 0.22), 0.014, mat="shd_dark")
     for sx in (-0.07, 0.07):
-        b.add_cylinder((0, -0.04, -0.50), (sx, -0.04, -0.50), 0.022, 0.020, segs=8, mat="shd_metal")
+        b.add_cylinder((0, -0.04, -0.50), (sx, -0.04, -0.50), 0.022, 0.020, segs=10, mat="shd_metal")
+        b.add_cylinder((sx * 0.75, -0.055, -0.52), (sx * 0.85, -0.085, -0.62), 0.011, 0.011, segs=8, mat="shd_dark")
 
     ppiv = (0.0, 0.0, -0.68)
     b.set_group("propeller", ppiv)
@@ -363,7 +366,7 @@ def build_shahed_131() -> ObjBuilder:
 
     b.set_group("body", (0.0, 0.0, 0.0))
     fuse = [(-0.52, 0.0), (-0.42, 0.052), (0.20, 0.058), (0.44, 0.032), (0.58, 0.0)]
-    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse, segs=16, mat="s131_skin", smooth=True)
+    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse, segs=20, mat="s131_skin", smooth=True)
     bwb = [
         (0.03, 0.0,  0.42, -0.48, 0.080),
         (0.14, 0.0,  0.24, -0.48, 0.048),
@@ -393,7 +396,7 @@ def build_jet_shahed() -> ObjBuilder:
     fuse = [
         (-0.68, 0.042), (-0.56, 0.066), (0.28, 0.068), (0.58, 0.038), (0.74, 0.0),
     ]
-    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse, segs=16, mat="jshd_skin", smooth=True)
+    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse, segs=20, mat="jshd_skin", smooth=True)
     bwb = [
         (0.04, 0.0,  0.54, -0.62, 0.092),
         (0.18, 0.0,  0.32, -0.62, 0.058),
@@ -413,8 +416,8 @@ def build_jet_shahed() -> ObjBuilder:
     for tx in (0.70, -0.70):
         b.add_fin((tx, 0.0, -0.53),  0.14, 0.19, 0.09, 0.012, sweep_z=-0.04, mat="jshd_dark")
         b.add_fin((tx, 0.0, -0.53), -0.09, 0.16, 0.08, 0.012, sweep_z=-0.03, mat="jshd_dark")
-    # Protruding stainless-steel TJ-100 turbojet nozzle tailcone
-    b.add_tube((0, 0.0, -0.64), (0, 0.0, -0.82), 0.058, 0.042, segs=16, mat="jshd_metal", inner_mat="jshd_dark")
+    b.add_cylinder((0, 0.0, 0.70), (0, 0.0, 0.82), 0.006, 0.004, segs=8, mat="jshd_metal")
+    b.add_exhaust_nozzle((0, 0.0, -0.82), (0, 0.0, 1), 0.058, 0.042, 0.18, segs=20, mat_outer="jshd_metal", mat_inner="jshd_dark")
 
     b.set_group("afterburner", (0, 0.0, -0.82))
     b.add_cylinder((0, 0.0, -0.82), (0, 0.0, -1.24), 0.044, 0.008, segs=12, mat="jshd_flash")
@@ -431,7 +434,7 @@ def build_harop() -> ObjBuilder:
     b.set_group("body", (0.0, 0.0, 0.0))
     # Characteristic long slender cylindrical fuselage with stepped hemispherical radome nose
     fuse = [(-0.48, 0.048), (-0.42, 0.062), (0.58, 0.062), (0.68, 0.044), (0.72, 0.0)]
-    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse, segs=16, mat="hrp_skin", smooth=True)
+    b.add_lathe((0, 0.0, 0.0), (0, 0, 1), fuse, segs=20, mat="hrp_skin", smooth=True)
     # Front protruding low-mounted canard control foreplanes
     b.add_wing((0.05, 0.0, 0.44), 0.24, 0.14, 0.07, 0.016, 0.008, sweep_z=-0.05, dihedral_y=0.0, side=1, mat="hrp_accent")
     b.add_wing((-0.05, 0.0, 0.44), 0.24, 0.14, 0.07, 0.016, 0.008, sweep_z=-0.05, dihedral_y=0.0, side=-1, mat="hrp_accent")
@@ -455,8 +458,7 @@ def build_harop() -> ObjBuilder:
 
     gpiv = (0.0, -0.048, 0.62)
     b.set_group("gimbal", gpiv)
-    b.add_sphere(gpiv, 0.048, segs=12, rings=8, mat="hrp_dark")
-    b.add_cylinder((0, -0.048, 0.65), (0, -0.048, 0.685), 0.026, 0.026, segs=10, mat="hrp_optic")
+    b.add_gimbal_turret(gpiv, 0.048, "hrp_dark", "hrp_metal", "hrp_optic")
 
     ppiv = (0.0, 0.0, -0.54)
     b.set_group("propeller", ppiv)
@@ -473,7 +475,7 @@ def build_bober() -> ObjBuilder:
 
     b.set_group("body", (0, 0, 0))
     fuse = [(-0.56, 0.0), (-0.48, 0.046), (0.34, 0.056), (0.60, 0.034), (0.72, 0.0)]
-    b.add_lathe((0, 0, 0), (0, 0, 1), fuse, segs=16, mat="bob_skin", smooth=True)
+    b.add_lathe((0, 0, 0), (0, 0, 1), fuse, segs=20, mat="bob_skin", smooth=True)
     # Forward trapezoidal canard foreplanes
     b.add_wing((0.04, 0.01, 0.42), 0.25, 0.11, 0.055, 0.015, 0.008, sweep_z=-0.04, dihedral_y=0.015, side=1, mat="bob_skin")
     b.add_wing((-0.04, 0.01, 0.42), 0.25, 0.11, 0.055, 0.015, 0.008, sweep_z=-0.04, dihedral_y=0.015, side=-1, mat="bob_skin")
@@ -504,7 +506,7 @@ def build_lyutyi() -> ObjBuilder:
     b.set_group("body", (0, 0, 0))
     # Chunky oval composite pod fuselage with nose EO camera cutout
     fuse = [(-0.42, 0.0), (-0.36, 0.062), (0.28, 0.072), (0.56, 0.048), (0.72, 0.0)]
-    b.add_lathe((0, 0.02, 0), (0, 0, 1), fuse, segs=16, mat="lyu_skin", smooth=True)
+    b.add_lathe((0, 0.02, 0), (0, 0, 1), fuse, segs=20, mat="lyu_skin", smooth=True)
     b.add_cylinder((0, 0.02, 0.65), (0, 0.02, 0.725), 0.024, 0.018, segs=10, mat="lyu_optic")
     # Signature AN-196 low-mounted long straight-leading/tapered wings
     lyu_w = [
@@ -574,8 +576,10 @@ def build_lancet() -> ObjBuilder:
     b.set_group("body", (0, 0, 0))
     # Hexagonal/beveled pencil fuselage + recessed optical glass nose cone
     fuse = [(-0.56, 0.0), (-0.50, 0.038), (0.36, 0.048), (0.50, 0.040), (0.59, 0.0)]
-    b.add_lathe((0, 0, 0), (0, 0, 1), fuse, segs=12, mat="lan_skin", smooth=False)
-    b.add_sphere((0, 0.0, 0.54), 0.036, segs=12, rings=6, mat="lan_optic")
+    b.add_lathe((0, 0, 0), (0, 0, 1), fuse, segs=16, mat="lan_skin", smooth=True)
+    b.add_tube((0, 0.0, 0.51), (0, 0.0, 0.55), 0.039, 0.031, segs=20, mat="lan_metal", inner_mat="lan_dark")
+    b.add_sphere((0, 0.0, 0.54), 0.035, segs=16, rings=8, mat="lan_optic")
+    b.add_cylinder((0, 0.048, 0.04), (0, 0.064, 0.04), 0.026, 0.022, segs=12, mat="lan_dark")
     # Equal/staggered tandem 45 deg cruciform X-wings (unmistakable Lancet silhouette!)
     for ang in (42.0, 138.0, 222.0, 318.0):
         b.add_fin((0.0, 0.0, 0.12), 0.37, 0.16, 0.075, 0.014, sweep_z=-0.04, tilt_x_deg=ang - 90.0, mat="lan_skin")
@@ -591,16 +595,16 @@ def build_lancet() -> ObjBuilder:
 # 26. AEROVIRONMENT SWITCHBLADE 600 (Tube-Launched Tandem Spring-Wing)
 # ==============================================================================
 def build_switchblade() -> ObjBuilder:
-    mats = _drone_mats("swb", "#4e5648", "#1e2226", "#e5a620")
+    mats = _drone_mats("swb", "#4e5648", "#1e2226", "#9c7c38")
     b = ObjBuilder("AeroVironment Switchblade 600", "switchblade.mtl", mats)
 
     b.set_group("body", (0, 0, 0))
     # Contoured ovoid body + raised upper avionics spine + stubby dual-lens EO gimbal nose + tail prop shroud
     fuse = [(-0.48, 0.0), (-0.42, 0.042), (0.38, 0.050), (0.49, 0.038), (0.55, 0.0)]
-    b.add_lathe((0, 0, 0), (0, 0, 1), fuse, segs=14, mat="swb_skin", smooth=True)
+    b.add_lathe((0, 0, 0), (0, 0, 1), fuse, segs=18, mat="swb_skin", smooth=True)
     b.add_beveled_box((0, 0.052, 0.04), (0.068, 0.038, 0.44), 0.012, mat="swb_dark")
     b.add_sphere((0, -0.015, 0.48), 0.036, segs=10, rings=6, mat="swb_optic")
-    b.add_tube((0, 0.0, -0.52), (0, 0.0, -0.45), 0.082, 0.072, segs=16, mat="swb_dark", inner_mat="swb_metal")
+    b.add_tube((0, 0.0, -0.52), (0, 0.0, -0.45), 0.082, 0.072, segs=20, mat="swb_dark", inner_mat="swb_metal")
 
     # Articulated folding tandem high/low spring wings (wing_left, wing_right, aft_left, aft_right)
     b.set_group("wing_left", (0.04, -0.01, 0.18))
@@ -627,7 +631,7 @@ def build_bayraktar() -> ObjBuilder:
 
     b.set_group("body", (0, 0, 0))
     fuse = [(-0.46, 0.0), (-0.40, 0.056), (0.36, 0.068), (0.64, 0.048), (0.78, 0.0)]
-    b.add_lathe((0, 0.02, 0), (0, 0, 1), fuse, segs=16, mat="tb2_skin", smooth=True)
+    b.add_lathe((0, 0.02, 0), (0, 0, 1), fuse, segs=20, mat="tb2_skin", smooth=True)
     # Signature TB2 blended bulbous SATCOM radome hump fairing
     b.add_sphere((0, 0.075, 0.38), 0.070, segs=14, rings=8, mat="tb2_skin", scale=(0.95, 0.72, 1.90))
     # Blended high-aspect wings tapering cleanly to tips
@@ -657,8 +661,7 @@ def build_bayraktar() -> ObjBuilder:
 
     gpiv = (0.0, -0.068, 0.44)
     b.set_group("gimbal", gpiv)
-    b.add_sphere(gpiv, 0.056, segs=12, rings=8, mat="tb2_dark")
-    b.add_cylinder((0, -0.068, 0.48), (0, -0.068, 0.52), 0.028, 0.028, segs=10, mat="tb2_optic")
+    b.add_gimbal_turret(gpiv, 0.056, "tb2_dark", "tb2_metal", "tb2_optic")
 
     ppiv = (0.0, 0.02, -0.48)
     b.set_group("propeller", ppiv)

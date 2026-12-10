@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "modern_warfare_core:warhead_blast",
+    "modern_warfare_core:thermobaric",
+    "modern_warfare_core:shaped_charge"
+  ]
+}

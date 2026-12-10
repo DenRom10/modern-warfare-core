@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "P P",
+    "RCR",
+    "III"
+  ],
+  "key": {
+    "P": { "item": "minecraft:piston" },
+    "R": { "item": "minecraft:redstone" },
+    "C": { "item": "minecraft:dispenser" },
+    "I": { "item": "minecraft:iron_ingot" }
+  },
+  "result": {
+    "item": "modern_warfare_core:tactical_uav_launcher",
+    "count": 1
+  }
+}

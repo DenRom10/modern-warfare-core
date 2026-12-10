@@ -115,10 +115,13 @@ public final class WarheadEffects {
             double coverFactor = type == WarheadType.SMOKE_SCREEN
                     ? 1.0D
                     : BallisticsOverpressure.computeCoverTransmission(level, origin, target, wrapsCorners);
+            if (coverFactor <= 0.0D && !(type.armorPiercing && dist <= 5.5D)) {
+                continue;
+            }
             float damage = Math.max(1.5F, (float) (maxDamage * falloff * coverFactor));
 
             if (type == WarheadType.SMOKE_SCREEN) {
-                target.hurt(level.damageSources().explosion(source, owner), Math.min(3.0F, damage));
+                target.hurt(ModDamageTypes.create(level, ModDamageTypes.WARHEAD_BLAST, source, owner), Math.min(3.0F, damage));
                 target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 220, 0, false, false));
                 target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 240, 1, false, false));
                 target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 180, 1, false, false));
@@ -129,14 +132,16 @@ public final class WarheadEffects {
                 // Shaped charge jet partially bypasses heavy armor & cover along core
                 float jetFactor = (float) Math.max(0.55D, coverFactor);
                 float apDamage = Math.max(2.0F, (float) (maxDamage * falloff * jetFactor));
-                target.hurt(level.damageSources().explosion(source, owner), apDamage * 0.65F);
+                target.hurt(ModDamageTypes.create(level, ModDamageTypes.WARHEAD_BLAST, source, owner), apDamage * 0.65F);
                 if (target.isAlive()) {
                     target.invulnerableTime = 0;
-                    target.hurt(level.damageSources().magic(), apDamage * 0.45F);
+                    target.hurt(ModDamageTypes.create(level, ModDamageTypes.SHAPED_CHARGE, source, owner), apDamage * 0.45F);
                 }
                 BallisticsOverpressure.applyBlastImpulse(target, origin, damageRadius, 0.95D * kineticMult, jetFactor);
             } else {
-                target.hurt(level.damageSources().explosion(source, owner), damage);
+                var dmgKey = type == WarheadType.THERMOBARIC ? ModDamageTypes.THERMOBARIC
+                        : (type == WarheadType.FRAGMENTATION ? ModDamageTypes.SHRAPNEL : ModDamageTypes.WARHEAD_BLAST);
+                target.hurt(ModDamageTypes.create(level, dmgKey, source, owner), damage);
                 if (type == WarheadType.THERMOBARIC) {
                     double impulseStrength = (enclosedSpace ? 2.25D : 1.45D) * Math.min(1.4D, kineticMult);
                     BallisticsOverpressure.applyBlastImpulse(target, origin, damageRadius, impulseStrength, coverFactor);
@@ -154,7 +159,8 @@ public final class WarheadEffects {
         }
 
         // Shaped-charge armor-piercing core breach + directional spalling jet along impact velocity
-        if (type.armorPiercing) {
+        boolean allowBlockBreak = ModConfig.COMMON.allowBlockDestruction.get();
+        if (type.armorPiercing && allowBlockBreak) {
             int breachRadius = platformBaseBlast >= 7.0F ? 2 : 1;
             float maxHardness = kineticMult >= 1.3F ? 75.0F : 60.0F;
             for (BlockPos pos : BlockPos.betweenClosed(
@@ -173,7 +179,7 @@ public final class WarheadEffects {
                 BallisticsOverpressure.breachDirectionalCone(level, owner, origin, impactVelocity, jetDepth, maxHardness);
             }
             level.sendParticles(ParticleTypes.FLAME, x, y, z, lowPower ? 10 : 24, 0.45D, 0.45D, 0.45D, 0.14D);
-        } else if (kineticMult >= 1.45F && platformBaseBlast >= 7.5F && impactVelocity != null
+        } else if (allowBlockBreak && kineticMult >= 1.45F && platformBaseBlast >= 7.5F && impactVelocity != null
                 && type == WarheadType.HIGH_EXPLOSIVE) {
             // High-Mach kinetic bunker-buster penetration crater extension (ballistic/hypersonic/KAB)
             BallisticsOverpressure.breachDirectionalCone(level, owner, origin, impactVelocity, 3, 52.0F);
@@ -322,6 +328,9 @@ public final class WarheadEffects {
             CombatVfx.spawnWarheadDetonation(level, x, y, z, finalBlast, type == WarheadType.THERMOBARIC, underwater);
         }
 
+        if (!allowBlockBreak) {
+            interaction = Level.ExplosionInteraction.NONE;
+        }
         level.explode(source, x, y, z, finalBlast, interaction);
     }
 }

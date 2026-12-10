@@ -15,6 +15,8 @@
     "modern_warfare_core:howitzer",
     "modern_warfare_core:air_raid_siren",
     "modern_warfare_core:reinforced_concrete",
-    "modern_warfare_core:bunker_door"
+    "modern_warfare_core:bunker_door",
+    "modern_warfare_core:himars_launcher",
+    "modern_warfare_core:tactical_uav_launcher"
   ]
 }

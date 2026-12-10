@@ -1,0 +1,33 @@
+{
+  "parent": "modern_warfare_core:root",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:ew_jammer"
+    },
+    "title": {
+      "translate": "advancement.modern_warfare_core.electronic_warfare.title"
+    },
+    "description": {
+      "translate": "advancement.modern_warfare_core.electronic_warfare.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_ew": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:ew_jammer",
+              "modern_warfare_core:ew_rifle",
+              "modern_warfare_core:ew_backpack"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

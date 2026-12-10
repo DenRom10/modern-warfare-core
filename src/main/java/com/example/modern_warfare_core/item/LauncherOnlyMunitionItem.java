@@ -5,8 +5,10 @@ import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntit
 import com.example.modern_warfare_core.block.BallisticMissileLauncherBlock;
 import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.CruiseMissileLauncherBlock;
+import com.example.modern_warfare_core.block.HimarsLauncherBlock;
 import com.example.modern_warfare_core.block.MissileDepotBlock;
 import com.example.modern_warfare_core.block.ShahedLauncherBlock;
+import com.example.modern_warfare_core.block.TacticalUavLauncherBlock;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
@@ -41,9 +43,17 @@ public class LauncherOnlyMunitionItem extends Item {
                 "message.modern_warfare_core.launcher_only_ballistic",
                 "tooltip.modern_warfare_core.requires_launcher.ballistic"
         ),
+        HIMARS(
+                "message.modern_warfare_core.launcher_only_himars",
+                "tooltip.modern_warfare_core.requires_launcher.himars"
+        ),
         UAV_CATAPULT(
                 "message.modern_warfare_core.launcher_only_catapult",
                 "tooltip.modern_warfare_core.requires_launcher.catapult"
+        ),
+        TACTICAL_UAV(
+                "message.modern_warfare_core.launcher_only_tactical_uav",
+                "tooltip.modern_warfare_core.requires_launcher.tactical_uav"
         ),
         CRUISE_OR_CATAPULT(
                 "message.modern_warfare_core.launcher_only_cruise_or_catapult",
@@ -70,7 +80,9 @@ public class LauncherOnlyMunitionItem extends Item {
             return switch (this) {
                 case CRUISE -> block instanceof CruiseMissileLauncherBlock;
                 case BALLISTIC -> block instanceof BallisticMissileLauncherBlock;
+                case HIMARS -> block instanceof HimarsLauncherBlock;
                 case UAV_CATAPULT -> block instanceof ShahedLauncherBlock;
+                case TACTICAL_UAV -> block instanceof TacticalUavLauncherBlock;
                 case CRUISE_OR_CATAPULT -> block instanceof CruiseMissileLauncherBlock || block instanceof ShahedLauncherBlock;
             };
         }

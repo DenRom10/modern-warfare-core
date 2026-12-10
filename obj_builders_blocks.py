@@ -8,20 +8,20 @@ from typing import Dict
 from generate_obj_models import MaterialDef, ObjBuilder, hex_rgb
 
 
-def _military_mats(prefix: str, primary_hex: str = "#4b5a3c", dark_hex: str = "#22292d") -> list[MaterialDef]:
+def _military_mats(prefix: str, primary_hex: str = "#3d4833", dark_hex: str = "#1c2226") -> list[MaterialDef]:
     return [
-        MaterialDef(f"{prefix}_armor", hex_rgb(primary_hex), roughness=0.58, metalness=0.18),
-        MaterialDef(f"{prefix}_armor_dark", hex_rgb("#35402b"), roughness=0.62, metalness=0.20),
-        MaterialDef(f"{prefix}_steel", hex_rgb("#4d5964"), roughness=0.45, metalness=0.65),
-        MaterialDef(f"{prefix}_dark", hex_rgb(dark_hex), roughness=0.48, metalness=0.68),
-        MaterialDef(f"{prefix}_gunmetal", hex_rgb("#1c2227"), roughness=0.28, metalness=0.88),
-        MaterialDef(f"{prefix}_chrome", hex_rgb("#cfd8e0"), roughness=0.16, metalness=0.95),
-        MaterialDef(f"{prefix}_brass", hex_rgb("#c49d45"), roughness=0.34, metalness=0.82),
-        MaterialDef(f"{prefix}_white", hex_rgb("#e2e7ec"), roughness=0.40, metalness=0.08),
-        MaterialDef(f"{prefix}_tan", hex_rgb("#bfa982"), roughness=0.68, metalness=0.08),
-        MaterialDef(f"{prefix}_hazard", hex_rgb("#dfa11f"), roughness=0.44, metalness=0.12),
-        MaterialDef(f"{prefix}_optic", hex_rgb("#0d2c44"), roughness=0.06, metalness=0.35),
-        MaterialDef(f"{prefix}_beacon", hex_rgb("#2ee87a"), roughness=0.20, metalness=0.05, emissive=hex_rgb("#1fc964")),
+        MaterialDef(f"{prefix}_armor", hex_rgb(primary_hex), roughness=0.74, metalness=0.14),
+        MaterialDef(f"{prefix}_armor_dark", hex_rgb("#2c3424"), roughness=0.78, metalness=0.16),
+        MaterialDef(f"{prefix}_steel", hex_rgb("#424c55"), roughness=0.52, metalness=0.65),
+        MaterialDef(f"{prefix}_dark", hex_rgb(dark_hex), roughness=0.56, metalness=0.64),
+        MaterialDef(f"{prefix}_gunmetal", hex_rgb("#181d22"), roughness=0.36, metalness=0.86),
+        MaterialDef(f"{prefix}_chrome", hex_rgb("#a8b2bc"), roughness=0.24, metalness=0.92),
+        MaterialDef(f"{prefix}_brass", hex_rgb("#967938"), roughness=0.42, metalness=0.78),
+        MaterialDef(f"{prefix}_white", hex_rgb("#aeb5bc"), roughness=0.62, metalness=0.08),
+        MaterialDef(f"{prefix}_tan", hex_rgb("#9c8c6f"), roughness=0.76, metalness=0.06),
+        MaterialDef(f"{prefix}_hazard", hex_rgb("#9e7628"), roughness=0.64, metalness=0.10),
+        MaterialDef(f"{prefix}_optic", hex_rgb("#082033"), roughness=0.08, metalness=0.35),
+        MaterialDef(f"{prefix}_beacon", hex_rgb("#26b862"), roughness=0.25, metalness=0.05, emissive=hex_rgb("#1aa352")),
         MaterialDef(f"{prefix}_flash", hex_rgb("#ffd15c"), roughness=0.10, metalness=0.00, emissive=hex_rgb("#ff9820"), opacity=0.92),
     ]
 
@@ -30,7 +30,7 @@ def _military_mats(prefix: str, primary_hex: str = "#4b5a3c", dark_hex: str = "#
 # 5. AN/TWQ-1 AVENGER SHORAD TURRET (Twin 4-Round Stinger SVML Pods + Cab)
 # ==============================================================================
 def build_air_defense_turret() -> ObjBuilder:
-    mats = _military_mats("adt", "#48563c", "#1d2328")
+    mats = _military_mats("adt", "#3d4833", "#1d2328")
     b = ObjBuilder("AN/TWQ-1 Avenger SHORAD System", "air_defense_turret.mtl", mats)
 
     # Pedestal ring + outrigger pad mounting base (flush at y = 0)
@@ -49,7 +49,7 @@ def build_air_defense_turret() -> ObjBuilder:
     b.add_box((0, 0.57, 0.215), (0.22, 0.16, 0.03), mat="adt_optic", rx=16.0)
     b.add_beveled_box((0, 0.48, -0.34), (0.44, 0.26, 0.18), 0.025, mat="adt_armor_dark")
     # Heavy horizontal yoke shaft carrying left & right SVML Stinger pods
-    b.add_cylinder((-0.50, 0.58, 0.02), (0.50, 0.58, 0.02), 0.058, 0.058, segs=14, mat="adt_steel")
+    b.add_cylinder((-0.50, 0.58, 0.02), (0.50, 0.58, 0.02), 0.058, 0.058, segs=18, mat="adt_steel")
     for sx in (-0.23, 0.23):
         b.add_beveled_box((sx, 0.48, 0.02), (0.09, 0.28, 0.26), 0.02, mat="adt_armor")
         b.add_cylinder((sx - 0.06, 0.58, 0.02), (sx + 0.06, 0.58, 0.02), 0.072, 0.072, segs=12, mat="adt_chrome")
@@ -116,7 +116,7 @@ def build_flak_turret() -> ObjBuilder:
     b.add_tapered_prism((0, 0.14, 0.02), (0.76, 0.92), (0, 0.54, -0.02), (0.62, 0.74), mat="flak_armor", bevel=0.05)
     # Commander & gunner roof hatches + periscope optic blocks
     for hx in (-0.17, 0.17):
-        b.add_cylinder((hx, 0.54, 0.10), (hx, 0.58, 0.10), 0.105, 0.10, segs=14, mat="flak_armor_dark")
+        b.add_cylinder((hx, 0.54, 0.10), (hx, 0.58, 0.10), 0.105, 0.10, segs=18, mat="flak_armor_dark")
         b.add_beveled_box((hx, 0.58, 0.24), (0.08, 0.06, 0.08), 0.01, mat="flak_optic")
     # 4-tube Wegmann smoke grenade dischargers on forward turret cheeks
     for sx in (-1.0, 1.0):
@@ -127,7 +127,7 @@ def build_flak_turret() -> ObjBuilder:
     # Heavy out-slung side gun-mount housings
     for sx in (-0.43, 0.43):
         b.add_beveled_box((sx, 0.40, 0.02), (0.16, 0.32, 0.36), 0.03, mat="flak_armor")
-        b.add_cylinder((sx - 0.09, 0.42, 0.02), (sx + 0.09, 0.42, 0.02), 0.075, 0.075, segs=14, mat="flak_steel")
+        b.add_cylinder((sx - 0.09, 0.42, 0.02), (sx + 0.09, 0.42, 0.02), 0.075, 0.075, segs=18, mat="flak_steel")
     # Front articulating Ku-band tracking radar arm + concave dish & nose radome
     b.add_beveled_box((0, 0.42, 0.40), (0.14, 0.16, 0.18), 0.02, mat="flak_steel")
     b.add_parabolic_dish((0, 0.42, 0.50), (0, 0, -1), 0.14, 0.06, 0.022, segs=16, front_mat="flak_white", back_mat="flak_dark")
@@ -136,7 +136,7 @@ def build_flak_turret() -> ObjBuilder:
     # Elevating transverse trunnion cross-shaft
     gun_piv = (0.0, 0.42, 0.02)
     b.set_group("gun_cradle", gun_piv)
-    b.add_cylinder((-0.55, 0.42, 0.02), (0.55, 0.42, 0.02), 0.062, 0.062, segs=14, mat="flak_steel")
+    b.add_cylinder((-0.55, 0.42, 0.02), (0.55, 0.42, 0.02), 0.062, 0.062, segs=18, mat="flak_steel")
     b.add_beveled_box((0, 0.42, 0.02), (0.98, 0.11, 0.15), 0.02, mat="flak_dark")
 
     # Separate external armored Oerlikon 35mm KDA cannon assemblies (left_barrel & right_barrel)
@@ -148,14 +148,14 @@ def build_flak_turret() -> ObjBuilder:
         # Ejection chute louver
         b.add_box((bx + (0.09 if bx > 0 else -0.09), 0.42, -0.04), (0.02, 0.09, 0.16), mat="flak_brass")
         # Fluted cooling jacket + tapered 90-caliber 35mm barrel
-        b.add_cylinder((bx, 0.42, 0.26), (bx, 0.42, 0.68), 0.058, 0.049, segs=14, mat="flak_gunmetal")
-        b.add_cylinder((bx, 0.42, 0.68), (bx, 0.42, 1.32), 0.042, 0.036, segs=14, mat="flak_gunmetal")
+        b.add_cylinder((bx, 0.42, 0.26), (bx, 0.42, 0.68), 0.058, 0.049, segs=18, mat="flak_gunmetal")
+        b.add_cylinder((bx, 0.42, 0.68), (bx, 0.42, 1.32), 0.042, 0.036, segs=18, mat="flak_gunmetal")
         # Dual Oerlikon barrel clamping rings
         for cz in (0.72, 1.24):
-            b.add_cylinder((bx, 0.42, cz), (bx, 0.42, cz + 0.055), 0.050, 0.050, segs=14, mat="flak_steel")
+            b.add_cylinder((bx, 0.42, cz), (bx, 0.42, cz + 0.055), 0.050, 0.050, segs=18, mat="flak_steel")
         # Gepard 1A2 AHEAD muzzle velocity measuring coil unit + flash hider
         b.add_beveled_box((bx, 0.47, 1.36), (0.062, 0.055, 0.13), 0.01, mat="flak_steel")
-        b.add_tube((bx, 0.42, 1.30), (bx, 0.42, 1.48), 0.052, 0.026, segs=14, mat="flak_chrome", inner_mat="flak_gunmetal")
+        b.add_tube((bx, 0.42, 1.30), (bx, 0.42, 1.48), 0.052, 0.026, segs=18, mat="flak_chrome", inner_mat="flak_gunmetal")
 
     # Rotating rear S-band parabolic search radar bar (curved trough mesh bar!)
     radar_piv = (0.0, 0.56, -0.48)
@@ -242,11 +242,11 @@ def build_howitzer() -> ObjBuilder:
 
     b.set_group("turret", (0.0, 0.0, 0.0))
     # Lower cast-titanium firing pedestal + wheel axle beam
-    b.add_cylinder((0, 0.095, 0), (0, 0.26, 0), 0.27, 0.24, segs=16, mat="how_armor")
+    b.add_cylinder((0, 0.095, 0), (0, 0.26, 0), 0.27, 0.24, segs=20, mat="how_armor")
     b.add_cylinder((-0.64, 0.28, 0.12), (0.64, 0.28, 0.12), 0.048, 0.048, segs=12, mat="how_steel")
     for wx in (-0.64, 0.64):
         b.add_tube((wx - 0.075, 0.28, 0.12), (wx + 0.075, 0.28, 0.12), 0.28, 0.15, segs=20, mat="how_dark", inner_mat="how_gunmetal")
-        b.add_cylinder((wx - 0.06, 0.28, 0.12), (wx + 0.06, 0.28, 0.12), 0.15, 0.15, segs=14, mat="how_armor")
+        b.add_cylinder((wx - 0.06, 0.28, 0.12), (wx + 0.06, 0.28, 0.12), 0.15, 0.15, segs=18, mat="how_armor")
         # Lug bolts around wheel hubs
         b.add_bolt_ring((wx + (0.065 if wx > 0 else -0.065), 0.28, 0.12), (1 if wx > 0 else -1, 0, 0), 0.11, 6, 0.012, 0.012, "how_chrome")
     # Tall contoured titanium trunnion cheeks
@@ -280,15 +280,15 @@ def build_howitzer() -> ObjBuilder:
     b.set_group("barrel", piv)
     b.add_cylinder((0, 0.66, 0.0), (0, 0.66, 0.56), 0.098, 0.085, segs=18, mat="how_armor_dark")
     b.add_cylinder((0, 0.66, 0.56), (0, 0.66, 2.08), 0.074, 0.062, segs=18, mat="how_gunmetal")
-    b.add_cylinder((0, 0.66, 1.48), (0, 0.66, 1.57), 0.084, 0.084, segs=16, mat="how_steel")
+    b.add_cylinder((0, 0.66, 1.48), (0, 0.66, 1.57), 0.084, 0.084, segs=20, mat="how_steel")
     # Characteristic M777 double-baffle muzzle brake plates (front & back baffles with open center vent!)
-    b.add_tube((0, 0.66, 2.06), (0, 0.66, 2.38), 0.078, 0.046, segs=16, mat="how_gunmetal", inner_mat="how_dark")
+    b.add_tube((0, 0.66, 2.06), (0, 0.66, 2.38), 0.078, 0.046, segs=20, mat="how_gunmetal", inner_mat="how_dark")
     b.add_beveled_box((0, 0.66, 2.13), (0.24, 0.17, 0.06), 0.015, mat="how_gunmetal")
     b.add_beveled_box((0, 0.66, 2.24), (0.24, 0.17, 0.055), 0.015, mat="how_gunmetal")
     b.add_beveled_box((0, 0.66, 2.34), (0.22, 0.16, 0.05), 0.015, mat="how_steel")
 
     b.set_group("muzzle_flash", piv)
-    b.add_cylinder((0, 0.66, 2.37), (0, 0.66, 3.08), 0.24, 0.03, segs=14, mat="how_flash")
+    b.add_cylinder((0, 0.66, 2.37), (0, 0.66, 3.08), 0.24, 0.03, segs=18, mat="how_flash")
     return b
 
 
@@ -337,7 +337,7 @@ def build_cruise_launcher() -> ObjBuilder:
         # Longitudinal stiffening flutes along TPK-360 canister walls
         b.add_box((px, py + 0.132, 0.0), (0.14, 0.015, 1.44), mat="crl_armor_dark")
         b.add_box((px, py, front_z - 0.015), (0.28, 0.18, 0.03), mat="crl_dark")
-        b.add_tube((px, py, rear_z - 0.055), (px, py, rear_z + 0.01), 0.105, 0.075, segs=14, mat="crl_steel", inner_mat="crl_dark")
+        b.add_tube((px, py, rear_z - 0.055), (px, py, rear_z + 0.01), 0.105, 0.075, segs=18, mat="crl_steel", inner_mat="crl_dark")
     # Heavy welded structural clamp frames tying the 4 canisters together
     for cz in (-0.42, 0.02, 0.46):
         b.add_beveled_box((0, 0.83, cz), (0.96, 0.60, 0.10), 0.02, mat="crl_steel")
@@ -348,14 +348,14 @@ def build_cruise_launcher() -> ObjBuilder:
         b.set_group(f"hatch_{i}", (px, py + 0.12, front_z + 0.02))
         b.add_beveled_box((px, py, front_z + 0.028), (0.32, 0.22, 0.032), 0.01, mat="crl_armor_dark")
         b.set_group(f"missile_{i}", rack_piv)
-        b.add_lathe((px, py, front_z - 0.24), (0, 0, 1), cone, segs=14, mat="crl_white", smooth=True)
-        b.add_cylinder((px, py, front_z - 0.06), (px, py, front_z - 0.03), 0.078, 0.078, segs=14, mat="crl_hazard", cap0=False, cap1=False)
+        b.add_lathe((px, py, front_z - 0.24), (0, 0, 1), cone, segs=18, mat="crl_white", smooth=True)
+        b.add_cylinder((px, py, front_z - 0.06), (px, py, front_z - 0.03), 0.078, 0.078, segs=18, mat="crl_hazard", cap0=False, cap1=False)
 
     b.set_group("beacon", (0.0, 0.0, 0.0))
     b.add_sphere((-0.48, 0.58, -0.46), 0.036, segs=10, rings=6, mat="crl_beacon")
 
     b.set_group("exhaust_flash", rack_piv)
-    b.add_cylinder((0, 0.83, rear_z - 0.05), (0, 0.83, rear_z - 0.95), 0.30, 0.04, segs=16, mat="crl_flash")
+    b.add_cylinder((0, 0.83, rear_z - 0.05), (0, 0.83, rear_z - 0.95), 0.30, 0.04, segs=20, mat="crl_flash")
     return b
 
 
@@ -412,19 +412,19 @@ def build_ballistic_launcher() -> ObjBuilder:
     sleek_prof = [(0.0, 0.135), (1.16, 0.135), (1.38, 0.115), (1.60, 0.048), (1.78, 0.0)]
     for i, px in enumerate(tube_xs):
         b.set_group(f"cap_{i}", (px, 1.16, tz1 + 0.03))
-        b.add_cylinder((px, 0.94, tz1 + 0.015), (px, 0.94, tz1 + 0.055), 0.235, 0.195, segs=16, mat="bal_armor_dark")
+        b.add_cylinder((px, 0.94, tz1 + 0.015), (px, 0.94, tz1 + 0.055), 0.235, 0.195, segs=20, mat="bal_armor_dark")
 
         b.set_group(f"missile_{i}", erect_piv)
-        b.add_lathe((px, 0.94, tz0 + 0.02), (0, 0, 1), bal_prof, segs=16, mat="bal_armor", smooth=True)
+        b.add_lathe((px, 0.94, tz0 + 0.02), (0, 0, 1), bal_prof, segs=20, mat="bal_armor", smooth=True)
         # Dorsal umbilical cable raceway along missile spine
         b.add_box((px, 1.11, 0.0), (0.045, 0.03, 1.15), mat="bal_steel")
-        b.add_cylinder((px, 0.94, tz1 - 0.22), (px, 0.94, tz1 - 0.16), 0.167, 0.167, segs=16, mat="bal_hazard", cap0=False, cap1=False)
+        b.add_cylinder((px, 0.94, tz1 - 0.22), (px, 0.94, tz1 - 0.16), 0.167, 0.167, segs=20, mat="bal_hazard", cap0=False, cap1=False)
         for ang in (45.0, 135.0, 225.0, 315.0):
             b.add_fin((px, 0.94, tz0 + 0.14), 0.21, 0.20, 0.09, 0.014, sweep_z=-0.05, tilt_x_deg=ang - 90.0, mat="bal_dark")
 
         b.set_group(f"sleek_{i}", erect_piv)
-        b.add_lathe((px, 0.94, tz0 + 0.02), (0, 0, 1), sleek_prof, segs=16, mat="bal_dark", smooth=True)
-        b.add_cylinder((px, 0.94, tz1 - 0.18), (px, 0.94, tz1 - 0.12), 0.122, 0.122, segs=16, mat="bal_chrome", cap0=False, cap1=False)
+        b.add_lathe((px, 0.94, tz0 + 0.02), (0, 0, 1), sleek_prof, segs=20, mat="bal_dark", smooth=True)
+        b.add_cylinder((px, 0.94, tz1 - 0.18), (px, 0.94, tz1 - 0.12), 0.122, 0.122, segs=20, mat="bal_chrome", cap0=False, cap1=False)
         for ang in (45.0, 135.0, 225.0, 315.0):
             b.add_fin((px, 0.94, tz0 + 0.14), 0.19, 0.18, 0.08, 0.012, sweep_z=-0.05, tilt_x_deg=ang - 90.0, mat="bal_steel")
 
@@ -433,7 +433,7 @@ def build_ballistic_launcher() -> ObjBuilder:
         b.add_sphere((sx, 0.72, -0.60), 0.038, segs=10, rings=6, mat="bal_beacon")
 
     b.set_group("exhaust_flash", erect_piv)
-    b.add_cylinder((0, 0.94, tz0 - 0.05), (0, 0.94, tz0 - 1.15), 0.38, 0.04, segs=16, mat="bal_flash")
+    b.add_cylinder((0, 0.94, tz0 - 0.05), (0, 0.94, tz0 - 1.15), 0.38, 0.04, segs=20, mat="bal_flash")
     return b
 
 
@@ -494,7 +494,7 @@ def build_shahed_launcher() -> ObjBuilder:
     b.add_sphere((-0.36, 0.56, -0.42), 0.035, segs=10, rings=6, mat="shl_beacon")
 
     b.set_group("exhaust_flash", rack_piv)
-    b.add_cylinder((0, 0.72, -0.66), (0, 0.72, -1.40), 0.28, 0.03, segs=14, mat="shl_flash")
+    b.add_cylinder((0, 0.72, -0.66), (0, 0.72, -1.40), 0.28, 0.03, segs=18, mat="shl_flash")
     return b
 
 

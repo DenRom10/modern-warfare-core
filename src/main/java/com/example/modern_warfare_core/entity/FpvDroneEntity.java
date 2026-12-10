@@ -3,6 +3,7 @@ package com.example.modern_warfare_core.entity;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AntiDroneNetBlock;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
@@ -373,13 +374,29 @@ public class FpvDroneEntity extends Entity {
         }
         this.health -= amount;
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.35F, 1.8F);
+                ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.55F, 1.50F);
+
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, null, this.getDeltaMovement());
+        if (eval.immediateAirburst()) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            explode(true);
+            return true;
+        }
+
         if (this.health <= 0.0F) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (isArmed()) {
                 explode(true);
             } else {
                 destroyByIntercept();
             }
+        } else {
+            if (eval.causesTumble() || eval.zone() == BallisticHitEngine.HitZone.WING_AERODYNAMIC) {
+                disconnectPilot("message.modern_warfare_core.drone_prop_destroyed");
+                this.setDeltaMovement(this.getDeltaMovement().scale(0.75D).add(0.0D, -0.09D, 0.0D));
+                this.setXRot(65.0F);
+            }
+            BallisticHitEngine.notifyAttacker(source, eval, this, false);
         }
         return true;
     }

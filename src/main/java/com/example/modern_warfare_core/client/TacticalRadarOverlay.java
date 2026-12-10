@@ -52,7 +52,7 @@ public class TacticalRadarOverlay implements IGuiOverlay {
 
         long now = System.currentTimeMillis();
         if (now >= nextRefresh) {
-            int ticks = ModConfig.COMMON.radarRefreshTicks.get();
+            int ticks = ModConfig.CLIENT.radarRefreshTicks.get();
             if (ModConfig.COMMON.lowPowerMode.get()) {
                 ticks *= 2;
             }
@@ -82,7 +82,7 @@ public class TacticalRadarOverlay implements IGuiOverlay {
             seenStrategicThreats.addAll(currentStrategic);
             hostileStrategicActive = !currentStrategic.isEmpty();
 
-            if (newHostileStrategic && ModConfig.COMMON.radarAlarmEnabled.get()
+            if (newHostileStrategic && ModConfig.CLIENT.radarAlarmEnabled.get()
                     && (now - lastSirenTime) >= SIREN_COOLDOWN_MS) {
                 lastSirenTime = now;
                 minecraft.player.playSound(ModSounds.AIR_RAID_SIREN.get(), 0.75F, 1.0F);

@@ -1,0 +1,32 @@
+{
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:target_designator"
+    },
+    "title": {
+      "translate": "advancement.modern_warfare_core.root.title"
+    },
+    "description": {
+      "translate": "advancement.modern_warfare_core.root.desc"
+    },
+    "background": "minecraft:textures/block/deepslate_tiles.png",
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "has_designator": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:target_designator"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

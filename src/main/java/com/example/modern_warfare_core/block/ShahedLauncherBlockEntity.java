@@ -42,9 +42,9 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 
 /**
- * 4-rail dual-tier pneumatic catapult rack supporting all UAVs, FPVs, and missile-drones:
- * Shahed-136/131, Jet Shahed-238, Bober, Lyutyi, Harop, Gerbera, Lancet-3,
- * Switchblade 600, Bayraktar TB2, Palianytsia, Trembita, Recon UAV, Radio & Fiber-Optic FPV.
+ * 4-rail dual-tier strategic pneumatic catapult rack for long-range OWA UAVs and jet missile-drones:
+ * Shahed-136, Shahed-131, Jet Shahed-238, UJ-26 Bober, AN-196 Lyutyi, IAI Harop, Gerbera,
+ * Palianytsia, and Trembita.
  */
 public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEntity {
     public ShahedLauncherBlockEntity(BlockPos pos, BlockState state) {
@@ -101,22 +101,13 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
     @Override
     protected byte resolveSlotType(ItemStack stack) {
         Item item = stack.getItem();
-        if (item instanceof LancetItem) return SLOT_SECONDARY;
         if (item instanceof JetShahedItem) return SLOT_JET_SHAHED;
         if (item instanceof BoberItem) return SLOT_BOBER;
         if (item instanceof GerberaItem) return SLOT_GERBERA;
-        if (item instanceof ReconDroneItem) return SLOT_RECON;
         if (item instanceof LyutyiItem) return SLOT_LYUTYI;
         if (item instanceof Shahed131Item) return SLOT_SHAHED_131;
         if (item instanceof HaropItem) return SLOT_HAROP;
         if (item instanceof ShahedItem) return SLOT_PRIMARY;
-        if (item instanceof FpvDroneItem fpv) {
-            if (fpv.isInterceptor()) return SLOT_INTERCEPTOR_FPV;
-            return fpv.isFiberOptic() ? SLOT_FIBER_FPV : SLOT_FPV;
-        }
-        if (item == ModernWarfareCore.VAMPIRE_BOMBER_ITEM.get()) return SLOT_VAMPIRE;
-        if (item == ModernWarfareCore.SWITCHBLADE_DRONE_ITEM.get()) return SLOT_SWITCHBLADE;
-        if (item == ModernWarfareCore.BAYRAKTAR_DRONE_ITEM.get()) return SLOT_BAYRAKTAR;
         if (item == ModernWarfareCore.PALIANYTSIA_MISSILE_ITEM.get()) return SLOT_PALIANYTSIA;
         if (item == ModernWarfareCore.TREMBITA_MISSILE_ITEM.get()) return SLOT_TREMBITA;
         return SLOT_EMPTY;
@@ -213,7 +204,7 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
 
     @Override
     protected SoundEvent getLaunchSound() {
-        return ModSounds.MISSILE_LAUNCH.get();
+        return ModSounds.CATAPULT_LAUNCH.get();
     }
 
     @Override

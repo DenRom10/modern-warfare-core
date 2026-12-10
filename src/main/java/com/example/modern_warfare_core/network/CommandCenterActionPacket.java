@@ -295,6 +295,7 @@ public class CommandCenterActionPacket {
                     int total = 0;
                     for (BlockPos pos : TacticalNetworkManager.getNodesInRadius(
                             level, msg.centerPos, CommandCenterBlock.COMMAND_RADIUS, TacticalNetworkManager.NodeType.DEPOT)) {
+                        if (!level.isLoaded(pos)) continue;
                         BlockEntity be = level.getBlockEntity(pos);
                         if (be instanceof MissileDepotBlockEntity depot) {
                             total += depot.resupplyNearbyLaunchers(true);
@@ -324,6 +325,10 @@ public class CommandCenterActionPacket {
                     }
                 }
                 case SYNC_RECON_TARGET -> {
+                    if (msg.targetPos.getY() < level.getMinBuildHeight() || msg.targetPos.getY() > level.getMaxBuildHeight()
+                            || msg.targetPos.distSqr(msg.centerPos) > 4096.0D * 4096.0D) {
+                        break;
+                    }
                     int updated = 0;
                     for (Map.Entry<BlockPos, TacticalNetworkManager.NodeType> entry :
                             TacticalNetworkManager.getAllNodesInRadius(level, msg.centerPos, CommandCenterBlock.COMMAND_RADIUS)) {

@@ -1,0 +1,32 @@
+{
+  "parent": "modern_warfare_core:root",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:fpv_drone"
+    },
+    "title": {
+      "translate": "advancement.modern_warfare_core.fpv_operator.title"
+    },
+    "description": {
+      "translate": "advancement.modern_warfare_core.fpv_operator.desc"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_fpv": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:fpv_drone",
+              "modern_warfare_core:fiber_fpv_drone"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

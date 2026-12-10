@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadItem;
@@ -367,7 +368,22 @@ public class VampireBomberEntity extends Entity {
         this.health -= amount;
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.5F, 1.25F);
+
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, null, this.getDeltaMovement());
+        if (eval.immediateAirburst()) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            if (this.level() instanceof ServerLevel sl) {
+                disconnectPilot("message.modern_warfare_core.drone_destroyed");
+                Entity owner = getOwnerUUID() != null ? sl.getPlayerByUUID(getOwnerUUID()) : null;
+                WarheadEffects.detonate(sl, this, owner, this.getX(), this.getY(), this.getZ(),
+                        getWarheadType(), 4.5F, 28.0F);
+                this.discard();
+            }
+            return true;
+        }
+
         if (this.health <= 0.0F) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (getBombsRemaining() > 0 && this.level() instanceof ServerLevel sl) {
                 disconnectPilot("message.modern_warfare_core.drone_destroyed");
                 Entity owner = getOwnerUUID() != null ? sl.getPlayerByUUID(getOwnerUUID()) : null;
@@ -377,6 +393,11 @@ public class VampireBomberEntity extends Entity {
             } else {
                 destroyByIntercept();
             }
+        } else {
+            if (eval.causesTumble() || eval.zone() == BallisticHitEngine.HitZone.WING_AERODYNAMIC) {
+                this.setDeltaMovement(this.getDeltaMovement().scale(0.85D).add(0.0D, -0.06D, 0.0D));
+            }
+            BallisticHitEngine.notifyAttacker(source, eval, this, false);
         }
         return true;
     }

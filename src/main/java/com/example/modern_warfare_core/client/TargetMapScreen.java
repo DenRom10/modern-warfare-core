@@ -787,7 +787,9 @@ public class TargetMapScreen extends Screen {
             TacticalNetworkManager.NodeType type = types[m.nodeTypeOrdinal()];
             if (type == TacticalNetworkManager.NodeType.CRUISE_LAUNCHER
                     || type == TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER
-                    || type == TacticalNetworkManager.NodeType.SHAHED_LAUNCHER) {
+                    || type == TacticalNetworkManager.NodeType.HIMARS_LAUNCHER
+                    || type == TacticalNetworkManager.NodeType.SHAHED_LAUNCHER
+                    || type == TacticalNetworkManager.NodeType.TACTICAL_UAV_LAUNCHER) {
                 double d = m.pos().distSqr(playerPos);
                 if (d < bestDist) {
                     bestDist = d;
@@ -884,9 +886,17 @@ public class TargetMapScreen extends Screen {
                     color = 0xFFFF7733;
                     tag = "BAL";
                 }
+                case HIMARS_LAUNCHER -> {
+                    color = 0xFFE8B84B;
+                    tag = "HIM";
+                }
                 case SHAHED_LAUNCHER -> {
                     color = 0xFFEEBB44;
                     tag = "SHD";
+                }
+                case TACTICAL_UAV_LAUNCHER -> {
+                    color = 0xFF7AE868;
+                    tag = "TAC";
                 }
                 case DEPOT -> {
                     color = marker.active() ? 0xFFDDDDDD : 0xFF777777;

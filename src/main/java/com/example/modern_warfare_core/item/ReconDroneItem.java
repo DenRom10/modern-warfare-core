@@ -26,7 +26,7 @@ import java.util.List;
  */
 public class ReconDroneItem extends LauncherOnlyMunitionItem {
     public ReconDroneItem(Properties properties) {
-        super(properties, LauncherTarget.UAV_CATAPULT,
+        super(properties, LauncherTarget.TACTICAL_UAV,
                 "tooltip.modern_warfare_core.recon_drone.desc",
                 "tooltip.modern_warfare_core.recon_drone.stats",
                 ChatFormatting.AQUA);

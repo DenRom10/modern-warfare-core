@@ -669,12 +669,14 @@ class ObjBuilder:
             hc = chord * 0.5
             ht = thick * 0.5
             return [
-                (cx, cy, cz + hc),                     # 0 LE nose
-                (cx, cy + ht, cz + hc * 0.25),         # 1 top front
-                (cx, cy + ht * 0.72, cz - hc * 0.35),  # 2 top aft
-                (cx, cy, cz - hc),                     # 3 TE edge
-                (cx, cy - ht * 0.72, cz - hc * 0.35),  # 4 bot aft
-                (cx, cy - ht, cz + hc * 0.25),         # 5 bot front
+                (cx, cy + ht * 0.32, cz + hc),         # 0 LE upper radius
+                (cx, cy + ht * 0.92, cz + hc * 0.45),  # 1 top forward crest
+                (cx, cy + ht,        cz - hc * 0.05),  # 2 top mid camber
+                (cx, cy + ht * 0.58, cz - hc * 0.58),  # 3 top aft taper
+                (cx, cy,             cz - hc),         # 4 TE sharp edge
+                (cx, cy - ht * 0.52, cz - hc * 0.58),  # 5 bot aft taper
+                (cx, cy - ht * 0.84, cz - hc * 0.05),  # 6 bot mid
+                (cx, cy - ht * 0.32, cz + hc),         # 7 LE lower radius
             ]
 
         r_pts = section(root_pos[0], root_pos[1], root_pos[2], root_chord, root_thick)
@@ -685,7 +687,7 @@ class ObjBuilder:
             tip_chord,
             tip_thick,
         )
-        n = 6
+        n = 8
         for i in range(n):
             j = (i + 1) % n
             if sx > 0:
@@ -723,12 +725,15 @@ class ObjBuilder:
             hc = chord * 0.5
             ht = th * 0.5
             raw = [
-                (0.0, dy, dz + hc),
-                (ht, dy, dz + hc * 0.15),
-                (ht * 0.65, dy, dz - hc * 0.45),
-                (0.0, dy, dz - hc),
-                (-ht * 0.65, dy, dz - hc * 0.45),
-                (-ht, dy, dz + hc * 0.15),
+                ( ht * 0.28, dy, dz + hc),
+                ( ht * 0.90, dy, dz + hc * 0.42),
+                ( ht,        dy, dz - hc * 0.05),
+                ( ht * 0.55, dy, dz - hc * 0.58),
+                ( 0.0,       dy, dz - hc),
+                (-ht * 0.55, dy, dz - hc * 0.58),
+                (-ht,        dy, dz - hc * 0.05),
+                (-ht * 0.90, dy, dz + hc * 0.42),
+                (-ht * 0.28, dy, dz + hc),
             ]
             out: List[Vec3] = []
             for p in raw:
@@ -739,7 +744,7 @@ class ObjBuilder:
         sgn = 1.0 if height_y >= 0 else -1.0
         r_pts = fin_sec(0.0, 0.0, root_chord, thick)
         t_pts = fin_sec(height_y, sweep_z, tip_chord, thick * 0.55)
-        n = 6
+        n = 9
         for i in range(n):
             j = (i + 1) % n
             if sgn > 0:
@@ -846,16 +851,18 @@ class ObjBuilder:
             c = max(0.015, zle - zte)
             ht = max(0.004, th * 0.5)
             return [
-                (x, yc, zle),                               # 0 LE nose
-                (x, yc + ht, zle - c * 0.28),               # 1 top front crest
-                (x, yc + ht * 0.72, zle - c * 0.68),        # 2 top aft crest
-                (x, yc, zte),                               # 3 TE sharp edge
-                (x, yc - ht * 0.55, zle - c * 0.68),        # 4 bottom aft
-                (x, yc - ht * 0.75, zle - c * 0.28),        # 5 bottom front
+                (x, yc + ht * 0.30, zle),                   # 0 LE upper
+                (x, yc + ht * 0.94, zle - c * 0.22),        # 1 top front
+                (x, yc + ht,        zle - c * 0.42),        # 2 top crest
+                (x, yc + ht * 0.58, zle - c * 0.72),        # 3 top aft
+                (x, yc, zte),                               # 4 TE edge
+                (x, yc - ht * 0.48, zle - c * 0.72),        # 5 bot aft
+                (x, yc - ht * 0.80, zle - c * 0.35),        # 6 bot mid
+                (x, yc - ht * 0.30, zle),                   # 7 LE lower
             ]
 
         rings = [make_sec(s) for s in stations]
-        n = 6
+        n = 8
         for k in range(len(rings) - 1):
             a, b_ring = rings[k], rings[k + 1]
             for i in range(n):
@@ -903,17 +910,23 @@ class ObjBuilder:
             z, hw, yt, yb, yc, tr = st
             thw = hw * tr
             bhw = hw * max(0.25, tr * 0.85)
+            shoulder_y = yc + (yt - yc) * 0.62
+            belly_y = yc + (yb - yc) * 0.65
             return [
-                ( thw, yt, z),     # 0 top-left
-                (-thw, yt, z),     # 1 top-right
-                (-hw,  yc, z),     # 2 chine-right
-                (-bhw, yb, z),     # 3 bottom-right
-                ( bhw, yb, z),     # 4 bottom-left
-                ( hw,  yc, z),     # 5 chine-left
+                ( thw * 0.45, yt, z),           # 0 top crown left
+                (-thw * 0.45, yt, z),           # 1 top crown right
+                (-thw,        shoulder_y, z),   # 2 shoulder right
+                (-hw,         yc, z),           # 3 chine right
+                (-bhw,        belly_y, z),      # 4 lower chine right
+                (-bhw * 0.45, yb, z),           # 5 keel right
+                ( bhw * 0.45, yb, z),           # 6 keel left
+                ( bhw,        belly_y, z),      # 7 lower chine left
+                ( hw,         yc, z),           # 8 chine left
+                ( thw,        shoulder_y, z),   # 9 shoulder left
             ]
 
         rings = [ring8(s) for s in stations]
-        n = 6
+        n = 10
         for k in range(len(rings) - 1):
             a, b_ring = rings[k], rings[k + 1]
             for i in range(n):
@@ -954,6 +967,83 @@ class ObjBuilder:
         self.add_box((cx, cy - hs, cz), (hs * 2.0 + thick, thick, chord), mat=mat)
         self.add_box((cx + hs, cy, cz), (thick, hs * 2.0 + thick, chord), mat=mat)
         self.add_box((cx - hs, cy, cz), (thick, hs * 2.0 + thick, chord), mat=mat)
+
+    def add_ogive_nose(
+        self,
+        origin: Vec3,
+        axis: Vec3,
+        base_r: float,
+        length: float,
+        segs: int = 20,
+        steps: int = 7,
+        mat: Optional[str] = None,
+        power: float = 0.64,
+        tip_r: float = 0.0,
+    ) -> None:
+        """Smooth aerodynamic tangent-ogive / Haack-series nose cone along `axis`."""
+        prof: List[Tuple[float, float]] = []
+        for k in range(steps + 1):
+            t = k / steps
+            r = tip_r + (base_r - tip_r) * max(0.0, (1.0 - t)) ** power
+            if k == steps and tip_r <= 1e-5:
+                r = 0.0
+            prof.append((t * length, r))
+        self.add_lathe(origin, axis, prof, segs=segs, mat=mat, smooth=True)
+
+    def add_exhaust_nozzle(
+        self,
+        center: Vec3,
+        axis: Vec3,
+        r_outer: float,
+        r_inner: float,
+        length: float,
+        segs: int = 18,
+        mat_outer: Optional[str] = None,
+        mat_inner: Optional[str] = None,
+    ) -> None:
+        """Realistic converging-diverging rocket/turbofan nozzle with recessed throat."""
+        w = v_norm(axis)
+        p_back = v_add(center, v_scale(w, length * 0.55))
+        self.add_tube(center, p_back, r_outer, r_inner, segs=segs, mat=mat_outer, inner_mat=mat_inner)
+        p_cone = v_add(center, v_scale(w, length * 0.35))
+        self.add_cylinder(p_cone, v_add(center, v_scale(w, -length * 0.15)), r_inner * 0.45, 0.0, segs=max(10, segs - 4), mat=mat_outer, cap1=False)
+
+    def add_dorsal_raceway(
+        self,
+        z0: float,
+        z1: float,
+        y_surf: float,
+        width: float,
+        height: float,
+        mat: Optional[str] = None,
+        x_offset: float = 0.0,
+    ) -> None:
+        """Tapered longitudinal umbilical/telemetry cable raceway along a missile hull."""
+        zc = 0.5 * (z0 + z1)
+        length = abs(z1 - z0)
+        self.add_beveled_box((x_offset, y_surf, zc), (width, height, length), min(width, height) * 0.32, mat=mat)
+        self.add_tapered_prism((x_offset, y_surf, z1), (width, height), (x_offset, y_surf - height * 0.25, z1 + min(0.08, length * 0.08)), (width * 0.35, height * 0.3), mat=mat, bevel=width * 0.12)
+        self.add_tapered_prism((x_offset, y_surf, z0), (width, height), (x_offset, y_surf - height * 0.25, z0 - min(0.08, length * 0.08)), (width * 0.35, height * 0.3), mat=mat, bevel=width * 0.12)
+
+    def add_gimbal_turret(
+        self,
+        mount_center: Vec3,
+        ball_r: float,
+        mat_housing: str,
+        mat_metal: str,
+        mat_optic: str,
+        aim_offset: Vec3 = (0.0, -0.008, 1.0),
+    ) -> None:
+        """Multi-axis gyro-stabilized EO/IR gimbal ball with dual recessed optical apertures."""
+        mx, my, mz = mount_center
+        self.add_cylinder((mx, my + ball_r * 0.55, mz), (mx, my + ball_r * 1.15, mz), ball_r * 0.68, ball_r * 0.78, segs=16, mat=mat_housing)
+        self.add_sphere((mx, my, mz), ball_r, segs=18, rings=10, mat=mat_housing)
+        self.add_cylinder((mx - ball_r * 1.02, my, mz), (mx + ball_r * 1.02, my, mz), ball_r * 0.28, ball_r * 0.28, segs=10, mat=mat_metal)
+        aw = v_norm(aim_offset)
+        lens_pos = v_add((mx, my, mz), v_scale(aw, ball_r * 0.82))
+        lens_end = v_add(lens_pos, v_scale(aw, ball_r * 0.30))
+        self.add_tube(lens_pos, lens_end, ball_r * 0.48, ball_r * 0.34, segs=14, mat=mat_metal, inner_mat=mat_optic)
+        self.add_cylinder(lens_pos, v_add(lens_pos, v_scale(aw, ball_r * 0.22)), ball_r * 0.33, ball_r * 0.33, segs=14, mat=mat_optic)
 
     # ---------- Serialization ----------
 

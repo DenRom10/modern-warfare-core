@@ -17,7 +17,9 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> JET_TURBINE = register("jet_turbine");
     public static final RegistryObject<SoundEvent> MISSILE_LAUNCH = register("missile_launch");
     public static final RegistryObject<SoundEvent> HEAVY_MISSILE_LAUNCH = register("heavy_missile_launch");
+    public static final RegistryObject<SoundEvent> SAM_LAUNCH = register("sam_launch");
     public static final RegistryObject<SoundEvent> STINGER_LAUNCH = register("stinger_launch");
+    public static final RegistryObject<SoundEvent> CATAPULT_LAUNCH = register("catapult_launch");
     public static final RegistryObject<SoundEvent> HOWITZER_FIRE = register("howitzer_fire");
     public static final RegistryObject<SoundEvent> FLAK_FIRE = register("flak_fire");
     public static final RegistryObject<SoundEvent> FLAK_AIRBURST = register("flak_airburst");
@@ -30,6 +32,12 @@ public final class ModSounds {
     public static final RegistryObject<SoundEvent> EW_HUM = register("ew_hum");
     public static final RegistryObject<SoundEvent> ACOUSTIC_PING = register("acoustic_ping");
     public static final RegistryObject<SoundEvent> REPAIR_WRENCH = register("repair_wrench");
+    public static final RegistryObject<SoundEvent> MISSILE_FLYBY = register("missile_flyby");
+    public static final RegistryObject<SoundEvent> PULSEJET_ENGINE = register("pulsejet_engine");
+    public static final RegistryObject<SoundEvent> SONIC_BOOM = register("sonic_boom");
+    public static final RegistryObject<SoundEvent> SHELL_WHISTLE = register("shell_whistle");
+    public static final RegistryObject<SoundEvent> STAGE_SEPARATION = register("stage_separation");
+    public static final RegistryObject<SoundEvent> BULLET_IMPACT_METAL = register("bullet_impact_metal");
 
     private ModSounds() {
     }

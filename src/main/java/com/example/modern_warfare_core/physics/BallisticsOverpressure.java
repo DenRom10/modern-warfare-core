@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.physics;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -49,10 +50,19 @@ public final class BallisticsOverpressure {
         }
 
         double h = Math.max(0.6D, target.getBbHeight());
+        double r = Math.max(0.2D, target.getBbWidth() * 0.36D);
+        Vec3 away = target.position().subtract(origin);
+        Vec3 horiz = new Vec3(away.x, 0.0D, away.z);
+        Vec3 side = horiz.lengthSqr() > 1.0E-4D
+                ? new Vec3(-horiz.z, 0.0D, horiz.x).normalize().scale(r)
+                : new Vec3(r, 0.0D, 0.0D);
+
         Vec3[] samplePoints = new Vec3[]{
-                new Vec3(target.getX(), target.getY() + h * 0.22D, target.getZ()),
+                new Vec3(target.getX(), target.getY() + h * 0.20D, target.getZ()),
+                new Vec3(target.getX() + side.x, target.getY() + h * 0.54D, target.getZ() + side.z),
                 new Vec3(target.getX(), target.getY() + h * 0.54D, target.getZ()),
-                new Vec3(target.getX(), target.getY() + h * 0.86D, target.getZ())
+                new Vec3(target.getX() - side.x, target.getY() + h * 0.54D, target.getZ() - side.z),
+                new Vec3(target.getX(), target.getY() + h * 0.88D, target.getZ())
         };
 
         int clearRays = 0;
@@ -69,29 +79,27 @@ public final class BallisticsOverpressure {
                 BlockState state = level.getBlockState(hp);
                 float resistance = state.getBlock().getExplosionResistance();
                 if (resistance < 2.0F) {
-                    // Thin cover (glass, wood planks, leaves) blocks only part of blast
-                    minHardnessFactor = Math.min(minHardnessFactor, 0.65D);
-                } else if (resistance < 12.0F) {
-                    // Stone, brick, concrete
-                    minHardnessFactor = Math.min(minHardnessFactor, 0.36D);
+                    minHardnessFactor = Math.min(minHardnessFactor, 0.62D);
+                } else if (resistance < 10.0F) {
+                    minHardnessFactor = Math.min(minHardnessFactor, 0.26D);
                 } else {
-                    // Obsidian, reinforced bunker blocks
-                    minHardnessFactor = Math.min(minHardnessFactor, 0.22D);
+                    // Reinforced concrete / obsidian bunker wall completely blocks direct HE/frag line of sight
+                    minHardnessFactor = 0.0D;
                 }
             }
         }
 
-        if (clearRays == 3) {
+        if (clearRays == samplePoints.length) {
             return 1.0D;
         }
 
-        double exposedRatio = clearRays / 3.0D;
+        double exposedRatio = clearRays / (double) samplePoints.length;
         double baseTransmission = Mth.lerp(exposedRatio, minHardnessFactor, 1.0D);
         if (wrapsCorners) {
-            // Thermobaric overpressure pressure wave bends around corners & into foxholes
-            return Mth.clamp(Math.max(0.68D, baseTransmission * 1.25D), 0.68D, 1.0D);
+            // Thermobaric fuel-air pressure wave diffracts around corners & into bunkers
+            return Mth.clamp(Math.max(0.55D, baseTransmission * 1.25D), 0.55D, 1.0D);
         }
-        return Mth.clamp(baseTransmission, 0.22D, 1.0D);
+        return Mth.clamp(baseTransmission, 0.0D, 1.0D);
     }
 
     /**
@@ -103,7 +111,8 @@ public final class BallisticsOverpressure {
         if (dist > damageRadius) return;
         double falloff = 1.0D - (dist / (damageRadius + 0.8D));
         // Nonlinear inverse pressure falloff closer to core
-        double pressure = Math.max(0.15D, falloff * (0.55D + 0.45D * falloff));
+        // Friedlander-style nonlinear overpressure decay
+        double pressure = Math.max(0.08D, falloff * falloff * (0.42D + 0.58D * falloff));
         Vec3 away = target.position().add(0.0D, target.getBbHeight() * 0.35D, 0.0D).subtract(origin);
         Vec3 dir = away.lengthSqr() > 1.0E-4D ? away.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
         double mag = strength * pressure * coverFactor;
@@ -168,7 +177,7 @@ public final class BallisticsOverpressure {
             float pitch = Mth.clamp(0.95F - blastPower * 0.032F, 0.48F, 0.85F);
             level.playSound(null, x, y, z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, vol, pitch);
         } else if (blastPower >= 4.2F) {
-            level.playSound(null, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 3.2F, 0.72F);
+            level.playSound(null, x, y, z, ModSounds.EXPLOSION_DISTANT.get(), SoundSource.BLOCKS, 3.2F, 0.88F);
         }
     }
 
@@ -192,6 +201,6 @@ public final class BallisticsOverpressure {
             Vec3 out = radial.scale(0.22D).subtract(fwd.scale(0.08D));
             level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 0, out.x, out.y, out.z, 1.0D);
         }
-        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 1.35F, 1.45F);
+        level.playSound(null, pos.x, pos.y, pos.z, ModSounds.SONIC_BOOM.get(), SoundSource.HOSTILE, 1.65F, 1.0F);
     }
 }

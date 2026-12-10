@@ -2,11 +2,13 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.physics.AtmosphereModel;
 import com.example.modern_warfare_core.physics.BallisticsOverpressure;
+import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.BlockPos;
@@ -70,12 +72,15 @@ public class CruiseMissileEntity extends Projectile {
             SynchedEntityData.defineId(CruiseMissileEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
             SynchedEntityData.defineId(CruiseMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(CruiseMissileEntity.class, EntityDataSerializers.INT);
 
     @Nullable
     private Vec3 finalTargetPosition;
     private boolean gpsDriftApplied = false;
     private double launchY;
     private float health;
+    private boolean airLaunched = false;
     private final List<BlockPos> routePoints = new ArrayList<>(8);
     private int routeIndex;
     private WarheadType warheadType;
@@ -121,6 +126,15 @@ public class CruiseMissileEntity extends Projectile {
         return STORM_SHADOW_SPEC;
     }
 
+    public void setAirLaunched(Vec3 initialVel) {
+        this.airLaunched = true;
+        if (initialVel != null && initialVel.lengthSqr() > 1.0E-4D) {
+            this.setDeltaMovement(initialVel);
+        }
+        this.entityData.set(DATA_PHASE, 1);
+        AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
+    }
+
     public void setSyncedOwnerUUID(@Nullable UUID ownerId) {
         this.entityData.set(DATA_OWNER_UUID, Optional.ofNullable(ownerId));
     }
@@ -137,6 +151,19 @@ public class CruiseMissileEntity extends Projectile {
     protected void defineSynchedData() {
         this.entityData.define(DATA_PHASE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
+    }
+
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
+    public void addDamageFlag(int flag) {
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | flag);
+    }
+
+    public boolean hasDamageFlag(int flag) {
+        return (getDamageFlags() & flag) != 0;
     }
 
     public int getPhase() {
@@ -154,11 +181,25 @@ public class CruiseMissileEntity extends Projectile {
             return false;
         }
         this.health -= amount;
+        this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.75F, 1.35F);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, null, this.getDeltaMovement());
+        addDamageFlag(eval.newFlags());
+
+        if (eval.immediateAirburst()) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            explode();
+            return true;
+        }
+
         if (this.health <= 0.0F) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (this.level() instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 3, 0.3D, 0.3D, 0.3D, 0.0D);
             }
             this.discard();
+        } else {
+            BallisticHitEngine.notifyAttacker(source, eval, this, false);
         }
         return true;
     }
@@ -237,8 +278,13 @@ public class CruiseMissileEntity extends Projectile {
             }
             if (!(this instanceof TrembitaMissileEntity) && this.tickCount % 16 == 0) {
                 sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                        com.example.modern_warfare_core.sound.ModSounds.JET_TURBINE.get(),
-                        net.minecraft.sounds.SoundSource.HOSTILE, 1.35F, 1.05F);
+                        ModSounds.JET_TURBINE.get(),
+                        SoundSource.HOSTILE, 1.35F, 1.05F);
+            }
+            if (getPhase() >= 1 && this.tickCount % 22 == 0 && this.getDeltaMovement().lengthSqr() > 1.44D) {
+                sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                        ModSounds.MISSILE_FLYBY.get(),
+                        SoundSource.HOSTILE, 1.45F, spec.supersonic() ? 1.18F : 1.0F);
             }
         }
 
@@ -287,7 +333,7 @@ public class CruiseMissileEntity extends Projectile {
             double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
             Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : new Vec3(0.0D, 0.0D, 1.0D);
 
-            if (this.tickCount < 13 && (followingWaypoint || horizDist > 26.0D)) {
+            if (!this.airLaunched && this.tickCount < 13 && (followingWaypoint || horizDist > 26.0D)) {
                 // Phase 0: Smooth booster ejection & gradual pitch-over
                 this.entityData.set(DATA_PHASE, 0);
                 aimPoint = current.add(hDir.scale(14.0D)).add(0.0D, 16.0D, 0.0D);
@@ -324,12 +370,13 @@ public class CruiseMissileEntity extends Projectile {
                     desiredSpeed, spec.supersonic() ? 0.20D : 0.165D,
                     spec.supersonic() ? 0.011D : 0.015D, 0.94D, 0.036D, maxTurnRad, spec.windFactor(),
                     getPhase() == 2 ? 0.30D : 0.19D);
+            nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
             this.setDeltaMovement(nextVel);
 
-            if (spec.pulsejet() && this.tickCount % 6 == 0 && this.level() instanceof ServerLevel sl) {
+            if (spec.pulsejet() && this.tickCount % 8 == 0 && this.level() instanceof ServerLevel sl) {
                 sl.playSound(null, current.x, current.y, current.z,
-                        SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.HOSTILE, 0.75F,
-                        1.55F + (this.tickCount % 2) * 0.18F);
+                        ModSounds.PULSEJET_ENGINE.get(), SoundSource.HOSTILE, 1.15F,
+                        0.95F + (this.tickCount % 2) * 0.08F);
             } else if (spec.supersonic() && this.tickCount % 24 == 0 && this.level() instanceof ServerLevel sl
                     && AtmosphereModel.isSupersonic(nextVel.length())) {
                 BallisticsOverpressure.spawnSonicBoomCone(sl, current, nextVel, ModConfig.COMMON.lowPowerMode.get());
@@ -373,6 +420,8 @@ public class CruiseMissileEntity extends Projectile {
                 this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, px, py, pz, 0.0D, 0.02D, 0.0D);
             }
         }
+        BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 1.0D,
+                this.getDeltaMovement().lengthSqr() > 1.0E-4D ? this.getDeltaMovement().normalize() : new Vec3(0, 0, 1));
     }
 
     @Override
@@ -392,8 +441,14 @@ public class CruiseMissileEntity extends Projectile {
     @Override
     protected void onHitBlock(BlockHitResult result) {
         super.onHitBlock(result);
+        if (this.level() instanceof ServerLevel sl
+                && BallisticHitEngine.checkAntiDroneNetCatch(sl, result.getBlockPos(), this)) {
+            this.discard();
+            return;
+        }
         explode();
     }
+
 
     protected void updateRotation() {
         AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
@@ -418,9 +473,11 @@ public class CruiseMissileEntity extends Projectile {
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putDouble("LaunchY", this.launchY);
+        tag.putBoolean("AirLaunched", this.airLaunched);
         tag.putFloat("Health", this.health);
         tag.putInt("Flares", this.flaresRemaining);
         tag.putInt("Phase", getPhase());
+        tag.putInt("DamageFlags", getDamageFlags());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
         tag.putBoolean("WarheadExplicit", this.warheadExplicitlySet);
         UUID ownerId = getSyncedOwnerUUID();
@@ -449,9 +506,11 @@ public class CruiseMissileEntity extends Projectile {
     protected void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.launchY = tag.getDouble("LaunchY");
+        this.airLaunched = tag.getBoolean("AirLaunched");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
+        if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
         this.warheadExplicitlySet = tag.getBoolean("WarheadExplicit");
         if (tag.hasUUID("SyncedOwnerUUID")) {

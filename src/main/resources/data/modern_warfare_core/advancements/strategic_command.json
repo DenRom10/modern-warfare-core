@@ -1,0 +1,31 @@
+{
+  "parent": "modern_warfare_core:layered_air_defense",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:command_center"
+    },
+    "title": {
+      "translate": "advancement.modern_warfare_core.strategic_command.title"
+    },
+    "description": {
+      "translate": "advancement.modern_warfare_core.strategic_command.desc"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true
+  },
+  "criteria": {
+    "has_cc": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:command_center"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

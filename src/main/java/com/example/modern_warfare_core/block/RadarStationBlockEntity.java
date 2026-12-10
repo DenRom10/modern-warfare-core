@@ -1,10 +1,12 @@
 package com.example.modern_warfare_core.block;
 
+import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -19,6 +21,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.capabilities.Capability;
+import net.minecraftforge.common.capabilities.ForgeCapabilities;
+import net.minecraftforge.common.util.LazyOptional;
+import net.minecraftforge.energy.EnergyStorage;
+import net.minecraftforge.energy.IEnergyStorage;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -33,6 +41,8 @@ public class RadarStationBlockEntity extends BlockEntity {
     private UUID ownerUUID;
     private boolean enabled = true;
     private int trackedContacts = 0;
+    private final EnergyStorage energyStorage = new EnergyStorage(40000, 1000, 0);
+    private LazyOptional<IEnergyStorage> energyCap = LazyOptional.of(() -> energyStorage);
 
     // Client animation state
     public float dishYaw = 0.0F;
@@ -86,7 +96,26 @@ public class RadarStationBlockEntity extends BlockEntity {
     }
 
     public boolean isActive() {
-        return this.enabled && (this.level == null || !this.level.hasNeighborSignal(this.worldPosition));
+        if (!this.enabled) return false;
+        if (this.level != null && this.level.hasNeighborSignal(this.worldPosition)) return false;
+        if (ModConfig.COMMON.enableForgeEnergy.get()) {
+            return this.energyStorage.getEnergyStored() >= ModConfig.COMMON.energyPerTickRadar.get();
+        }
+        return true;
+    }
+
+    @Override
+    public @NotNull <T> LazyOptional<T> getCapability(@NotNull Capability<T> cap, @Nullable Direction side) {
+        if (cap == ForgeCapabilities.ENERGY) {
+            return energyCap.cast();
+        }
+        return super.getCapability(cap, side);
+    }
+
+    @Override
+    public void invalidateCaps() {
+        super.invalidateCaps();
+        energyCap.invalidate();
     }
 
     public int getTrackedContacts() {
@@ -165,6 +194,13 @@ public class RadarStationBlockEntity extends BlockEntity {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, RadarStationBlockEntity be) {
+        if (ModConfig.COMMON.enableForgeEnergy.get() && be.enabled && !level.hasNeighborSignal(pos)) {
+            int cost = ModConfig.COMMON.energyPerTickRadar.get();
+            if (be.energyStorage.getEnergyStored() >= cost) {
+                be.energyStorage.extractEnergy(cost, false);
+                be.setChanged();
+            }
+        }
         if (level.getGameTime() % 15 != 0) return;
         if (!be.isActive()) {
             if (be.trackedContacts != 0) {
@@ -200,6 +236,7 @@ public class RadarStationBlockEntity extends BlockEntity {
         if (this.ownerUUID != null) tag.putUUID("OwnerUUID", this.ownerUUID);
         tag.putBoolean("Enabled", this.enabled);
         tag.putInt("TrackedContacts", this.trackedContacts);
+        tag.putInt("Energy", this.energyStorage.getEnergyStored());
     }
 
     @Override
@@ -208,6 +245,9 @@ public class RadarStationBlockEntity extends BlockEntity {
         if (tag.hasUUID("OwnerUUID")) this.ownerUUID = tag.getUUID("OwnerUUID");
         if (tag.contains("Enabled")) this.enabled = tag.getBoolean("Enabled");
         this.trackedContacts = tag.getInt("TrackedContacts");
+        if (tag.contains("Energy")) {
+            this.energyStorage.receiveEnergy(tag.getInt("Energy"), false);
+        }
     }
 
     @Override

@@ -1105,7 +1105,9 @@ public class ReconDroneEntity extends Projectile {
             TacticalNetworkManager.NodeType type = entry.getValue();
             if (type != TacticalNetworkManager.NodeType.CRUISE_LAUNCHER
                     && type != TacticalNetworkManager.NodeType.BALLISTIC_LAUNCHER
+                    && type != TacticalNetworkManager.NodeType.HIMARS_LAUNCHER
                     && type != TacticalNetworkManager.NodeType.SHAHED_LAUNCHER
+                    && type != TacticalNetworkManager.NodeType.TACTICAL_UAV_LAUNCHER
                     && type != TacticalNetworkManager.NodeType.HOWITZER) {
                 continue;
             }

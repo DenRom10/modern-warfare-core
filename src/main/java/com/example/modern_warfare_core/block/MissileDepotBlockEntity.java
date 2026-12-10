@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.item.AirLaunchMunitionItem;
 import com.example.modern_warfare_core.item.AirstrikeMarkerItem;
 import com.example.modern_warfare_core.item.AtgmMissileItem;
 import com.example.modern_warfare_core.item.GlideBombItem;
@@ -65,6 +66,7 @@ public class MissileDepotBlockEntity extends BlockEntity implements MenuProvider
         if (stack.isEmpty()) return false;
         Item item = stack.getItem();
         return item instanceof LauncherOnlyMunitionItem
+                || item instanceof AirLaunchMunitionItem
                 || item instanceof GlideBombItem
                 || item instanceof AirstrikeMarkerItem
                 || item instanceof AtgmMissileItem

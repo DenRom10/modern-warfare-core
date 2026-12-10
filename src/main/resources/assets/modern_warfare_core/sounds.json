@@ -2,136 +2,270 @@
   "fpv_motor": {
     "subtitle": "subtitles.modern_warfare_core.fpv_motor",
     "sounds": [
-      { "name": "modern_warfare_core:fpv_motor", "volume": 0.65, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:fpv_motor",
+        "volume": 0.65,
+        "pitch": 1.0
+      }
     ]
   },
   "shahed_engine": {
     "subtitle": "subtitles.modern_warfare_core.shahed_engine",
     "sounds": [
-      { "name": "modern_warfare_core:shahed_engine", "volume": 0.85, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:shahed_engine",
+        "volume": 0.85,
+        "pitch": 1.0
+      }
     ]
   },
   "jet_turbine": {
     "subtitle": "subtitles.modern_warfare_core.jet_turbine",
     "sounds": [
-      { "name": "modern_warfare_core:jet_turbine", "volume": 0.9, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:jet_turbine",
+        "volume": 0.9,
+        "pitch": 1.0
+      }
     ]
   },
   "missile_launch": {
     "subtitle": "subtitles.modern_warfare_core.missile_launch",
     "sounds": [
-      { "name": "modern_warfare_core:missile_launch", "volume": 1.0, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:missile_launch",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
     ]
   },
   "heavy_missile_launch": {
-    "subtitle": "subtitles.modern_warfare_core.heavy_missile_launch",
     "sounds": [
-      { "name": "modern_warfare_core:heavy_missile_launch", "volume": 1.0, "pitch": 1.0 }
-    ]
+      "modern_warfare_core:heavy_missile_launch",
+      {
+        "name": "modern_warfare_core:heavy_missile_launch",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.heavy_missile_launch"
   },
   "stinger_launch": {
     "subtitle": "subtitles.modern_warfare_core.stinger_launch",
     "sounds": [
-      { "name": "modern_warfare_core:stinger_launch", "volume": 1.0, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:stinger_launch",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
     ]
   },
   "howitzer_fire": {
     "subtitle": "subtitles.modern_warfare_core.howitzer_fire",
     "sounds": [
-      { "name": "modern_warfare_core:howitzer_fire", "volume": 1.0, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:howitzer_fire",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
     ]
   },
   "flak_fire": {
-    "subtitle": "subtitles.modern_warfare_core.flak_fire",
     "sounds": [
-      { "name": "modern_warfare_core:flak_fire", "volume": 0.9, "pitch": 1.0 }
-    ]
+      "modern_warfare_core:flak_fire",
+      {
+        "name": "modern_warfare_core:flak_fire",
+        "volume": 0.9,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.flak_fire"
   },
   "flak_airburst": {
-    "subtitle": "subtitles.modern_warfare_core.flak_airburst",
     "sounds": [
-      { "name": "modern_warfare_core:flak_airburst", "volume": 0.95, "pitch": 1.0 }
-    ]
+      "modern_warfare_core:flak_airburst",
+      {
+        "name": "modern_warfare_core:flak_airburst",
+        "volume": 0.95,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.flak_airburst"
   },
   "explosion_heavy": {
-    "subtitle": "subtitles.modern_warfare_core.explosion_heavy",
     "sounds": [
-      { "name": "modern_warfare_core:explosion_heavy", "volume": 1.0, "pitch": 1.0 }
-    ]
+      "modern_warfare_core:explosion_heavy",
+      {
+        "name": "modern_warfare_core:explosion_heavy",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.explosion_heavy"
   },
   "explosion_distant": {
-    "subtitle": "subtitles.modern_warfare_core.explosion_distant",
     "sounds": [
-      { "name": "modern_warfare_core:explosion_distant", "volume": 0.9, "pitch": 1.0 }
-    ]
+      "modern_warfare_core:explosion_distant",
+      {
+        "name": "modern_warfare_core:explosion_distant",
+        "volume": 0.9,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.explosion_distant"
   },
   "flare_deploy": {
-    "subtitle": "subtitles.modern_warfare_core.flare_deploy",
     "sounds": [
-      { "name": "modern_warfare_core:flare_deploy", "volume": 0.85, "pitch": 1.0 }
-    ]
+      "modern_warfare_core:flare_deploy",
+      {
+        "name": "modern_warfare_core:flare_deploy",
+        "volume": 0.85,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.flare_deploy"
   },
   "atgm_lock_tone": {
     "subtitle": "subtitles.modern_warfare_core.atgm_lock_tone",
     "sounds": [
-      { "name": "modern_warfare_core:atgm_lock_tone", "volume": 0.72, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:atgm_lock_tone",
+        "volume": 0.72,
+        "pitch": 1.0
+      }
     ]
   },
   "atgm_locked_tone": {
     "subtitle": "subtitles.modern_warfare_core.atgm_locked_tone",
     "sounds": [
-      { "name": "modern_warfare_core:atgm_locked_tone", "volume": 0.8, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:atgm_locked_tone",
+        "volume": 0.8,
+        "pitch": 1.0
+      }
     ]
   },
   "air_raid_siren": {
     "subtitle": "subtitles.modern_warfare_core.air_raid_siren",
     "sounds": [
-      { "name": "modern_warfare_core:air_raid_siren", "volume": 1.0, "pitch": 1.0 }
+      {
+        "name": "modern_warfare_core:air_raid_siren",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
     ]
   },
   "ew_hum": {
-    "subtitle": "subtitles.modern_warfare_core.ew_hum",
     "sounds": [
-      { "name": "modern_warfare_core:ew_hum", "volume": 0.65, "pitch": 1.0 }
-    ]
+      "modern_warfare_core:ew_hum",
+      {
+        "name": "modern_warfare_core:ew_hum",
+        "volume": 0.65,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.ew_hum"
   },
   "acoustic_ping": {
-    "subtitle": "subtitles.modern_warfare_core.acoustic_ping",
     "sounds": [
-      { "name": "modern_warfare_core:acoustic_ping", "volume": 0.75, "pitch": 1.0 }
-    ]
+      "modern_warfare_core:acoustic_ping",
+      {
+        "name": "modern_warfare_core:acoustic_ping",
+        "volume": 0.75,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.acoustic_ping"
   },
   "repair_wrench": {
-    "subtitle": "subtitles.modern_warfare_core.repair_wrench",
     "sounds": [
-      { "name": "modern_warfare_core:repair_wrench", "volume": 0.85, "pitch": 1.0 }
+      "modern_warfare_core:repair_wrench",
+      {
+        "name": "modern_warfare_core:repair_wrench",
+        "volume": 0.85,
+        "pitch": 1.0
+      }
+    ],
+    "subtitle": "subtitles.modern_warfare_core.repair_wrench"
+  },
+  "sam_launch": {
+    "subtitle": "subtitles.modern_warfare_core.sam_launch",
+    "sounds": [
+      {
+        "name": "modern_warfare_core:sam_launch",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
     ]
   },
-  "acoustic_ping": {
-    "sounds": ["modern_warfare_core:acoustic_ping"]
+  "catapult_launch": {
+    "subtitle": "subtitles.modern_warfare_core.catapult_launch",
+    "sounds": [
+      {
+        "name": "modern_warfare_core:catapult_launch",
+        "volume": 0.95,
+        "pitch": 1.0
+      }
+    ]
   },
-  "heavy_missile_launch": {
-    "sounds": ["modern_warfare_core:heavy_missile_launch"]
+  "missile_flyby": {
+    "subtitle": "subtitles.modern_warfare_core.missile_flyby",
+    "sounds": [
+      {
+        "name": "modern_warfare_core:missile_flyby",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
   },
-  "flak_fire": {
-    "sounds": ["modern_warfare_core:flak_fire"]
+  "pulsejet_engine": {
+    "subtitle": "subtitles.modern_warfare_core.pulsejet_engine",
+    "sounds": [
+      {
+        "name": "modern_warfare_core:pulsejet_engine",
+        "volume": 0.92,
+        "pitch": 1.0
+      }
+    ]
   },
-  "explosion_heavy": {
-    "sounds": ["modern_warfare_core:explosion_heavy"]
+  "sonic_boom": {
+    "subtitle": "subtitles.modern_warfare_core.sonic_boom",
+    "sounds": [
+      {
+        "name": "modern_warfare_core:sonic_boom",
+        "volume": 1.0,
+        "pitch": 1.0
+      }
+    ]
   },
-  "explosion_distant": {
-    "sounds": ["modern_warfare_core:explosion_distant"]
+  "shell_whistle": {
+    "subtitle": "subtitles.modern_warfare_core.shell_whistle",
+    "sounds": [
+      {
+        "name": "modern_warfare_core:shell_whistle",
+        "volume": 0.95,
+        "pitch": 1.0
+      }
+    ]
   },
-  "flak_airburst": {
-    "sounds": ["modern_warfare_core:flak_airburst"]
+  "stage_separation": {
+    "subtitle": "subtitles.modern_warfare_core.stage_separation",
+    "sounds": [
+      {
+        "name": "modern_warfare_core:stage_separation",
+        "volume": 0.9,
+        "pitch": 1.0
+      }
+    ]
   },
-  "flare_deploy": {
-    "sounds": ["modern_warfare_core:flare_deploy"]
-  },
-  "ew_hum": {
-    "sounds": ["modern_warfare_core:ew_hum"]
-  },
-  "repair_wrench": {
-    "sounds": ["modern_warfare_core:repair_wrench"]
+  "bullet_impact_metal": {
+    "subtitle": "subtitles.modern_warfare_core.bullet_impact_metal",
+    "sounds": [
+      {
+        "name": "modern_warfare_core:bullet_impact_metal",
+        "volume": 0.85,
+        "pitch": 1.0
+      }
+    ]
   }
 }

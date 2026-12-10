@@ -25,9 +25,9 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 
 /**
- * Twin-tube heavy vertical Transporter-Erector-Launcher (ATACMS / Iskander / Sapsan / HIMARS TEL).
- * Independently loads ATACMS, Kh-47M2 Kinzhal, 9M723 Iskander-M, M31/M30A1 GMLRS, PrSM Increment 1,
- * and Sapsan / Hrim-2 per canister with 86-degree vertical erection and ripple salvo support.
+ * Twin-tube heavy vertical Transporter-Erector-Launcher (9P78-1 / Sapsan TEL).
+ * Specialized heavy theater ballistic missile platform firing 9M723 Iskander-M
+ * and Sapsan / Hrim-2 with 86-degree vertical erection and ripple salvo support.
  */
 public class BallisticMissileLauncherBlockEntity extends AbstractStrategicLauncherBlockEntity {
     public BallisticMissileLauncherBlockEntity(BlockPos pos, BlockState state) {
@@ -77,11 +77,7 @@ public class BallisticMissileLauncherBlockEntity extends AbstractStrategicLaunch
     @Override
     protected byte resolveSlotType(ItemStack stack) {
         Item item = stack.getItem();
-        if (item instanceof HypersonicMissileItem) return SLOT_SECONDARY;
-        if (item instanceof BallisticMissileItem) return SLOT_PRIMARY;
         if (item == ModernWarfareCore.ISKANDER_MISSILE_ITEM.get()) return SLOT_ISKANDER;
-        if (item == ModernWarfareCore.GMLRS_MISSILE_ITEM.get()) return SLOT_GMLRS;
-        if (item == ModernWarfareCore.PRSM_MISSILE_ITEM.get()) return SLOT_PRSM;
         if (item == ModernWarfareCore.SAPSAN_MISSILE_ITEM.get()) return SLOT_SAPSAN;
         return SLOT_EMPTY;
     }

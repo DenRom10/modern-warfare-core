@@ -13,6 +13,7 @@ import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.physics.AtmosphereModel;
 import com.example.modern_warfare_core.physics.BallisticsOverpressure;
+import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.core.BlockPos;
@@ -63,6 +64,7 @@ public class HarmMissileEntity extends Projectile {
     @Nullable
     private BlockPos memorizedEmitterPos; // INS memory survives enemy radar shutdown!
     private double launchY;
+    private boolean airLaunched = false;
     private float health = 14.0F;
     private WarheadType warheadType = WarheadType.FRAGMENTATION;
     private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
@@ -87,6 +89,14 @@ public class HarmMissileEntity extends Projectile {
         this.launchY = spawnPos.y;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
         this.setDeltaMovement(new Vec3(0.0D, 1.05D, 0.0D));
+        AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
+    }
+
+    public void setAirLaunched(Vec3 initialVel) {
+        this.airLaunched = true;
+        if (initialVel != null && initialVel.lengthSqr() > 1.0E-4D) {
+            this.setDeltaMovement(initialVel);
+        }
         AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
     }
 
@@ -133,6 +143,8 @@ public class HarmMissileEntity extends Projectile {
     public boolean hurt(DamageSource source, float amount) {
         if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) return false;
         this.health -= amount;
+        this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.70F, 1.45F);
         if (this.health <= 0.0F) {
             if (this.level() instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 2, 0.3D, 0.3D, 0.3D, 0.0D);
@@ -214,7 +226,7 @@ public class HarmMissileEntity extends Projectile {
             double maxAlt = sl.getMaxBuildHeight() - 10.0D;
 
             Vec3 nextVel;
-            if (this.tickCount < 14 && horiz > 30.0D) {
+            if (!this.airLaunched && this.tickCount < 14 && horiz > 30.0D) {
                 // High-loft supersonic climb-out
                 Vec3 aim = current.add(hDir.scale(16.0D)).add(0.0D, 22.0D, 0.0D);
                 nextVel = AeroFlightSolver.stepFixedWingSmooth(
@@ -236,6 +248,14 @@ public class HarmMissileEntity extends Projectile {
             }
             this.setDeltaMovement(nextVel);
 
+            if (this.tickCount % 20 == 0) {
+                sl.playSound(null, current.x, current.y, current.z,
+                        ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.25F, 1.20F);
+            }
+            if (this.tickCount % 16 == 0 && nextVel.lengthSqr() > 1.8D) {
+                sl.playSound(null, current.x, current.y, current.z,
+                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.60F, 1.16F);
+            }
             if (this.tickCount % 22 == 0 && AtmosphereModel.isSupersonic(nextVel.length())) {
                 BallisticsOverpressure.spawnSonicBoomCone(sl, current, nextVel, ModConfig.COMMON.lowPowerMode.get());
             }
@@ -336,6 +356,7 @@ public class HarmMissileEntity extends Projectile {
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putDouble("LaunchY", this.launchY);
+        tag.putBoolean("AirLaunched", this.airLaunched);
         tag.putFloat("Health", this.health);
         tag.putString("WarheadType", this.warheadType.name());
         tag.putBoolean("Locked", isSeekerLocked());
@@ -357,6 +378,7 @@ public class HarmMissileEntity extends Projectile {
     protected void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.launchY = tag.getDouble("LaunchY");
+        this.airLaunched = tag.getBoolean("AirLaunched");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.FRAGMENTATION);
         this.entityData.set(DATA_LOCKED, tag.getBoolean("Locked"));

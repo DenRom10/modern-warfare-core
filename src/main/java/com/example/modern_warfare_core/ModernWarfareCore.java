@@ -120,8 +120,8 @@ public class ModernWarfareCore {
                     "tooltip.modern_warfare_core.neptune_missile.stats",
                     ChatFormatting.AQUA));
     public static final RegistryObject<Item> TAURUS_MISSILE_ITEM = ITEMS.register("taurus_missile",
-            () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(4),
-                    LauncherOnlyMunitionItem.LauncherTarget.CRUISE,
+            () -> new AirLaunchMunitionItem(new Item.Properties().stacksTo(4),
+                    AirLaunchMunitionItem.AirMunitionType.TAURUS,
                     "tooltip.modern_warfare_core.taurus_missile.desc",
                     "tooltip.modern_warfare_core.taurus_missile.stats",
                     ChatFormatting.GOLD));
@@ -150,14 +150,14 @@ public class ModernWarfareCore {
                     "tooltip.modern_warfare_core.iskander_missile.stats",
                     ChatFormatting.RED));
     public static final RegistryObject<Item> GMLRS_MISSILE_ITEM = ITEMS.register("gmlrs_missile",
-            () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(4),
-                    LauncherOnlyMunitionItem.LauncherTarget.BALLISTIC,
+            () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(6),
+                    LauncherOnlyMunitionItem.LauncherTarget.HIMARS,
                     "tooltip.modern_warfare_core.gmlrs_missile.desc",
                     "tooltip.modern_warfare_core.gmlrs_missile.stats",
                     ChatFormatting.GOLD));
     public static final RegistryObject<Item> PRSM_MISSILE_ITEM = ITEMS.register("prsm_missile",
-            () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(2),
-                    LauncherOnlyMunitionItem.LauncherTarget.BALLISTIC,
+            () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(4),
+                    LauncherOnlyMunitionItem.LauncherTarget.HIMARS,
                     "tooltip.modern_warfare_core.prsm_missile.desc",
                     "tooltip.modern_warfare_core.prsm_missile.stats",
                     ChatFormatting.AQUA));
@@ -169,13 +169,13 @@ public class ModernWarfareCore {
                     ChatFormatting.GOLD));
     public static final RegistryObject<Item> SWITCHBLADE_DRONE_ITEM = ITEMS.register("switchblade_drone",
             () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(8),
-                    LauncherOnlyMunitionItem.LauncherTarget.UAV_CATAPULT,
+                    LauncherOnlyMunitionItem.LauncherTarget.TACTICAL_UAV,
                     "tooltip.modern_warfare_core.switchblade_drone.desc",
                     "tooltip.modern_warfare_core.switchblade_drone.stats",
                     ChatFormatting.GREEN));
     public static final RegistryObject<Item> BAYRAKTAR_DRONE_ITEM = ITEMS.register("bayraktar_drone",
             () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(2),
-                    LauncherOnlyMunitionItem.LauncherTarget.UAV_CATAPULT,
+                    LauncherOnlyMunitionItem.LauncherTarget.TACTICAL_UAV,
                     "tooltip.modern_warfare_core.bayraktar_drone.desc",
                     "tooltip.modern_warfare_core.bayraktar_drone.stats",
                     ChatFormatting.AQUA));
@@ -190,8 +190,8 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> EW_RIFLE_ITEM = ITEMS.register("ew_rifle",
             () -> new EwRifleItem(new Item.Properties().durability(240)));
     public static final RegistryObject<Item> HARM_MISSILE_ITEM = ITEMS.register("harm_missile",
-            () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(4),
-                    LauncherOnlyMunitionItem.LauncherTarget.CRUISE,
+            () -> new AirLaunchMunitionItem(new Item.Properties().stacksTo(4),
+                    AirLaunchMunitionItem.AirMunitionType.HARM,
                     "tooltip.modern_warfare_core.harm_missile.desc",
                     "tooltip.modern_warfare_core.harm_missile.stats",
                     ChatFormatting.RED));
@@ -199,7 +199,7 @@ public class ModernWarfareCore {
             () -> new FpvDroneItem(new Item.Properties().stacksTo(8), false, true));
     public static final RegistryObject<Item> VAMPIRE_BOMBER_ITEM = ITEMS.register("vampire_bomber_drone",
             () -> new LauncherOnlyMunitionItem(new Item.Properties().stacksTo(2),
-                    LauncherOnlyMunitionItem.LauncherTarget.UAV_CATAPULT,
+                    LauncherOnlyMunitionItem.LauncherTarget.TACTICAL_UAV,
                     "tooltip.modern_warfare_core.vampire_bomber.desc",
                     "tooltip.modern_warfare_core.vampire_bomber.stats",
                     ChatFormatting.DARK_PURPLE));
@@ -292,6 +292,16 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> BALLISTIC_LAUNCHER_ITEM = ITEMS.register("ballistic_launcher",
             () -> new BlockItem(BALLISTIC_LAUNCHER_BLOCK.get(), new Item.Properties()));
 
+    // M142 HIMARS MLRS Launcher Block & BlockItem
+    public static final RegistryObject<Block> HIMARS_LAUNCHER_BLOCK = BLOCKS.register("himars_launcher",
+            () -> new HimarsLauncherBlock(BlockBehaviour.Properties.of()
+                    .strength(5.5f, 18.0f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion()));
+    public static final RegistryObject<Item> HIMARS_LAUNCHER_ITEM = ITEMS.register("himars_launcher",
+            () -> new BlockItem(HIMARS_LAUNCHER_BLOCK.get(), new Item.Properties()));
+
     // Shahed Launcher Block & BlockItem
     public static final RegistryObject<Block> SHAHED_LAUNCHER_BLOCK = BLOCKS.register("shahed_launcher",
             () -> new ShahedLauncherBlock(BlockBehaviour.Properties.of()
@@ -301,6 +311,16 @@ public class ModernWarfareCore {
                     .noOcclusion()));
     public static final RegistryObject<Item> SHAHED_LAUNCHER_ITEM = ITEMS.register("shahed_launcher",
             () -> new BlockItem(SHAHED_LAUNCHER_BLOCK.get(), new Item.Properties()));
+
+    // Tactical UAV Pneumatic Catapult Launcher Block & BlockItem
+    public static final RegistryObject<Block> TACTICAL_UAV_LAUNCHER_BLOCK = BLOCKS.register("tactical_uav_launcher",
+            () -> new TacticalUavLauncherBlock(BlockBehaviour.Properties.of()
+                    .strength(3.8f, 9.5f)
+                    .sound(SoundType.METAL)
+                    .requiresCorrectToolForDrops()
+                    .noOcclusion()));
+    public static final RegistryObject<Item> TACTICAL_UAV_LAUNCHER_ITEM = ITEMS.register("tactical_uav_launcher",
+            () -> new BlockItem(TACTICAL_UAV_LAUNCHER_BLOCK.get(), new Item.Properties()));
 
     // v6.0.0 Layered Air Defense, Radar, Artillery & Fortification Blocks
     public static final RegistryObject<Block> RADAR_STATION_BLOCK = BLOCKS.register("radar_station",
@@ -403,9 +423,17 @@ public class ModernWarfareCore {
             BLOCK_ENTITIES.register("ballistic_launcher", () ->
                     BlockEntityType.Builder.of(BallisticMissileLauncherBlockEntity::new, BALLISTIC_LAUNCHER_BLOCK.get()).build(null));
 
+    public static final RegistryObject<BlockEntityType<HimarsLauncherBlockEntity>> HIMARS_LAUNCHER_BE =
+            BLOCK_ENTITIES.register("himars_launcher", () ->
+                    BlockEntityType.Builder.of(HimarsLauncherBlockEntity::new, HIMARS_LAUNCHER_BLOCK.get()).build(null));
+
     public static final RegistryObject<BlockEntityType<ShahedLauncherBlockEntity>> SHAHED_LAUNCHER_BE =
             BLOCK_ENTITIES.register("shahed_launcher", () ->
                     BlockEntityType.Builder.of(ShahedLauncherBlockEntity::new, SHAHED_LAUNCHER_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<TacticalUavLauncherBlockEntity>> TACTICAL_UAV_LAUNCHER_BE =
+            BLOCK_ENTITIES.register("tactical_uav_launcher", () ->
+                    BlockEntityType.Builder.of(TacticalUavLauncherBlockEntity::new, TACTICAL_UAV_LAUNCHER_BLOCK.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<MissileDepotBlockEntity>> MISSILE_DEPOT_BE =
             BLOCK_ENTITIES.register("missile_depot", () ->
@@ -779,6 +807,7 @@ public class ModernWarfareCore {
                         output.accept(PRSM_MISSILE_ITEM.get());
                         output.accept(SAPSAN_MISSILE_ITEM.get());
                         output.accept(BALLISTIC_LAUNCHER_ITEM.get());
+                        output.accept(HIMARS_LAUNCHER_ITEM.get());
                         output.accept(SHAHED_ITEM.get());
                         output.accept(SHAHED_131_ITEM.get());
                         output.accept(JET_SHAHED_ITEM.get());
@@ -791,6 +820,7 @@ public class ModernWarfareCore {
                         output.accept(BAYRAKTAR_DRONE_ITEM.get());
                         output.accept(RECON_DRONE_ITEM.get());
                         output.accept(SHAHED_LAUNCHER_ITEM.get());
+                        output.accept(TACTICAL_UAV_LAUNCHER_ITEM.get());
                         output.accept(GLIDE_BOMB_ITEM.get());
                         output.accept(AIRSTRIKE_MARKER_ITEM.get());
                         output.accept(HIGH_EXPLOSIVE_WARHEAD.get());
@@ -889,6 +919,7 @@ public class ModernWarfareCore {
                 event.accept(PRSM_MISSILE_ITEM.get());
                 event.accept(SAPSAN_MISSILE_ITEM.get());
                 event.accept(BALLISTIC_LAUNCHER_ITEM.get());
+                event.accept(HIMARS_LAUNCHER_ITEM.get());
                 event.accept(SHAHED_ITEM.get());
                 event.accept(SHAHED_131_ITEM.get());
                 event.accept(JET_SHAHED_ITEM.get());
@@ -901,6 +932,7 @@ public class ModernWarfareCore {
                 event.accept(BAYRAKTAR_DRONE_ITEM.get());
                 event.accept(RECON_DRONE_ITEM.get());
                 event.accept(SHAHED_LAUNCHER_ITEM.get());
+                event.accept(TACTICAL_UAV_LAUNCHER_ITEM.get());
                 event.accept(GLIDE_BOMB_ITEM.get());
                 event.accept(AIRSTRIKE_MARKER_ITEM.get());
                 event.accept(HIGH_EXPLOSIVE_WARHEAD.get());

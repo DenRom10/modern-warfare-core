@@ -5,6 +5,7 @@ import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.particles.ParticleTypes;
@@ -15,7 +16,6 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -126,7 +126,7 @@ public class GlideBombEntity extends Projectile {
         }
         this.health -= amount;
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.55F, 1.35F);
+                ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.70F, 1.35F);
         if (this.health <= 0.0F) {
             if (this.level() instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 2, 0.4D, 0.4D, 0.4D, 0.0D);
@@ -187,10 +187,10 @@ public class GlideBombEntity extends Projectile {
             this.entityData.set(DATA_RELEASED, true);
         }
 
-        // Subtle rushing wind whistle on terminal descent
-        if (this.tickCount % 12 == 0 && this.getDeltaMovement().y < -0.55D) {
+        // Aerodynamic rushing whistle on terminal descent
+        if (this.tickCount % 14 == 0 && this.getDeltaMovement().y < -0.55D) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.ELYTRA_FLYING, SoundSource.HOSTILE, 0.7F, 0.65F);
+                    ModSounds.SHELL_WHISTLE.get(), SoundSource.HOSTILE, 1.15F, 0.88F);
         }
 
         if (this.targetPos != null) {

@@ -7,6 +7,7 @@ import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.physics.AtmosphereModel;
+import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -103,6 +104,12 @@ public class ArtilleryShellEntity extends Projectile {
         Vec3 vel = this.getDeltaMovement();
         if (!this.level().isClientSide && this.level() instanceof ServerLevel sl) {
             this.chunkLoader.update(this);
+
+            if (vel.y < -0.35D && this.tickCount % 10 == 0) {
+                sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                        ModSounds.SHELL_WHISTLE.get(), SoundSource.BLOCKS, 1.65F,
+                        0.96F + this.random.nextFloat() * 0.10F);
+            }
 
             // Airburst mine-scattering RAAM shell ~14 blocks above ground while descending
             if (isMineScatter() && vel.y < -0.25D && this.tickCount > 18) {

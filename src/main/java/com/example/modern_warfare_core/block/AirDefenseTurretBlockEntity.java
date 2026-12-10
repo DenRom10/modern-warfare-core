@@ -4,6 +4,7 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.InterceptorProjectileEntity;
+import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
@@ -311,7 +312,7 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             interceptor.setOwnerInfo(be.ownerUUID, be.mode == TurretMode.ALL_AIR);
             level.addFreshEntity(interceptor);
 
-            level.playSound(null, pos, SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.BLOCKS, 1.2F, 1.55F);
+            level.playSound(null, pos, ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.35F, 1.18F);
             be.setChanged();
         }
 

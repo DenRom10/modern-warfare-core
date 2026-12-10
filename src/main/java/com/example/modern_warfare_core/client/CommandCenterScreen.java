@@ -241,7 +241,9 @@ public class CommandCenterScreen extends Screen {
                 g.fill(colLeft + 2, rowY, colLeft + colW - 2, rowY + 23, 0xAA16262C);
                 String tag = switch (nodeTypes[Math.floorMod(e.nodeTypeOrdinal(), nodeTypes.length)]) {
                     case BALLISTIC_LAUNCHER -> "BAL";
+                    case HIMARS_LAUNCHER -> "HIM";
                     case SHAHED_LAUNCHER -> "SHD";
+                    case TACTICAL_UAV_LAUNCHER -> "TAC";
                     case HOWITZER -> "ART";
                     default -> "CRU";
                 };

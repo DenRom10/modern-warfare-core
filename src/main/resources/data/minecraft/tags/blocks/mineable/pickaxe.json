@@ -22,6 +22,8 @@
     "modern_warfare_core:patriot_launcher",
     "modern_warfare_core:iris_t_launcher",
     "modern_warfare_core:phalanx_ciws",
-    "modern_warfare_core:nasams_launcher"
+    "modern_warfare_core:nasams_launcher",
+    "modern_warfare_core:himars_launcher",
+    "modern_warfare_core:tactical_uav_launcher"
   ]
 }

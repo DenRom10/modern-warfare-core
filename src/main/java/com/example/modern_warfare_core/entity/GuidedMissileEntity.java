@@ -4,6 +4,7 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
+import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
@@ -198,7 +199,7 @@ public class GuidedMissileEntity extends Projectile {
         } else {
             if (this.tickCount == 4) {
                 this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                        SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 1.4F, 0.65F);
+                        ModSounds.MISSILE_LAUNCH.get(), SoundSource.NEUTRAL, 1.25F, 1.35F);
                 if (this.level() instanceof ServerLevel sl) {
                     sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY() + 0.15D, this.getZ(), 10, 0.2D, 0.2D, 0.2D, 0.12D);
                     sl.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY() + 0.15D, this.getZ(), 8, 0.3D, 0.2D, 0.3D, 0.08D);

@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Unified aerodynamic & guidance integrator for Modern Warfare Core v6.0.0.
+ * Unified aerodynamic & guidance integrator for Modern Warfare Core v6.3.0.
  * Features:
  * - Second-order angular inertia ({@link TurnState}) with smooth roll-in and roll-out (no sharp snaps!)
  * - Soft S-curve proportional angle damping even for stateless fixed-wing guidance calls

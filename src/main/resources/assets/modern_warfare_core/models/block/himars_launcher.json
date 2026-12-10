@@ -1,0 +1,103 @@
+{
+  "textures": {
+    "metal": "modern_warfare_core:block/launcher_metal",
+    "olive": "modern_warfare_core:block/launcher_olive",
+    "tan": "modern_warfare_core:block/mat_desert_tan",
+    "hazard": "modern_warfare_core:block/launcher_hazard",
+    "warhead": "modern_warfare_core:block/launcher_warhead",
+    "top": "modern_warfare_core:block/turret_base_top",
+    "particle": "modern_warfare_core:block/mat_desert_tan"
+  },
+  "elements": [
+    {
+      "name": "pad_lower",
+      "from": [ 0.5, 0.0, 0.5 ],
+      "to": [ 15.5, 2.0, 15.5 ],
+      "faces": {
+        "north": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#top",   "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "turntable",
+      "from": [ 2.0, 2.0, 2.0 ],
+      "to": [ 14.0, 4.5, 14.0 ],
+      "faces": {
+        "north": { "texture": "#tan", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#tan", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#tan", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#tan", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#top", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "base_trunnion",
+      "from": [ 3.5, 4.5, 3.0 ],
+      "to": [ 12.5, 8.5, 13.0 ],
+      "faces": {
+        "north": { "texture": "#tan", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#tan", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#tan", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#tan", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "outrigger_fl",
+      "from": [ 0.0, 0.0, 0.0 ],
+      "to": [ 3.5, 1.5, 3.5 ],
+      "faces": {
+        "north": { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal",  "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "outrigger_fr",
+      "from": [ 12.5, 0.0, 0.0 ],
+      "to": [ 16.0, 1.5, 3.5 ],
+      "faces": {
+        "north": { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal",  "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "outrigger_rl",
+      "from": [ 0.0, 0.0, 12.5 ],
+      "to": [ 3.5, 1.5, 16.0 ],
+      "faces": {
+        "north": { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal",  "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "outrigger_rr",
+      "from": [ 12.5, 0.0, 12.5 ],
+      "to": [ 16.0, 1.5, 16.0 ],
+      "faces": {
+        "north": { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#hazard", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal",  "uv": [ 0, 0, 16, 16 ] }
+      }
+    }
+  ]
+}

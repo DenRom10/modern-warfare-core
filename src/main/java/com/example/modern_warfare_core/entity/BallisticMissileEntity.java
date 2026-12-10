@@ -7,6 +7,7 @@ import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.physics.AtmosphereModel;
 import com.example.modern_warfare_core.physics.BallisticsOverpressure;
+import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.particles.ParticleTypes;
@@ -17,7 +18,6 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -243,7 +243,7 @@ public class BallisticMissileEntity extends Projectile {
                         sl.sendParticles(ParticleTypes.EXPLOSION, current.x, current.y - 1.2D, current.z, 2, 0.4D, 0.4D, 0.4D, 0.0D);
                         sl.sendParticles(ParticleTypes.CLOUD, current.x, current.y - 1.2D, current.z, 16, 0.8D, 0.5D, 0.8D, 0.12D);
                         sl.playSound(null, current.x, current.y, current.z,
-                                SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.HOSTILE, 2.2F, 0.55F);
+                                ModSounds.STAGE_SEPARATION.get(), SoundSource.HOSTILE, 2.0F, 1.0F);
                     }
                 }
             } else if (phase == 1) {
@@ -281,6 +281,10 @@ public class BallisticMissileEntity extends Projectile {
                 if (this.level() instanceof ServerLevel sl) {
                     if (this.tickCount % 6 == 0) {
                         com.example.modern_warfare_core.combat.CombatVfx.spawnSonicBoomRing(sl, current, this.getDeltaMovement(), 1.9D);
+                    }
+                    if (this.tickCount % 14 == 0) {
+                        sl.playSound(null, current.x, current.y, current.z,
+                                ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.85F, 1.22F);
                     }
                     if (this.flareCooldown > 0) this.flareCooldown--;
                     if (this.flaresRemaining > 0 && this.flareCooldown <= 0 && this.tickCount % 5 == 0) {

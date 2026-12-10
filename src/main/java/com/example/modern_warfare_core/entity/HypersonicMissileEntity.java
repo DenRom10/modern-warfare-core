@@ -136,7 +136,7 @@ public class HypersonicMissileEntity extends Projectile {
         }
         this.health -= amount;
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.65F, 1.8F);
+                ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.80F, 1.60F);
         if (this.health <= 0.0F) {
             if (this.level() instanceof ServerLevel sl) {
                 sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY(), this.getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
@@ -183,9 +183,13 @@ public class HypersonicMissileEntity extends Projectile {
             return;
         }
 
-        if (this.tickCount % 10 == 0) {
+        if (this.tickCount % 14 == 0) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                     ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.65F, 1.45F);
+        }
+        if (getPhase() >= 1 && this.tickCount % 12 == 0) {
+            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+                    ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.9F, 1.32F);
         }
         if (this.level() instanceof ServerLevel sl) {
             if (this.tickCount % 5 == 0 && this.getDeltaMovement().lengthSqr() > 1.8D) {

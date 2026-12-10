@@ -109,7 +109,7 @@ public class RequestMapMarkersPacket {
                             }
                         }
                     }
-                    case CRUISE_LAUNCHER, BALLISTIC_LAUNCHER, SHAHED_LAUNCHER -> {
+                    case CRUISE_LAUNCHER, BALLISTIC_LAUNCHER, HIMARS_LAUNCHER, SHAHED_LAUNCHER, TACTICAL_UAV_LAUNCHER -> {
                         if (be instanceof AbstractStrategicLauncherBlockEntity launcher) {
                             if (!isFriendlyOrUnowned(level, player, launcher.getOwnerUUID())) continue;
                         }

@@ -26,7 +26,7 @@ public class FpvDroneItem extends LauncherOnlyMunitionItem {
     }
 
     public FpvDroneItem(Properties properties, boolean fiberOptic, boolean interceptor) {
-        super(properties, LauncherTarget.UAV_CATAPULT,
+        super(properties, LauncherTarget.TACTICAL_UAV,
                 interceptor ? "tooltip.modern_warfare_core.interceptor_fpv_drone.desc"
                         : (fiberOptic ? "tooltip.modern_warfare_core.fiber_fpv_drone.desc" : "tooltip.modern_warfare_core.fpv_drone.desc"),
                 interceptor ? "tooltip.modern_warfare_core.interceptor_fpv_drone.stats"

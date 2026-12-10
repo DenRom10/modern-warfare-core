@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.physics;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -168,7 +169,7 @@ public final class BallisticsOverpressure {
             float pitch = Mth.clamp(0.95F - blastPower * 0.032F, 0.48F, 0.85F);
             level.playSound(null, x, y, z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, vol, pitch);
         } else if (blastPower >= 4.2F) {
-            level.playSound(null, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 3.2F, 0.72F);
+            level.playSound(null, x, y, z, ModSounds.EXPLOSION_DISTANT.get(), SoundSource.BLOCKS, 3.2F, 0.88F);
         }
     }
 
@@ -192,6 +193,6 @@ public final class BallisticsOverpressure {
             Vec3 out = radial.scale(0.22D).subtract(fwd.scale(0.08D));
             level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 0, out.x, out.y, out.z, 1.0D);
         }
-        level.playSound(null, pos.x, pos.y, pos.z, SoundEvents.WARDEN_SONIC_BOOM, SoundSource.HOSTILE, 1.35F, 1.45F);
+        level.playSound(null, pos.x, pos.y, pos.z, ModSounds.SONIC_BOOM.get(), SoundSource.HOSTILE, 1.65F, 1.0F);
     }
 }

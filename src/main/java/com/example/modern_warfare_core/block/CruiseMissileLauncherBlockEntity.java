@@ -25,8 +25,8 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 
 /**
- * Quad-cell (2x2) armored cruise missile TEL pod (Mk41 / Tomahawk / Storm Shadow style).
- * Supports Storm Shadow / SCALP-EG, R-360 Neptune, TAURUS KEPD 350, BGM-109 Tomahawk Block V,
+ * Quad-cell (2x2) armored ground cruise missile TEL pod (USPU-360 / Typhon style).
+ * Specialized ground-launched platform for R-360 Neptune, BGM-109 Tomahawk Block V,
  * Palianytsia, and Trembita per canister with single fire or 4-missile ripple salvo.
  */
 public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherBlockEntity {
@@ -82,13 +82,10 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
     @Override
     protected byte resolveSlotType(ItemStack stack) {
         Item item = stack.getItem();
-        if (item instanceof CruiseMissileItem) return SLOT_PRIMARY;
         if (item == ModernWarfareCore.NEPTUNE_MISSILE_ITEM.get()) return SLOT_NEPTUNE;
-        if (item == ModernWarfareCore.TAURUS_MISSILE_ITEM.get()) return SLOT_TAURUS;
         if (item == ModernWarfareCore.TOMAHAWK_MISSILE_ITEM.get()) return SLOT_TOMAHAWK;
         if (item == ModernWarfareCore.PALIANYTSIA_MISSILE_ITEM.get()) return SLOT_PALIANYTSIA;
         if (item == ModernWarfareCore.TREMBITA_MISSILE_ITEM.get()) return SLOT_TREMBITA;
-        if (item == ModernWarfareCore.HARM_MISSILE_ITEM.get()) return SLOT_HARM;
         return SLOT_EMPTY;
     }
 

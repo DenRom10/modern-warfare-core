@@ -1,0 +1,115 @@
+{
+  "textures": {
+    "metal": "modern_warfare_core:block/launcher_metal",
+    "olive": "modern_warfare_core:block/launcher_olive",
+    "hazard": "modern_warfare_core:block/launcher_hazard",
+    "warhead": "modern_warfare_core:block/launcher_warhead",
+    "top": "modern_warfare_core:block/turret_base_top",
+    "particle": "modern_warfare_core:block/launcher_olive"
+  },
+  "elements": [
+    {
+      "name": "pad_lower",
+      "from": [ 0.5, 0.0, 0.5 ],
+      "to": [ 15.5, 2.0, 15.5 ],
+      "faces": {
+        "north": { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#top",   "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "turntable",
+      "from": [ 2.0, 2.0, 2.0 ],
+      "to": [ 14.0, 3.5, 14.0 ],
+      "faces": {
+        "north": { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#top",   "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "catapult_support",
+      "from": [ 3.0, 3.5, 3.0 ],
+      "to": [ 13.0, 7.5, 13.0 ],
+      "faces": {
+        "north": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#olive", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "indicator_n",
+      "from": [ 6.0, 2.2, 1.8 ],
+      "to": [ 10.0, 3.0, 2.1 ],
+      "faces": {
+        "north": { "texture": "#warhead", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#warhead", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#warhead", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#warhead", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#warhead", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#warhead", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "jack_pad_fl",
+      "from": [ -0.8, 0.0, -0.8 ],
+      "to": [ 3.8, 1.2, 3.8 ],
+      "faces": {
+        "north": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "jack_pad_fr",
+      "from": [ 12.2, 0.0, -0.8 ],
+      "to": [ 16.8, 1.2, 3.8 ],
+      "faces": {
+        "north": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "jack_pad_rl",
+      "from": [ -0.8, 0.0, 12.2 ],
+      "to": [ 3.8, 1.2, 16.8 ],
+      "faces": {
+        "north": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] }
+      }
+    },
+    {
+      "name": "jack_pad_rr",
+      "from": [ 12.2, 0.0, 12.2 ],
+      "to": [ 16.8, 1.2, 16.8 ],
+      "faces": {
+        "north": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "south": { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "east":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "west":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "up":    { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] },
+        "down":  { "texture": "#metal", "uv": [ 0, 0, 16, 16 ] }
+      }
+    }
+  ]
+}

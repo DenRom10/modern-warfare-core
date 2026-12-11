@@ -1,8 +1,8 @@
-# Modern Warfare Core (v6.7.0)
+# Modern Warfare Core (v7.0.0)
 
 Minecraft Forge mod for **1.20.1** (Forge `47.2.0+`, Java 17, Official Mojang Mappings).
 
-## What's New in v6.7.0 — 44.1 kHz Tactical Acoustic Engine & Re-Versioning
+## What's New in v7.0.0 — 44.1 kHz Tactical Acoustic Engine & Re-Versioning
 
 - **26 Studio-Synthesized 44.1 kHz Mono Vorbis (`.ogg`) Sound Events:** Completely rebuilt all 18 core combat & flight sounds and added 8 new realistic battlefield audio events:
   - **Launch & Propellant Signatures:** `sam_launch` (Patriot/IRIS-T/NASAMS/Avenger), `catapult_launch` (Pneumatic UAV catapult release), `heavy_missile_launch` (Ballistic & HIMARS deep booster), `missile_launch`, `stinger_launch`, `howitzer_fire`.
@@ -28,4 +28,4 @@ Windows:
 gradlew.bat build
 ```
 
-The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-6.7.0.jar`.
+The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-7.0.0.jar`.

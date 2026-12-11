@@ -95,7 +95,6 @@ import com.example.modern_warfare_core.client.renderer.TomahawkMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.TrembitaMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.UgvRobotRenderer;
 import com.example.modern_warfare_core.client.renderer.VampireBomberRenderer;
-import com.example.modern_warfare_core.client.obj.ObjItemBakedModel;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import net.minecraft.client.renderer.ItemBlockRenderTypes;
 import net.minecraft.client.renderer.RenderType;
@@ -104,7 +103,6 @@ import net.minecraft.client.renderer.entity.EntityRenderers;
 import net.minecraft.server.packs.resources.ResourceManagerReloadListener;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.EntityRenderersEvent;
-import net.minecraftforge.client.event.ModelEvent;
 import net.minecraftforge.client.event.RegisterClientReloadListenersEvent;
 import net.minecraftforge.client.event.RegisterGuiOverlaysEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -252,11 +250,7 @@ public class ClientSetup {
         event.registerAboveAll("ew_rifle_hud", EwRifleHudOverlay.INSTANCE);
         event.registerAboveAll("turret_hud", TurretHudOverlay.INSTANCE);
         event.registerAboveAll("tactical_radar", TacticalRadarOverlay.INSTANCE);
-    }
-
-    @SubscribeEvent
-    public static void onModifyBakingResult(ModelEvent.ModifyBakingResult event) {
-        ObjItemBakedModel.applyToBakedModels(event);
+        event.registerAboveAll("missile_threat_hud", MissileThreatHudOverlay.INSTANCE);
     }
 
     @SubscribeEvent

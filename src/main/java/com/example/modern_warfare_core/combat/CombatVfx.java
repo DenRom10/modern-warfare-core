@@ -115,6 +115,55 @@ public final class CombatVfx {
                 low ? 4 : (int) (9 * strength), 0.35D * strength, 0.25D * strength, 0.35D * strength, 0.08D);
     }
 
+    /**
+     * Massive billowing white-grey launch plume & backblast expansion cloud for SAM/ППО missile launches.
+     * Generates an expanding ground-washing white cloud disk, a vertical launch burst of flame and dense campfire signal smoke,
+     * matching real-world Patriot / IRIS-T / NASAMS launches and video reference.
+     */
+    public static void spawnSamLaunchPlume(ServerLevel level, Vec3 origin, Vec3 launchDir, boolean verticalLaunch, float scale) {
+        boolean low = ModConfig.COMMON.lowPowerMode.get();
+        Vec3 dir = launchDir.lengthSqr() > 1.0E-6D ? launchDir.normalize() : new Vec3(0, 1, 0);
+        Vec3 back = dir.scale(-1.0D);
+
+        // Bright rocket motor ignition flash
+        level.sendParticles(ParticleTypes.FLASH, origin.x + dir.x * 0.35D, origin.y + dir.y * 0.35D, origin.z + dir.z * 0.35D,
+                1, 0.0D, 0.0D, 0.0D, 0.0D);
+
+        // Core ignition flame jet and sparks
+        int flameCount = low ? 8 : (int) (18 * scale);
+        for (int i = 0; i < flameCount; i++) {
+            double spread = 0.18D * scale;
+            double vx = back.x * (0.4D + level.random.nextDouble() * 0.6D) + (level.random.nextDouble() - 0.5D) * spread;
+            double vy = back.y * (0.4D + level.random.nextDouble() * 0.6D) + (level.random.nextDouble() - 0.5D) * spread;
+            double vz = back.z * (0.4D + level.random.nextDouble() * 0.6D) + (level.random.nextDouble() - 0.5D) * spread;
+            level.sendParticles(ParticleTypes.FLAME, origin.x, origin.y, origin.z, 0, vx, vy, vz, 1.0D);
+            if (i % 2 == 0) {
+                level.sendParticles(ParticleTypes.END_ROD, origin.x, origin.y, origin.z, 0, vx * 0.7D, vy * 0.7D, vz * 0.7D, 1.0D);
+            }
+        }
+
+        // Billowing volumetric white cloud plume around launcher
+        int cloudCount = low ? 14 : (int) (36 * scale);
+        level.sendParticles(ParticleTypes.CLOUD, origin.x + back.x * 0.65D, origin.y + back.y * 0.65D, origin.z + back.z * 0.65D,
+                cloudCount, 0.85D * scale, 0.45D * scale, 0.85D * scale, 0.12D);
+
+        // Long-lasting, high-altitude rising campfire smoke (visible from hundreds of blocks)
+        int smokeCount = low ? 8 : (int) (20 * scale);
+        level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, origin.x + back.x * 0.5D, origin.y + back.y * 0.5D, origin.z + back.z * 0.5D,
+                smokeCount, 0.65D * scale, 0.35D * scale, 0.65D * scale, 0.05D);
+
+        // Ground dust & smoke wash ring spreading outwards horizontally
+        int ringPts = low ? 10 : 22;
+        for (int i = 0; i < ringPts; i++) {
+            double angle = (i * Math.PI * 2.0D) / ringPts;
+            double rx = Math.cos(angle) * (1.2D * scale + level.random.nextDouble() * 0.8D);
+            double rz = Math.sin(angle) * (1.2D * scale + level.random.nextDouble() * 0.8D);
+            double spd = 0.16D * scale;
+            level.sendParticles(ParticleTypes.CLOUD, origin.x + rx, origin.y - 0.1D, origin.z + rz,
+                    0, Math.cos(angle) * spd, 0.02D, Math.sin(angle) * spd, 1.0D);
+        }
+    }
+
     /** Dark tungsten-cloud flak airburst puff with hot core flash. */
     public static void spawnFlakAirburst(ServerLevel level, double x, double y, double z) {
         boolean low = ModConfig.COMMON.lowPowerMode.get();

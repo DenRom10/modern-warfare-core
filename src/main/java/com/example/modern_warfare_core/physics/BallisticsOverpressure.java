@@ -50,19 +50,10 @@ public final class BallisticsOverpressure {
         }
 
         double h = Math.max(0.6D, target.getBbHeight());
-        double r = Math.max(0.2D, target.getBbWidth() * 0.36D);
-        Vec3 away = target.position().subtract(origin);
-        Vec3 horiz = new Vec3(away.x, 0.0D, away.z);
-        Vec3 side = horiz.lengthSqr() > 1.0E-4D
-                ? new Vec3(-horiz.z, 0.0D, horiz.x).normalize().scale(r)
-                : new Vec3(r, 0.0D, 0.0D);
-
         Vec3[] samplePoints = new Vec3[]{
-                new Vec3(target.getX(), target.getY() + h * 0.20D, target.getZ()),
-                new Vec3(target.getX() + side.x, target.getY() + h * 0.54D, target.getZ() + side.z),
+                new Vec3(target.getX(), target.getY() + h * 0.22D, target.getZ()),
                 new Vec3(target.getX(), target.getY() + h * 0.54D, target.getZ()),
-                new Vec3(target.getX() - side.x, target.getY() + h * 0.54D, target.getZ() - side.z),
-                new Vec3(target.getX(), target.getY() + h * 0.88D, target.getZ())
+                new Vec3(target.getX(), target.getY() + h * 0.86D, target.getZ())
         };
 
         int clearRays = 0;
@@ -79,27 +70,29 @@ public final class BallisticsOverpressure {
                 BlockState state = level.getBlockState(hp);
                 float resistance = state.getBlock().getExplosionResistance();
                 if (resistance < 2.0F) {
-                    minHardnessFactor = Math.min(minHardnessFactor, 0.62D);
-                } else if (resistance < 10.0F) {
-                    minHardnessFactor = Math.min(minHardnessFactor, 0.26D);
+                    // Thin cover (glass, wood planks, leaves) blocks only part of blast
+                    minHardnessFactor = Math.min(minHardnessFactor, 0.65D);
+                } else if (resistance < 12.0F) {
+                    // Stone, brick, concrete
+                    minHardnessFactor = Math.min(minHardnessFactor, 0.36D);
                 } else {
-                    // Reinforced concrete / obsidian bunker wall completely blocks direct HE/frag line of sight
-                    minHardnessFactor = 0.0D;
+                    // Obsidian, reinforced bunker blocks
+                    minHardnessFactor = Math.min(minHardnessFactor, 0.22D);
                 }
             }
         }
 
-        if (clearRays == samplePoints.length) {
+        if (clearRays == 3) {
             return 1.0D;
         }
 
-        double exposedRatio = clearRays / (double) samplePoints.length;
+        double exposedRatio = clearRays / 3.0D;
         double baseTransmission = Mth.lerp(exposedRatio, minHardnessFactor, 1.0D);
         if (wrapsCorners) {
-            // Thermobaric fuel-air pressure wave diffracts around corners & into bunkers
-            return Mth.clamp(Math.max(0.55D, baseTransmission * 1.25D), 0.55D, 1.0D);
+            // Thermobaric overpressure pressure wave bends around corners & into foxholes
+            return Mth.clamp(Math.max(0.68D, baseTransmission * 1.25D), 0.68D, 1.0D);
         }
-        return Mth.clamp(baseTransmission, 0.0D, 1.0D);
+        return Mth.clamp(baseTransmission, 0.22D, 1.0D);
     }
 
     /**
@@ -111,8 +104,7 @@ public final class BallisticsOverpressure {
         if (dist > damageRadius) return;
         double falloff = 1.0D - (dist / (damageRadius + 0.8D));
         // Nonlinear inverse pressure falloff closer to core
-        // Friedlander-style nonlinear overpressure decay
-        double pressure = Math.max(0.08D, falloff * falloff * (0.42D + 0.58D * falloff));
+        double pressure = Math.max(0.15D, falloff * (0.55D + 0.45D * falloff));
         Vec3 away = target.position().add(0.0D, target.getBbHeight() * 0.35D, 0.0D).subtract(origin);
         Vec3 dir = away.lengthSqr() > 1.0E-4D ? away.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
         double mag = strength * pressure * coverFactor;

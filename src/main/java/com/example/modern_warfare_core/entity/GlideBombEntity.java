@@ -188,7 +188,7 @@ public class GlideBombEntity extends Projectile {
         }
 
         // Aerodynamic rushing whistle on terminal descent
-        if (this.tickCount % 14 == 0 && this.getDeltaMovement().y < -0.55D) {
+        if (this.tickCount % 18 == 0 && this.getDeltaMovement().y < -0.55D) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                     ModSounds.SHELL_WHISTLE.get(), SoundSource.HOSTILE, 1.15F, 0.88F);
         }

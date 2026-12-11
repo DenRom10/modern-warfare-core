@@ -446,7 +446,7 @@ public class VampireBomberEntity extends Entity {
         float jamming = getJammingLevel();
 
         // Deep heavy hexacopter hum ("Baba Yaga" signature)
-        if (isPiloted() && getBattery() > 0 && this.tickCount % 9 == 0) {
+        if (isPiloted() && getBattery() > 0 && this.tickCount % 20 == 0) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                     ModSounds.FPV_MOTOR.get(), SoundSource.HOSTILE, 0.85F, 0.68F);
         }

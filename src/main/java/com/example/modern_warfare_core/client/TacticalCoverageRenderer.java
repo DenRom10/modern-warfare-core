@@ -39,7 +39,7 @@ public final class TacticalCoverageRenderer {
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
-        if (!ModConfig.CLIENT.showCoverageRings.get() || ModConfig.COMMON.lowPowerMode.get()) return;
+        if (ModConfig.COMMON.lowPowerMode.get()) return;
 
         Minecraft mc = Minecraft.getInstance();
         Player player = mc.player;

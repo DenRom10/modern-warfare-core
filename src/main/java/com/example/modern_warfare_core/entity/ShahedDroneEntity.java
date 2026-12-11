@@ -23,7 +23,7 @@ public class ShahedDroneEntity extends AbstractOwaDroneEntity {
             10.0F, 5.5F, 28.0F, 1400,
             0.0D, 0.0D,
             WarheadType.HIGH_EXPLOSIVE,
-            0.55F, 0.72F, 0.90F, 6, 0.85D,
+            0.55F, 0.72F, 0.90F, 20, 0.85D,
             false, false
     );
 

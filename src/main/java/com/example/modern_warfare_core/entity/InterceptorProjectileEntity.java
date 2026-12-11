@@ -146,23 +146,34 @@ public class InterceptorProjectileEntity extends Projectile {
             updateRotationFromVelocity();
 
             boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
-            Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
-                    ? this.getDeltaMovement().normalize().scale(-0.45D)
-                    : Vec3.ZERO;
-            boolean motorBurning = this.tickCount <= 55;
-            if (!lowPower || this.tickCount % 2 == 0) {
+            Vec3 vel = this.getDeltaMovement();
+            double speed = vel.length();
+            Vec3 fwd = speed > 1.0E-4D ? vel.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
+            Vec3 nozzle = this.position().subtract(fwd.scale(0.55D)).add(0.0D, 0.15D, 0.0D);
+            boolean motorBurning = this.tickCount <= Math.max(55, this.maxLifeTicks / 2);
+
+            // Sub-step particle emission along the flight path so high speeds (>1.5 blocks/tick)
+            // form a continuous, dense, gapless billowing contrail like in real-world air defense launches
+            int subSteps = lowPower ? 2 : Math.max(3, (int) Math.ceil(speed * 2.2D));
+            for (int step = 0; step < subSteps; step++) {
+                double frac = (double) step / (double) subSteps;
+                Vec3 p = nozzle.subtract(vel.scale(frac));
                 if (motorBurning) {
-                    this.level().addParticle(ParticleTypes.FLAME,
-                            this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
-                            0.0D, 0.0D, 0.0D);
-                    this.level().addParticle(ParticleTypes.CLOUD,
-                            this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
-                            0.0D, 0.01D, 0.0D);
+                    if (step == 0) {
+                        this.level().addParticle(ParticleTypes.FLAME, p.x, p.y, p.z, -fwd.x * 0.08D, -fwd.y * 0.08D, -fwd.z * 0.08D);
+                        this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
+                    }
+                    this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
+                            -fwd.x * 0.02D + (this.random.nextDouble() - 0.5D) * 0.03D,
+                            0.02D + (this.random.nextDouble() - 0.5D) * 0.02D,
+                            -fwd.z * 0.02D + (this.random.nextDouble() - 0.5D) * 0.03D);
+                    if (!lowPower || step == 0) {
+                        this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                                p.x, p.y, p.z,
+                                -fwd.x * 0.012D, 0.032D, -fwd.z * 0.012D);
+                    }
                 } else {
-                    // Unpowered aerodynamic coast trail after solid-rocket burnout
-                    this.level().addParticle(ParticleTypes.SMOKE,
-                            this.getX() + back.x, this.getY() + 0.175D + back.y, this.getZ() + back.z,
-                            0.0D, 0.01D, 0.0D);
+                    this.level().addParticle(ParticleTypes.SMOKE, p.x, p.y, p.z, 0.0D, 0.01D, 0.0D);
                 }
             }
             return;
@@ -266,6 +277,21 @@ public class InterceptorProjectileEntity extends Projectile {
         Vec3 vel = this.getDeltaMovement();
         this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
         AeroFlightSolver.updateAeroRotation(this, vel);
+
+        if (this.level() instanceof ServerLevel sl) {
+            boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
+            if (!lowPower || this.tickCount % 2 == 0) {
+                double spd = vel.length();
+                if (spd > 0.1D) {
+                    Vec3 dir = vel.normalize();
+                    Vec3 tail = this.position().subtract(dir.scale(0.55D)).add(0.0D, 0.15D, 0.0D);
+                    sl.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, tail.x, tail.y, tail.z,
+                            1, 0.08D, 0.08D, 0.08D, 0.012D);
+                    sl.sendParticles(ParticleTypes.CLOUD, tail.x, tail.y, tail.z,
+                            lowPower ? 1 : 2, 0.14D, 0.14D, 0.14D, 0.02D);
+                }
+            }
+        }
     }
 
     @Override

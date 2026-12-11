@@ -1,14 +1,16 @@
-# Modern Warfare Core (v6.7.0)
+# Modern Warfare Core (v7.0.0)
 
 Minecraft Forge mod for **1.20.1** (Forge `47.2.0+`, Java 17, Official Mojang Mappings).
 
-## What's New in v6.7.0 — 44.1 kHz Tactical Acoustic Engine & Re-Versioning
+## What's New in v7.0.0 — Countermeasures, Passive Acoustics & Field Systems
 
 - **26 Studio-Synthesized 44.1 kHz Mono Vorbis (`.ogg`) Sound Events:** Completely rebuilt all 18 core combat & flight sounds and added 8 new realistic battlefield audio events:
   - **Launch & Propellant Signatures:** `sam_launch` (Patriot/IRIS-T/NASAMS/Avenger), `catapult_launch` (Pneumatic UAV catapult release), `heavy_missile_launch` (Ballistic & HIMARS deep booster), `missile_launch`, `stinger_launch`, `howitzer_fire`.
   - **Flyby, Sonic & Propulsion Audio:** `missile_flyby` (Doppler pitch-drop cruise & reentry pass), `pulsejet_engine` (Trembita V1 staccato pulsejet), `sonic_boom` (supersonic N-wave shock crack replacing vanilla Warden boom), `shell_whistle` (incoming 155mm & KAB descending whistle), `stage_separation` (2-stage ballistic decoupler).
   - **Hit & Damage Feedback:** `bullet_impact_metal` (metallic airframe strike + pressurized fuel/air hiss for Ballistic Hit Engine), `flak_fire` (twin 35mm / 20mm Vulcan burst), `flak_airburst`, `explosion_heavy`, `explosion_distant`.
-- **Server & Gameplay Polish:** Custom `DamageType`s, Survival Advancements, `/mwc` admin commands (`stats`, `network`, `cleanup`), optional Forge Energy (`FE`) support, `allowBlockDestruction` server toggle, and weathered matte-tactical 3D models.
+- **Countermeasures & Threat Awareness:** Flare countermeasures, passive acoustic detection, and a dedicated missile-threat HUD.
+- **Personal EW & Relay:** Portable EW rifle/backpack systems plus airborne relay drone support for remote vehicles.
+- **Field Engineering:** Repair kits and expanded tactical network support for frontline maintenance.
 
 ## Previous Highlights (v6.0.0 – v6.2.0)
 
@@ -28,4 +30,4 @@ Windows:
 gradlew.bat build
 ```
 
-The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-6.7.0.jar`.
+The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-7.0.0.jar`.

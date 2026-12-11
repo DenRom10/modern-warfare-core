@@ -286,18 +286,21 @@ public class GuidedMissileEntity extends Projectile {
             this.level().addParticle(ParticleTypes.CLOUD, px, py, pz, 0.0D, 0.02D, 0.0D);
         } else {
             this.level().addParticle(ParticleTypes.FLAME, px, py, pz,
-                    (this.random.nextDouble() - 0.5D) * 0.04D,
-                    (this.random.nextDouble() - 0.5D) * 0.04D,
-                    (this.random.nextDouble() - 0.5D) * 0.04D);
+                    (this.random.nextDouble() - 0.5D) * 0.03D,
+                    (this.random.nextDouble() - 0.5D) * 0.03D,
+                    (this.random.nextDouble() - 0.5D) * 0.03D);
+            this.level().addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0D, 0.0D, 0.0D);
             if (!lowPower || this.tickCount % 2 == 0) {
-                int smokeCount = lowPower ? 1 : 2;
-                for (int i = 0; i < smokeCount; i++) {
-                    this.level().addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE,
-                            px + (this.random.nextDouble() - 0.5D) * 0.15D,
-                            py + (this.random.nextDouble() - 0.5D) * 0.15D,
-                            pz + (this.random.nextDouble() - 0.5D) * 0.15D,
-                            0.0D, 0.01D, 0.0D);
-                }
+                this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE,
+                        px + back.x * 0.25D,
+                        py + back.y * 0.25D,
+                        pz + back.z * 0.25D,
+                        (this.random.nextDouble() - 0.5D) * 0.02D, 0.02D, (this.random.nextDouble() - 0.5D) * 0.02D);
+                this.level().addParticle(ParticleTypes.CLOUD,
+                        px + back.x * 0.18D,
+                        py + back.y * 0.18D,
+                        pz + back.z * 0.18D,
+                        0.0D, 0.015D, 0.0D);
             }
         }
     }

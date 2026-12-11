@@ -23,7 +23,7 @@ public class BoberDroneEntity extends AbstractOwaDroneEntity {
             14.0F, 7.2F, 36.0F, 2400,
             0.0D, 0.0D,
             WarheadType.HIGH_EXPLOSIVE,
-            0.84F, 1.06F, 0.85F, 14, 0.92D,
+            0.84F, 1.06F, 0.85F, 20, 0.92D,
             false, false
     );
 

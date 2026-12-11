@@ -105,7 +105,7 @@ public class ArtilleryShellEntity extends Projectile {
         if (!this.level().isClientSide && this.level() instanceof ServerLevel sl) {
             this.chunkLoader.update(this);
 
-            if (vel.y < -0.35D && this.tickCount % 10 == 0) {
+            if (vel.y < -0.35D && this.tickCount % 18 == 0) {
                 sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                         ModSounds.SHELL_WHISTLE.get(), SoundSource.BLOCKS, 1.65F,
                         0.96F + this.random.nextFloat() * 0.10F);

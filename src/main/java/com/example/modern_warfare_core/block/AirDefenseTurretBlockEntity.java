@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.InterceptorProjectileEntity;
 import com.example.modern_warfare_core.sound.ModSounds;
@@ -12,6 +13,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
@@ -264,9 +266,6 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             return;
         }
 
-        if (!be.hasActiveTarget && ((level.getGameTime() + pos.hashCode()) & 3) != 0) {
-            return;
-        }
         boolean radarBoosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, be.ownerUUID);
         double effectiveRadius = radarBoosted ? getScanRadius() * RadarStationBlockEntity.RANGE_MULTIPLIER : getScanRadius();
         Vec3 turretEye = new Vec3(pos.getX() + 0.5D, pos.getY() + 0.95D, pos.getZ() + 0.5D);
@@ -314,6 +313,9 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             );
             interceptor.setOwnerInfo(be.ownerUUID, be.mode == TurretMode.ALL_AIR);
             level.addFreshEntity(interceptor);
+            if (level instanceof ServerLevel sl) {
+                CombatVfx.spawnSamLaunchPlume(sl, spawnPos, launchDir, false, 1.2F);
+            }
 
             level.playSound(null, pos, ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.35F, 1.18F);
             be.setChanged();

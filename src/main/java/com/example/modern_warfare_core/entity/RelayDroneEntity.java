@@ -165,7 +165,7 @@ public class RelayDroneEntity extends Entity {
                 sl.sendParticles(ParticleTypes.END_ROD, this.getX(), this.getY() - 0.15D, this.getZ(),
                         1, 0.05D, 0.02D, 0.05D, 0.0D);
             }
-            if (this.tickCount % 22 == 0) {
+            if (this.tickCount % 18 == 0) {
                 sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                         ModSounds.FPV_MOTOR.get(), SoundSource.NEUTRAL, 0.28F, 0.78F);
             }

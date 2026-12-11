@@ -33,7 +33,7 @@ public class SwitchbladeDroneEntity extends AbstractOwaDroneEntity {
             18.0D, 36.0D, 0.35D,
             8.0F, 4.6F, 34.0F, 1200,
             1.6D, 0.075D, WarheadType.SHAPED_CHARGE,
-            1.42F, 1.85F, 0.65F, 16,
+            1.42F, 1.85F, 0.65F, 20,
             -0.62D, false, true
     );
 

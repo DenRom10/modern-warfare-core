@@ -333,7 +333,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                         SoundSource.HOSTILE, p.engineVolume(), pitch);
             }
         }
-        if (getPhase() == 2 && this.tickCount % 18 == 0) {
+        if (getPhase() == 2 && this.tickCount % 22 == 0) {
             sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                     ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE,
                     p.isTurbojet() ? 1.35F : 0.95F, p.isTurbojet() ? 1.15F : 0.85F);

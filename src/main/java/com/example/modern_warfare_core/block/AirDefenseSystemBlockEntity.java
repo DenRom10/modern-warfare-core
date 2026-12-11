@@ -278,9 +278,6 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             return;
         }
 
-        if (!be.hasActiveTarget && ((now + pos.hashCode()) & 3) != 0) {
-            return;
-        }
         boolean radarBoosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, be.ownerUUID);
         double effectiveRadius = radarBoosted
                 ? be.systemType.baseScanRadius * RadarStationBlockEntity.RANGE_MULTIPLIER
@@ -387,14 +384,9 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             level.addFreshEntity(interceptor);
 
             if (level instanceof ServerLevel sl) {
-                if (systemType.isVerticalLaunch()) {
-                    sl.sendParticles(ParticleTypes.FLAME, spawnPos.x, spawnPos.y, spawnPos.z, 10, 0.14D, 0.18D, 0.14D, 0.06D);
-                    sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, spawnPos.x, spawnPos.y - 0.15D, spawnPos.z, 10, 0.25D, 0.12D, 0.25D, 0.04D);
-                    sl.sendParticles(ParticleTypes.CLOUD, pos.getX() + 0.5D, pos.getY() + 0.45D, pos.getZ() + 0.5D, 12, 0.55D, 0.15D, 0.55D, 0.08D);
-                } else {
-                    float blastStr = (systemType == AirDefenseSystemType.PATRIOT) ? 1.15F : 0.85F;
-                    CombatVfx.spawnBackblast(sl, eye.subtract(launchDir.scale(0.55D)), launchDir, blastStr);
-                }
+                float plumeScale = (systemType == AirDefenseSystemType.PATRIOT) ? 1.6F
+                        : (systemType.isVerticalLaunch() ? 1.4F : 1.15F);
+                CombatVfx.spawnSamLaunchPlume(sl, spawnPos, launchDir, systemType.isVerticalLaunch(), plumeScale);
                 CombatStatsManager.recordLaunch(sl, systemType.ammoLabel);
             }
 

@@ -872,8 +872,6 @@ public class ModernWarfareCore {
         IEventBus modEventBus = FMLJavaModLoadingContext.get().getModEventBus();
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON,
                 com.example.modern_warfare_core.ModConfig.COMMON_SPEC);
-        ModLoadingContext.get().registerConfig(ModConfig.Type.CLIENT,
-                com.example.modern_warfare_core.ModConfig.CLIENT_SPEC);
 
         ITEMS.register(modEventBus);
         BLOCKS.register(modEventBus);

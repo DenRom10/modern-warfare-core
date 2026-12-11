@@ -50,6 +50,8 @@ public class HypersonicMissileEntity extends Projectile {
             SynchedEntityData.defineId(HypersonicMissileEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
             SynchedEntityData.defineId(HypersonicMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Integer> DATA_ETA_TICKS =
+            SynchedEntityData.defineId(HypersonicMissileEntity.class, EntityDataSerializers.INT);
 
     @Nullable
     private Vec3 targetPos;
@@ -112,10 +114,15 @@ public class HypersonicMissileEntity extends Projectile {
         return this.entityData.get(DATA_PHASE);
     }
 
+    public int getSyncedEtaTicks() {
+        return this.entityData.get(DATA_ETA_TICKS);
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_PHASE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+        this.entityData.define(DATA_ETA_TICKS, -1);
     }
 
     @Override
@@ -183,11 +190,11 @@ public class HypersonicMissileEntity extends Projectile {
             return;
         }
 
-        if (this.tickCount % 14 == 0) {
+        if (this.tickCount % 22 == 0) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                     ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.65F, 1.45F);
         }
-        if (getPhase() >= 1 && this.tickCount % 12 == 0) {
+        if (getPhase() >= 1 && this.tickCount % 22 == 0) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                     ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.9F, 1.32F);
         }
@@ -272,20 +279,36 @@ public class HypersonicMissileEntity extends Projectile {
         Vec3 motion = this.getDeltaMovement();
         this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
         AeroFlightSolver.updateAeroRotation(this, motion);
+
+        if (this.targetPos != null && this.tickCount % 4 == 0) {
+            double remDist = this.position().distanceTo(this.targetPos);
+            double spd = Math.max(0.85D, motion.length());
+            this.entityData.set(DATA_ETA_TICKS, Mth.clamp((int) Math.ceil(remDist / spd), 0, 12000));
+        }
     }
 
     private void spawnClientEffects() {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         Vec3 vel = this.getDeltaMovement();
-        Vec3 back = vel.lengthSqr() > 1.0E-5D ? vel.normalize().scale(-1.1D) : Vec3.ZERO;
+        Vec3 dir = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 back = dir.scale(-1.1D);
         double px = this.getX() + back.x;
         double py = this.getY() + 0.3D + back.y;
         double pz = this.getZ() + back.z;
 
         this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
         if (!lowPower || (this.tickCount & 1) == 0) {
-            this.level().addParticle(ParticleTypes.FLAME, px + back.x * 0.4D, py + back.y * 0.4D, pz + back.z * 0.4D, 0.0D, 0.0D, 0.0D);
-            this.level().addParticle(ParticleTypes.CLOUD, px + back.x * 1.1D, py + back.y * 1.1D, pz + back.z * 1.1D, 0.0D, 0.01D, 0.0D);
+            this.level().addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0D, 0.0D, 0.0D);
+            this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, px + back.x * 0.4D, py + back.y * 0.4D, pz + back.z * 0.4D, 0.0D, 0.0D, 0.0D);
+            if (!lowPower) {
+                if (this.tickCount % 3 == 0) {
+                    this.level().addParticle(ParticleTypes.FLASH, px, py, pz, 0.0D, 0.0D, 0.0D);
+                }
+                this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                        px + back.x * 0.9D, py + back.y * 0.9D, pz + back.z * 0.9D, 0.0D, 0.015D, 0.0D);
+            }
+            this.level().addParticle(ParticleTypes.CLOUD, px + back.x * 1.1D, py + back.y * 1.1D, pz + back.z * 1.1D,
+                    (this.random.nextDouble() - 0.5D) * 0.035D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.035D);
         }
     }
 

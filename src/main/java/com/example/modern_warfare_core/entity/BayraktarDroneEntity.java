@@ -26,7 +26,7 @@ public class BayraktarDroneEntity extends AbstractOwaDroneEntity {
             34.0D, 24.0D, 0.22D,
             20.0F, 5.8F, 30.0F, 1800,
             0.0D, 0.0D, WarheadType.HIGH_EXPLOSIVE,
-            0.78F, 1.08F, 0.92F, 18,
+            0.78F, 1.08F, 0.92F, 20,
             -1.05D, false, true
     );
 

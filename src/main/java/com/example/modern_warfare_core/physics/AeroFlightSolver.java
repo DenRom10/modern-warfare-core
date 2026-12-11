@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Unified aerodynamic & guidance integrator for Modern Warfare Core v6.7.0.
+ * Unified aerodynamic & guidance integrator for Modern Warfare Core v7.0.0.
  * Features:
  * - Second-order angular inertia ({@link TurnState}) with smooth roll-in and roll-out (no sharp snaps!)
  * - Soft S-curve proportional angle damping even for stateless fixed-wing guidance calls
@@ -43,6 +43,19 @@ public final class AeroFlightSolver {
     private static final Map<Integer, Float> CLIENT_BANK_CACHE = new HashMap<>();
 
     private AeroFlightSolver() {
+    }
+
+    /**
+     * Returns the transonic wave-drag multiplier for a Mach number.
+     */
+    public static double computeMachDragMultiplier(double speedBlocksPerTick) {
+        double normalized = AtmosphereModel.computeMach(speedBlocksPerTick);
+        if (normalized <= 0.85D) {
+            return 1.0D;
+        }
+        double transonic = 0.34D * Math.exp(-Math.pow((normalized - 1.02D) / 0.34D, 2.0D));
+        double supersonicFloor = 0.08D * Mth.clamp((normalized - 1.0D) / 1.2D, 0.0D, 1.0D);
+        return 1.0D + transonic + supersonicFloor;
     }
 
     /**
@@ -137,21 +150,6 @@ public final class AeroFlightSolver {
      * Stateless fixed-wing aerodynamic step — automatically softened with proportional S-curve damping
      * so all legacy callers immediately fly graceful, realistic curves.
      */
-    /**
-     * Smooth transonic wave-drag rise (Prandtl-Glauert peak around Mach 1.0, tapering at supersonic speeds).
-     */
-    public static double computeMachDragMultiplier(double speed) {
-        double mach = speed / AtmosphereModel.MACH_ONE_BPT;
-        if (mach <= 0.78D) {
-            return 1.0D;
-        }
-        // Smooth Gaussian bell peaking at Mach 1.02 (+0.34 wave drag), settling to 1.12 at high Mach
-        double delta = (mach - 1.02D) / 0.22D;
-        double transonicPeak = 0.34D * Math.exp(-delta * delta);
-        double supersonicBase = mach > 1.02D ? 0.12D * Mth.clamp((mach - 1.02D) / 0.8D, 0.0D, 1.0D) : 0.0D;
-        return 1.0D + transonicPeak + supersonicBase;
-    }
-
     public static Vec3 stepFixedWing(Level level, Vec3 pos, Vec3 vel, Vec3 aimPoint,
                                      double desiredSpeed, double thrustAccel, double dragCoeff,
                                      double liftFactor, double gravity, double maxTurnRadPerTick,
@@ -262,15 +260,13 @@ public final class AeroFlightSolver {
         // Real gravity projection along flight path: climbing slows airframe, diving accelerates it
         double gravityAlongTrack = -gravity * newDir.y;
 
-        // RK2 midpoint quadratic parasitic + transonic wave drag
-        double machDrag0 = computeMachDragMultiplier(airSpeed);
-        double drag0 = dragCoeff * rho * weatherDrag * machDrag0 * airSpeed * airSpeed;
-        double speedError = desiredSpeed - airSpeed;
-        double equilibriumDrag = dragCoeff * rho * weatherDrag * computeMachDragMultiplier(desiredSpeed) * desiredSpeed * desiredSpeed;
-        double throttleAccel = Mth.clamp(equilibriumDrag + speedError * 0.26D, -thrustAccel * 0.32D, thrustAccel);
+        // Quadratic parasitic air drag: -C_d * rho * weather * v^2
+        double parasiticDrag = dragCoeff * rho * weatherDrag * airSpeed * airSpeed;
 
-        double midSpeed = Math.max(0.1D, airSpeed + 0.5D * (throttleAccel + gravityAlongTrack - drag0 - inducedDrag));
-        double parasiticDrag = dragCoeff * rho * weatherDrag * computeMachDragMultiplier(midSpeed) * midSpeed * midSpeed;
+        // Smooth throttle governor balances desired airspeed with finite engine thrust
+        double speedError = desiredSpeed - airSpeed;
+        double equilibriumDrag = dragCoeff * rho * weatherDrag * desiredSpeed * desiredSpeed;
+        double throttleAccel = Mth.clamp(equilibriumDrag + speedError * 0.24D, -thrustAccel * 0.30D, thrustAccel);
 
         // In steep terminal dives allow kinetic overspeed above nominal cruise throttle
         double nextAirSpeed = airSpeed + throttleAccel + gravityAlongTrack - parasiticDrag - inducedDrag;
@@ -316,10 +312,9 @@ public final class AeroFlightSolver {
 
         double turnAngle = Math.acos(Mth.clamp(curDir.dot(newDir), -1.0D, 1.0D));
         double inducedDrag = turnAngle * turnAngle * 0.45D * rho;
-        double drag0 = dragCoeff * rho * weatherDrag * computeMachDragMultiplier(speed) * speed * speed;
+        double parasiticDrag = dragCoeff * rho * weatherDrag * speed * speed;
+
         double gravityAccel = -gravity * newDir.y * 1.18D;
-        double midSpeed = Math.max(0.1D, speed + 0.5D * (gravityAccel - drag0 - inducedDrag));
-        double parasiticDrag = dragCoeff * rho * weatherDrag * computeMachDragMultiplier(midSpeed) * midSpeed * midSpeed;
         double nextSpeed = Mth.clamp(speed + gravityAccel - parasiticDrag - inducedDrag, stallSpeed * 0.72D, maxSpeed);
 
         double liftFraction = Mth.clamp((liftToDrag / (liftToDrag + 1.0D)) * Math.sqrt(rho) * (nextSpeed / Math.max(0.4D, stallSpeed * 1.25D)), 0.12D, 0.93D);
@@ -399,7 +394,7 @@ public final class AeroFlightSolver {
         double nextSpeed = nextVel.length();
         Vec3 nextDir = nextSpeed > 1.0E-5D ? nextVel.scale(1.0D / nextSpeed) : losDir;
 
-        double dragLoss = dragCoeff * rho * weatherDrag * computeMachDragMultiplier(nextSpeed) * nextSpeed * nextSpeed;
+        double dragLoss = dragCoeff * rho * weatherDrag * nextSpeed * nextSpeed;
         double appliedG = Math.min(pnAccel.length(), effectiveMaxG);
         double turnBleed = (appliedG * appliedG) * 0.16D;
 
@@ -599,8 +594,7 @@ public final class AeroFlightSolver {
         if (motion.lengthSqr() < 1.0E-6D) {
             return null;
         }
-        int speedSteps = (int) Math.ceil(motion.length() / 0.42D);
-        int subSteps = Math.max(1, Math.min(Math.max(steps, speedSteps), 14));
+        int subSteps = Math.max(1, Math.min(steps, 6));
         Vec3 stepVec = motion.scale(1.0D / subSteps);
         Level level = projectile.level();
 

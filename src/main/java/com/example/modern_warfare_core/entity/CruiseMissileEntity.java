@@ -74,6 +74,8 @@ public class CruiseMissileEntity extends Projectile {
             SynchedEntityData.defineId(CruiseMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
             SynchedEntityData.defineId(CruiseMissileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_ETA_TICKS =
+            SynchedEntityData.defineId(CruiseMissileEntity.class, EntityDataSerializers.INT);
 
     @Nullable
     private Vec3 finalTargetPosition;
@@ -152,6 +154,11 @@ public class CruiseMissileEntity extends Projectile {
         this.entityData.define(DATA_PHASE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
         this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
+        this.entityData.define(DATA_ETA_TICKS, -1);
+    }
+
+    public int getSyncedEtaTicks() {
+        return this.entityData.get(DATA_ETA_TICKS);
     }
 
     public int getDamageFlags() {
@@ -276,12 +283,12 @@ public class CruiseMissileEntity extends Projectile {
                     this.flareCooldown = 40;
                 }
             }
-            if (!(this instanceof TrembitaMissileEntity) && this.tickCount % 16 == 0) {
+            if (!(this instanceof TrembitaMissileEntity) && this.tickCount % 22 == 0) {
                 sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                         ModSounds.JET_TURBINE.get(),
                         SoundSource.HOSTILE, 1.35F, 1.05F);
             }
-            if (getPhase() >= 1 && this.tickCount % 22 == 0 && this.getDeltaMovement().lengthSqr() > 1.44D) {
+            if (getPhase() >= 1 && this.tickCount % 24 == 0 && this.getDeltaMovement().lengthSqr() > 1.44D) {
                 sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                         ModSounds.MISSILE_FLYBY.get(),
                         SoundSource.HOSTILE, 1.45F, spec.supersonic() ? 1.18F : 1.0F);
@@ -373,7 +380,7 @@ public class CruiseMissileEntity extends Projectile {
             nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
             this.setDeltaMovement(nextVel);
 
-            if (spec.pulsejet() && this.tickCount % 8 == 0 && this.level() instanceof ServerLevel sl) {
+            if (spec.pulsejet() && this.tickCount % 16 == 0 && this.level() instanceof ServerLevel sl) {
                 sl.playSound(null, current.x, current.y, current.z,
                         ModSounds.PULSEJET_ENGINE.get(), SoundSource.HOSTILE, 1.15F,
                         0.95F + (this.tickCount % 2) * 0.08F);
@@ -394,13 +401,19 @@ public class CruiseMissileEntity extends Projectile {
         Vec3 motion = this.getDeltaMovement();
         this.setPos(this.getX() + motion.x, this.getY() + motion.y, this.getZ() + motion.z);
         AeroFlightSolver.updateAeroRotation(this, motion);
+
+        if (this.finalTargetPosition != null && this.tickCount % 4 == 0) {
+            double remDist = this.position().distanceTo(this.finalTargetPosition);
+            double spd = Math.max(0.35D, motion.length());
+            this.entityData.set(DATA_ETA_TICKS, Mth.clamp((int) Math.ceil(remDist / spd), 0, 12000));
+        }
     }
 
     private void spawnClientTrail(CruiseSpec spec) {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
-        Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
-                ? this.getDeltaMovement().normalize().scale(-0.98D)
-                : Vec3.ZERO;
+        Vec3 vel = this.getDeltaMovement();
+        Vec3 dir = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 back = dir.scale(-0.98D);
         double px = this.getX() + back.x;
         double py = this.getY() + (spec.pulsejet() ? 0.45D : 0.2D) + back.y;
         double pz = this.getZ() + back.z;
@@ -409,19 +422,41 @@ public class CruiseMissileEntity extends Projectile {
             // Staccato pulsing orange flame puffs (authentic V1 / Trembita pulsejet signature)
             if (this.tickCount % (lowPower ? 3 : 2) == 0) {
                 this.level().addParticle(ParticleTypes.FLAME, px, py, pz, 0.0D, 0.02D, 0.0D);
-                this.level().addParticle(ParticleTypes.SMOKE, px, py, pz, 0.0D, 0.01D, 0.0D);
+                this.level().addParticle(ParticleTypes.CLOUD, px + back.x * 0.25D, py + back.y * 0.25D, pz + back.z * 0.25D,
+                        (this.random.nextDouble() - 0.5D) * 0.03D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.03D);
+            }
+            if (!lowPower && this.tickCount % 2 == 0) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                        px + back.x * 0.4D, py + back.y * 0.4D, pz + back.z * 0.4D, 0.0D, 0.02D, 0.0D);
             }
         } else {
             if (!lowPower || this.tickCount % 2 == 0) {
                 this.level().addParticle(spec.supersonic() ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME,
-                        px, py, pz, 0.0D, 0.0D, 0.0D);
+                        px, py, pz,
+                        (this.random.nextDouble() - 0.5D) * 0.03D,
+                        (this.random.nextDouble() - 0.5D) * 0.03D,
+                        (this.random.nextDouble() - 0.5D) * 0.03D);
+                this.level().addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0D, 0.0D, 0.0D);
             }
-            if (this.tickCount % (lowPower ? 4 : 2) == 0) {
+            if (!lowPower && this.tickCount % 4 == 0) {
+                this.level().addParticle(ParticleTypes.FLASH, px, py, pz, 0.0D, 0.0D, 0.0D);
+            }
+            // Dense billowing off-white contrail widening cleanly behind the nozzle
+            if (!lowPower) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                        px + back.x * 0.35D, py + back.y * 0.35D, pz + back.z * 0.35D,
+                        (this.random.nextDouble() - 0.5D) * 0.025D, 0.022D, (this.random.nextDouble() - 0.5D) * 0.025D);
+                this.level().addParticle(ParticleTypes.CLOUD,
+                        px + back.x * 0.25D, py + back.y * 0.25D, pz + back.z * 0.25D,
+                        -dir.x * 0.04D + (this.random.nextDouble() - 0.5D) * 0.035D,
+                        -dir.y * 0.04D + 0.015D,
+                        -dir.z * 0.04D + (this.random.nextDouble() - 0.5D) * 0.035D);
+            } else if (this.tickCount % 3 == 0) {
                 this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, px, py, pz, 0.0D, 0.02D, 0.0D);
             }
         }
         BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 1.0D,
-                this.getDeltaMovement().lengthSqr() > 1.0E-4D ? this.getDeltaMovement().normalize() : new Vec3(0, 0, 1));
+                vel.lengthSqr() > 1.0E-4D ? dir : new Vec3(0, 0, 1));
     }
 
     @Override

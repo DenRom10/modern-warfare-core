@@ -453,7 +453,7 @@ public class FpvDroneEntity extends Entity {
         float jamming = getJammingLevel();
 
         // Subtle FPV motor sound pulse
-        if (isPiloted() && getBattery() > 0 && this.tickCount % 8 == 0) {
+        if (isPiloted() && getBattery() > 0 && this.tickCount % 18 == 0) {
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                     ModSounds.FPV_MOTOR.get(), SoundSource.NEUTRAL,
                     isBoosting() ? 0.55F : 0.35F, isBoosting() ? 1.85F : 1.45F);

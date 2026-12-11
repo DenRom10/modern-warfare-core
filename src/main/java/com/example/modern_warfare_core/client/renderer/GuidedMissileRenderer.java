@@ -14,7 +14,6 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-
 public class GuidedMissileRenderer extends EntityRenderer<GuidedMissileEntity> {
     private static final ResourceLocation OBJ_LOC = ObjRenderHelper.objLoc("guided_missile");
     private static final ResourceLocation TEXTURE =

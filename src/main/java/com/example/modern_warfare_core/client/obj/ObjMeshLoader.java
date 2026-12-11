@@ -297,20 +297,7 @@ public final class ObjMeshLoader {
             u = uv[0];
             v = uv[1];
         }
-        float shade = 1.0F;
-        if (col[3] >= 0.99F) {
-            float ao = 0.88F + 0.12F * Math.max(-1.0F, Math.min(1.0F, n[1]));
-            int qx = Math.round(p[0] * 12.0F);
-            int qy = Math.round(p[1] * 12.0F);
-            int qz = Math.round(p[2] * 12.0F);
-            int h = (qx * 73856093) ^ (qy * 19349663) ^ (qz * 83492791);
-            float grain = 0.96F + ((h & 0xFF) / 255.0F) * 0.08F;
-            shade = ao * grain;
-        }
-        float r = Math.min(1.0F, Math.max(0.0F, col[0] * shade));
-        float g = Math.min(1.0F, Math.max(0.0F, col[1] * shade));
-        float b = Math.min(1.0F, Math.max(0.0F, col[2] * shade));
-        out.add12(p[0], p[1], p[2], n[0], n[1], n[2], u, v, r, g, b, col[3]);
+        out.add12(p[0], p[1], p[2], n[0], n[1], n[2], u, v, col[0], col[1], col[2], col[3]);
     }
 
     private static final class FloatList {

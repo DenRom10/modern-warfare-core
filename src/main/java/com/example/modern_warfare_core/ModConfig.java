@@ -6,34 +6,10 @@ public class ModConfig {
     public static final ForgeConfigSpec COMMON_SPEC;
     public static final Common COMMON;
 
-    public static final ForgeConfigSpec CLIENT_SPEC;
-    public static final Client CLIENT;
-
     static {
-        ForgeConfigSpec.Builder commonBuilder = new ForgeConfigSpec.Builder();
-        COMMON = new Common(commonBuilder);
-        COMMON_SPEC = commonBuilder.build();
-
-        ForgeConfigSpec.Builder clientBuilder = new ForgeConfigSpec.Builder();
-        CLIENT = new Client(clientBuilder);
-        CLIENT_SPEC = clientBuilder.build();
-    }
-
-    public static class Client {
-        public final ForgeConfigSpec.BooleanValue radarAlarmEnabled;
-        public final ForgeConfigSpec.IntValue radarRefreshTicks;
-        public final ForgeConfigSpec.BooleanValue showCoverageRings;
-
-        Client(ForgeConfigSpec.Builder builder) {
-            builder.push("hud");
-            radarRefreshTicks = builder.comment("Tactical radar contact refresh interval in ticks.")
-                    .defineInRange("radarRefreshTicks", 10, 5, 100);
-            radarAlarmEnabled = builder.comment("Plays an air-raid siren cue when a new hostile missile or Shahed enters radar range.")
-                    .define("radarAlarmEnabled", true);
-            showCoverageRings = builder.comment("Shows world-space tactical coverage particles for nearby Radar, EW, and SAM nodes when holding a Designator or Controller.")
-                    .define("showCoverageRings", true);
-            builder.pop();
-        }
+        ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
+        COMMON = new Common(builder);
+        COMMON_SPEC = builder.build();
     }
 
     public static class Common {
@@ -66,12 +42,9 @@ public class ModConfig {
         public final ForgeConfigSpec.BooleanValue enableMissileChunkLoading;
         public final ForgeConfigSpec.DoubleValue ewJammerRadius;
         public final ForgeConfigSpec.DoubleValue ewGpsDriftMeters;
-        public final ForgeConfigSpec.BooleanValue allowBlockDestruction;
-        public final ForgeConfigSpec.BooleanValue enableForgeEnergy;
-        public final ForgeConfigSpec.IntValue energyPerTickRadar;
-        public final ForgeConfigSpec.IntValue energyPerTickEw;
-        public final ForgeConfigSpec.IntValue energyPerShotSam;
+        public final ForgeConfigSpec.BooleanValue radarAlarmEnabled;
         public final ForgeConfigSpec.BooleanValue lowPowerMode;
+        public final ForgeConfigSpec.IntValue radarRefreshTicks;
 
         Common(ForgeConfigSpec.Builder builder) {
             builder.push("fpv");
@@ -99,8 +72,6 @@ public class ModConfig {
             interceptorSpeed = builder.defineInRange("interceptorSpeed", 2.85D, 0.1D, 16.0D);
             enableMissileChunkLoading = builder.comment("Temporarily force-loads chunks around active long-range missiles and drones.")
                     .define("enableMissileChunkLoading", true);
-            allowBlockDestruction = builder.comment("Allows warhead explosions and armor-piercing cores to break blocks. Set false for grief-free servers.")
-                    .define("allowBlockDestruction", true);
             builder.pop();
 
             builder.push("electronic_warfare");
@@ -110,20 +81,13 @@ public class ModConfig {
                     .defineInRange("gpsDriftMeters", 14.0D, 0.0D, 128.0D);
             builder.pop();
 
-            builder.push("energy");
-            enableForgeEnergy = builder.comment("When true, Radar Stations, EW Jammers, and SAM Systems require Forge Energy (FE) to operate.")
-                    .define("enableForgeEnergy", false);
-            energyPerTickRadar = builder.comment("FE/tick consumed by an active Radar Station when enableForgeEnergy is true.")
-                    .defineInRange("energyPerTickRadar", 40, 0, 10000);
-            energyPerTickEw = builder.comment("FE/tick consumed by an active EW Jammer when enableForgeEnergy is true.")
-                    .defineInRange("energyPerTickEw", 80, 0, 10000);
-            energyPerShotSam = builder.comment("FE consumed per interceptor launch or CIWS burst when enableForgeEnergy is true.")
-                    .defineInRange("energyPerShotSam", 500, 0, 100000);
-            builder.pop();
-
             builder.push("performance");
-            lowPowerMode = builder.comment("Reduces particle counts, chunk streaming radius, and scan frequency on weak PCs or busy servers.")
-                    .define("lowPowerMode", false);
+            lowPowerMode = builder.comment("Reduces HUD/radar refresh frequency and particle counts on weak PCs.")
+                    .define("lowPowerMode", true);
+            radarRefreshTicks = builder.comment("Tactical radar contact refresh interval in ticks.")
+                    .defineInRange("radarRefreshTicks", 10, 5, 100);
+            radarAlarmEnabled = builder.comment("Plays an air-raid siren cue when a new hostile missile or Shahed enters radar range.")
+                    .define("radarAlarmEnabled", true);
             builder.pop();
 
             builder.push("air_defense");

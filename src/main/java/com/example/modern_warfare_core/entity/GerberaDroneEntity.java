@@ -23,7 +23,7 @@ public class GerberaDroneEntity extends AbstractOwaDroneEntity {
             6.0F, 1.8F, 10.0F, 1600,
             1.6D, 0.09D,
             WarheadType.HIGH_EXPLOSIVE,
-            1.35F, 1.55F, 0.65F, 14, 0.72D,
+            1.35F, 1.55F, 0.65F, 20, 0.72D,
             false, false
     );
 

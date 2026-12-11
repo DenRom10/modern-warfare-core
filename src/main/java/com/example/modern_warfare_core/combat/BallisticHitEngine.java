@@ -19,7 +19,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 import javax.annotation.Nullable;
-import java.util.concurrent.ThreadLocalRandom;
+import java.util.Random;
 
 /**
  * Advanced Ballistic Hit, Penetration, and Component Damage Engine.
@@ -36,6 +36,7 @@ public final class BallisticHitEngine {
     public static final int FLAG_ENGINE_FIRE = 4;
     public static final int FLAG_TUMBLE = 8;
 
+    private static final Random RNG = new Random();
 
     private BallisticHitEngine() {
     }
@@ -70,38 +71,28 @@ public final class BallisticHitEngine {
         boolean isProjectile = directEntity instanceof Projectile || source.is(net.minecraft.tags.DamageTypeTags.IS_PROJECTILE);
 
         Vec3 fwd = targetMotion.lengthSqr() > 1.0E-4D ? targetMotion.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-        Vec3 up = Math.abs(fwd.y) > 0.92D ? new Vec3(0.0D, 0.0D, 1.0D) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 up = new Vec3(0.0D, 1.0D, 0.0D);
         Vec3 right = fwd.cross(up).normalize();
 
         HitZone zone = HitZone.CHASSIS;
         if (impactPos != null) {
-            double halfW = Math.max(0.32D, target.getBbWidth() * 0.5D);
-            double halfH = Math.max(0.28D, target.getBbHeight() * 0.5D);
-            Vec3 center = target.position().add(0.0D, halfH, 0.0D);
-            Vec3 rel = impactPos.subtract(center);
-            double latNorm = Math.abs(rel.dot(right)) / halfW;
-            double longNorm = rel.dot(fwd) / halfW;
-            double vertNorm = rel.y / halfH;
+            Vec3 rel = impactPos.subtract(target.position());
+            double lateral = Math.abs(rel.dot(right));
+            double longitudinal = rel.dot(fwd);
+            double vertical = rel.y;
 
-            // Grazing low-damage projectile hit on outer hull/wingtip can ricochet
-            if (isProjectile && !isExplosion && amount < 4.0F && latNorm > 0.82D
-                    && ThreadLocalRandom.current().nextInt(100) < 35) {
-                return new HitEvaluation(HitZone.CHASSIS, FLAG_NONE, false, false,
-                        "message.modern_warfare_core.hit_ricochet", 1.95F);
-            }
-
-            if (latNorm > 0.48D) {
+            if (lateral > 0.28D) {
                 zone = HitZone.WING_AERODYNAMIC;
-            } else if (longNorm < -0.36D) {
+            } else if (longitudinal < -0.22D) {
                 zone = HitZone.ENGINE_THRUSTER;
-            } else if (vertNorm < -0.18D) {
+            } else if (vertical < 0.05D) {
                 zone = HitZone.FUEL_CELL;
-            } else if (longNorm > 0.44D) {
+            } else if (longitudinal > 0.35D) {
                 zone = HitZone.COCKPIT_OPTICS;
             }
         } else {
             // Random distribution weighted by typical military airframe vulnerability areas
-            int roll = ThreadLocalRandom.current().nextInt(100);
+            int roll = RNG.nextInt(100);
             if (roll < 35) {
                 zone = HitZone.WING_AERODYNAMIC;
             } else if (roll < 65) {
@@ -116,7 +107,7 @@ public final class BallisticHitEngine {
         }
 
         // Heavy HE blast or direct interceptor proximity detonation can cook off warhead in mid-air
-        if (isExplosion && amount >= 18.0F && ThreadLocalRandom.current().nextInt(100) < 40) {
+        if (isExplosion && amount >= 18.0F && RNG.nextInt(100) < 40) {
             return new HitEvaluation(HitZone.WARHEAD, FLAG_TUMBLE, true, true,
                     "message.modern_warfare_core.hit_warhead_cookoff", 0.85F);
         }
@@ -129,7 +120,7 @@ public final class BallisticHitEngine {
         switch (zone) {
             case WING_AERODYNAMIC -> {
                 // Severed wing or damaged aileron induces asymmetric lift and violent death spiral
-                if (amount >= 3.5F || ThreadLocalRandom.current().nextInt(100) < 65) {
+                if (amount >= 3.5F || RNG.nextInt(100) < 65) {
                     flags = FLAG_WING_LOSS | FLAG_TUMBLE;
                     tumble = true;
                     feedback = "message.modern_warfare_core.hit_wing_lost";
@@ -143,7 +134,7 @@ public final class BallisticHitEngine {
             }
             case FUEL_CELL -> {
                 flags = FLAG_FUEL_LEAK;
-                if (isExplosion || source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE) || ThreadLocalRandom.current().nextInt(100) < 30) {
+                if (isExplosion || source.is(net.minecraft.tags.DamageTypeTags.IS_FIRE) || RNG.nextInt(100) < 30) {
                     flags |= FLAG_ENGINE_FIRE;
                     feedback = "message.modern_warfare_core.hit_fuel_ignited";
                     pitch = 1.45F;
@@ -154,7 +145,7 @@ public final class BallisticHitEngine {
             }
             case ENGINE_THRUSTER -> {
                 flags = FLAG_ENGINE_FIRE;
-                if (amount >= 5.0F || ThreadLocalRandom.current().nextInt(100) < 55) {
+                if (amount >= 5.0F || RNG.nextInt(100) < 55) {
                     flags |= FLAG_TUMBLE;
                     tumble = true;
                     feedback = "message.modern_warfare_core.hit_engine_destroyed";
@@ -235,8 +226,7 @@ public final class BallisticHitEngine {
 
         if (hasWingLoss || hasTumble) {
             // Catastrophic asymmetric aerodynamic lift failure: violent roll and pitch flat spin downwards
-            float spinDir = (entity.getId() & 1) == 0 ? 1.0F : -1.0F;
-            float spinRate = (hasWingLoss ? 28.0F : 16.0F) * spinDir;
+            float spinRate = hasWingLoss ? 28.0F : 16.0F;
             entity.setYRot(entity.getYRot() + spinRate);
             entity.setXRot(Math.min(78.0F, entity.getXRot() + 4.5F));
 
@@ -286,8 +276,7 @@ public final class BallisticHitEngine {
         if ((damageFlags & FLAG_WING_LOSS) != 0) {
             // Carbon fiber and metal structural shards flying off severed wing
             level.addParticle(ParticleTypes.CRIT, entity.getX(), entity.getY() + 0.1D, entity.getZ(),
-                    (ThreadLocalRandom.current().nextDouble() - 0.5D) * 0.15D, 0.08D,
-                    (ThreadLocalRandom.current().nextDouble() - 0.5D) * 0.15D);
+                    (RNG.nextDouble() - 0.5D) * 0.15D, 0.08D, (RNG.nextDouble() - 0.5D) * 0.15D);
             level.addParticle(ParticleTypes.SMOKE, entity.getX(), entity.getY() + 0.1D, entity.getZ(),
                     0.0D, 0.02D, 0.0D);
         }

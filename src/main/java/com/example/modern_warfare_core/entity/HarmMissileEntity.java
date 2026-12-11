@@ -181,11 +181,18 @@ public class HarmMissileEntity extends Projectile {
             boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
             Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-4D
                     ? this.getDeltaMovement().normalize().scale(-0.95D) : Vec3.ZERO;
+            double px = this.getX() + back.x;
+            double py = this.getY() + 0.15D + back.y;
+            double pz = this.getZ() + back.z;
             if (!lowPower || (this.tickCount & 1) == 0) {
-                this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME,
-                        this.getX() + back.x, this.getY() + 0.15D + back.y, this.getZ() + back.z, 0.0D, 0.0D, 0.0D);
-                this.level().addParticle(ParticleTypes.CLOUD,
-                        this.getX() + back.x, this.getY() + 0.15D + back.y, this.getZ() + back.z, 0.0D, 0.02D, 0.0D);
+                this.level().addParticle(ParticleTypes.FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
+                this.level().addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0D, 0.0D, 0.0D);
+                this.level().addParticle(ParticleTypes.CLOUD, px + back.x * 0.2D, py + back.y * 0.2D, pz + back.z * 0.2D,
+                        (this.random.nextDouble() - 0.5D) * 0.03D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.03D);
+            }
+            if (!lowPower) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                        px + back.x * 0.35D, py + back.y * 0.35D, pz + back.z * 0.35D, 0.0D, 0.02D, 0.0D);
             }
             return;
         }
@@ -248,11 +255,11 @@ public class HarmMissileEntity extends Projectile {
             }
             this.setDeltaMovement(nextVel);
 
-            if (this.tickCount % 20 == 0) {
+            if (this.tickCount % 22 == 0) {
                 sl.playSound(null, current.x, current.y, current.z,
                         ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.25F, 1.20F);
             }
-            if (this.tickCount % 16 == 0 && nextVel.lengthSqr() > 1.8D) {
+            if (this.tickCount % 22 == 0 && nextVel.lengthSqr() > 1.8D) {
                 sl.playSound(null, current.x, current.y, current.z,
                         ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.60F, 1.16F);
             }

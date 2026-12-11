@@ -202,7 +202,7 @@ public class LancetDroneEntity extends Projectile {
             return;
         }
 
-        if (this.tickCount % 8 == 0) {
+        if (this.tickCount % 18 == 0) {
             float pitch = getPhase() == 2 ? 1.55F : 1.15F;
             this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                     ModSounds.FPV_MOTOR.get(), SoundSource.HOSTILE, 0.48F, pitch);

@@ -25,7 +25,7 @@ public class LyutyiDroneEntity extends AbstractOwaDroneEntity {
             20.0F, 7.8F, 44.0F, 3600,
             0.0D, 0.0D,
             WarheadType.HIGH_EXPLOSIVE,
-            0.78F, 0.98F, 1.02F, 18, 1.12D,
+            0.78F, 0.98F, 1.02F, 20, 1.12D,
             false, false
     );
 

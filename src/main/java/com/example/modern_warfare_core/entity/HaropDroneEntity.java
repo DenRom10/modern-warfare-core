@@ -48,7 +48,7 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
             15.0F, 5.8F, 38.0F, 4000,
             0.0D, 0.0D,
             WarheadType.SHAPED_CHARGE,
-            1.12F, 1.72F, 0.92F, 14, 0.92D,
+            1.12F, 1.72F, 0.92F, 20, 0.92D,
             false, true
     );
 

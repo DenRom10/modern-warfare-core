@@ -56,7 +56,7 @@ public class LancetRenderer extends EntityRenderer<LancetDroneEntity> {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(bankRoll));
-            poseStack.scale(-0.95F, -0.95F, 0.95F);
+            poseStack.scale(-0.85F, -0.85F, 0.85F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
             this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),

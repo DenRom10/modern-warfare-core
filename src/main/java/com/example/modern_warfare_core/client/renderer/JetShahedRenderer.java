@@ -49,12 +49,13 @@ public class JetShahedRenderer extends EntityRenderer<JetShahedDroneEntity> {
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
             ObjRenderHelper.renderGroup(mesh, "body", poseStack, solid, packedLight, overlay);
 
-            float pulse = 0.90F + 0.26F * Mth.sin(ageInTicks * 1.9F);
-            float zPulse = 0.85F + 0.42F * Mth.cos(ageInTicks * 2.4F);
+            float flick = 0.92F + 0.08F * Mth.sin(ageInTicks * 2.15F);
+            float pulse = (0.94F + 0.16F * Mth.sin(ageInTicks * 1.9F)) * flick;
+            float zPulse = (0.96F + 0.32F * Mth.cos(ageInTicks * 2.4F)) * flick;
             poseStack.pushPose();
             ObjRenderHelper.scaleAroundPivot(poseStack, mesh.getPivot("afterburner"), pulse, pulse, zPulse);
             ObjRenderHelper.renderEmissive(mesh, "afterburner", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
-                    overlay, 1.0F, 0.70F, 0.22F, 0.92F);
+                    overlay, 1.0F, 0.74F, 0.28F, 0.94F);
             poseStack.popPose();
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));

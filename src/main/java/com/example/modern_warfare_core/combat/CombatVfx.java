@@ -16,10 +16,14 @@ import org.joml.Vector3f;
  * Respects ModConfig.COMMON.lowPowerMode to keep TPS smooth during mass salvos.
  */
 public final class CombatVfx {
+    private static final DustParticleOptions FIREBALL_CORE =
+            new DustParticleOptions(new Vector3f(1.0F, 0.96F, 0.85F), 1.55F);
     private static final DustParticleOptions FIREBALL_ORANGE =
-            new DustParticleOptions(new Vector3f(1.0F, 0.44F, 0.08F), 2.4F);
+            new DustParticleOptions(new Vector3f(1.0F, 0.48F, 0.10F), 2.45F);
     private static final DustParticleOptions FIREBALL_GOLD =
-            new DustParticleOptions(new Vector3f(1.0F, 0.82F, 0.25F), 1.9F);
+            new DustParticleOptions(new Vector3f(1.0F, 0.84F, 0.24F), 1.95F);
+    private static final DustParticleOptions PLASMA_CYAN =
+            new DustParticleOptions(new Vector3f(0.55F, 0.82F, 1.0F), 1.65F);
     private static final DustParticleOptions FLAK_PUFF_DARK =
             new DustParticleOptions(new Vector3f(0.18F, 0.19F, 0.21F), 1.85F);
     private static final DustParticleOptions EW_CYAN =
@@ -41,10 +45,22 @@ public final class CombatVfx {
             level.sendParticles(ParticleTypes.SPLASH, x, y + 1.8D * scale, z, low ? 22 : 55, 1.5D * scale, 2.4D * scale, 1.5D * scale, 0.55D);
             level.sendParticles(ParticleTypes.CLOUD, x, y + 2.2D * scale, z, low ? 10 : 24, 1.2D * scale, 1.8D * scale, 1.2D * scale, 0.18D);
         } else {
-            level.sendParticles(ParticleTypes.FLASH, x, y + 0.4D, z, 1, 0.0D, 0.0D, 0.0D, 0.0D);
-            level.sendParticles(FIREBALL_GOLD, x, y + 0.8D * scale, z, low ? 10 : (int) (26 * scale), 0.7D * scale, 0.6D * scale, 0.7D * scale, 0.12D);
-            level.sendParticles(FIREBALL_ORANGE, x, y + 1.1D * scale, z, low ? 12 : (int) (32 * scale), 1.1D * scale, 0.9D * scale, 1.1D * scale, 0.14D);
+            level.sendParticles(ParticleTypes.FLASH, x, y + 0.45D, z, low ? 1 : 2, 0.15D, 0.15D, 0.15D, 0.0D);
+            level.sendParticles(FIREBALL_CORE, x, y + 0.55D * scale, z, low ? 6 : (int) (16 * scale), 0.35D * scale, 0.35D * scale, 0.35D * scale, 0.08D);
+            level.sendParticles(FIREBALL_GOLD, x, y + 0.85D * scale, z, low ? 10 : (int) (26 * scale), 0.72D * scale, 0.62D * scale, 0.72D * scale, 0.12D);
+            level.sendParticles(FIREBALL_ORANGE, x, y + 1.15D * scale, z, low ? 12 : (int) (34 * scale), 1.15D * scale, 0.92D * scale, 1.15D * scale, 0.14D);
             level.sendParticles(ParticleTypes.LAVA, x, y + 0.5D, z, low ? 6 : (int) (18 * scale), 0.8D * scale, 0.5D * scale, 0.8D * scale, 0.22D);
+            level.sendParticles(ParticleTypes.CRIT, x, y + 0.4D, z, low ? 6 : (int) (18 * scale), 0.65D * scale, 0.45D * scale, 0.65D * scale, 0.36D);
+
+            // Ground-level blast shockwave dust ring
+            int dustRing = low ? 8 : 18;
+            double dustSpd = 0.24D * scale;
+            for (int i = 0; i < dustRing; i++) {
+                double a = (i * Math.PI * 2.0D) / dustRing;
+                level.sendParticles(ParticleTypes.CLOUD,
+                        x + Math.cos(a) * 0.8D * scale, y + 0.18D, z + Math.sin(a) * 0.8D * scale,
+                        0, Math.cos(a) * dustSpd, 0.04D, Math.sin(a) * dustSpd, 1.0D);
+            }
 
             // Rising mushroom stem & cap for medium/heavy warheads
             if (blastPower >= 4.0F) {
@@ -64,6 +80,10 @@ public final class CombatVfx {
                     double spd = 0.55D * scale;
                     level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, x + Math.cos(a) * 1.1D, y + 0.4D, z + Math.sin(a) * 1.1D,
                             0, Math.cos(a) * spd, 0.08D, Math.sin(a) * spd, 1.0D);
+                    if (i % 2 == 0) {
+                        level.sendParticles(FIREBALL_GOLD, x + Math.cos(a) * 0.7D, y + 0.35D, z + Math.sin(a) * 0.7D,
+                                0, Math.cos(a) * spd * 0.65D, 0.05D, Math.sin(a) * spd * 0.65D, 1.0D);
+                    }
                 }
             }
         }
@@ -118,49 +138,56 @@ public final class CombatVfx {
     /**
      * Massive billowing white-grey launch plume & backblast expansion cloud for SAM/ППО missile launches.
      * Generates an expanding ground-washing white cloud disk, a vertical launch burst of flame and dense campfire signal smoke,
-     * matching real-world Patriot / IRIS-T / NASAMS launches and video reference.
+     * matching the web companion's launch plume simulation.
      */
     public static void spawnSamLaunchPlume(ServerLevel level, Vec3 origin, Vec3 launchDir, boolean verticalLaunch, float scale) {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
         Vec3 dir = launchDir.lengthSqr() > 1.0E-6D ? launchDir.normalize() : new Vec3(0, 1, 0);
         Vec3 back = dir.scale(-1.0D);
 
-        // Bright rocket motor ignition flash
+        // Bright rocket motor ignition flash & incandescent core
         level.sendParticles(ParticleTypes.FLASH, origin.x + dir.x * 0.35D, origin.y + dir.y * 0.35D, origin.z + dir.z * 0.35D,
                 1, 0.0D, 0.0D, 0.0D, 0.0D);
+        level.sendParticles(FIREBALL_CORE, origin.x + dir.x * 0.15D, origin.y + dir.y * 0.15D, origin.z + dir.z * 0.15D,
+                low ? 4 : (int) (10 * scale), 0.16D * scale, 0.16D * scale, 0.16D * scale, 0.04D);
 
         // Core ignition flame jet and sparks
         int flameCount = low ? 8 : (int) (18 * scale);
         for (int i = 0; i < flameCount; i++) {
             double spread = 0.18D * scale;
-            double vx = back.x * (0.4D + level.random.nextDouble() * 0.6D) + (level.random.nextDouble() - 0.5D) * spread;
-            double vy = back.y * (0.4D + level.random.nextDouble() * 0.6D) + (level.random.nextDouble() - 0.5D) * spread;
-            double vz = back.z * (0.4D + level.random.nextDouble() * 0.6D) + (level.random.nextDouble() - 0.5D) * spread;
+            double vx = back.x * (0.42D + level.random.nextDouble() * 0.62D) + (level.random.nextDouble() - 0.5D) * spread;
+            double vy = back.y * (0.42D + level.random.nextDouble() * 0.62D) + (level.random.nextDouble() - 0.5D) * spread;
+            double vz = back.z * (0.42D + level.random.nextDouble() * 0.62D) + (level.random.nextDouble() - 0.5D) * spread;
             level.sendParticles(ParticleTypes.FLAME, origin.x, origin.y, origin.z, 0, vx, vy, vz, 1.0D);
             if (i % 2 == 0) {
-                level.sendParticles(ParticleTypes.END_ROD, origin.x, origin.y, origin.z, 0, vx * 0.7D, vy * 0.7D, vz * 0.7D, 1.0D);
+                level.sendParticles(ParticleTypes.END_ROD, origin.x, origin.y, origin.z, 0, vx * 0.72D, vy * 0.72D, vz * 0.72D, 1.0D);
             }
         }
 
-        // Billowing volumetric white cloud plume around launcher
-        int cloudCount = low ? 14 : (int) (36 * scale);
+        // Billowing volumetric white cloud plume around launcher & backblast cone
+        int cloudCount = low ? 16 : (int) (40 * scale);
         level.sendParticles(ParticleTypes.CLOUD, origin.x + back.x * 0.65D, origin.y + back.y * 0.65D, origin.z + back.z * 0.65D,
                 cloudCount, 0.85D * scale, 0.45D * scale, 0.85D * scale, 0.12D);
 
         // Long-lasting, high-altitude rising campfire smoke (visible from hundreds of blocks)
-        int smokeCount = low ? 8 : (int) (20 * scale);
+        int smokeCount = low ? 9 : (int) (22 * scale);
         level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, origin.x + back.x * 0.5D, origin.y + back.y * 0.5D, origin.z + back.z * 0.5D,
                 smokeCount, 0.65D * scale, 0.35D * scale, 0.65D * scale, 0.05D);
 
         // Ground dust & smoke wash ring spreading outwards horizontally
-        int ringPts = low ? 10 : 22;
+        double ringY = verticalLaunch ? origin.y - 1.4D : origin.y - 0.8D;
+        int ringPts = low ? 12 : 24;
         for (int i = 0; i < ringPts; i++) {
             double angle = (i * Math.PI * 2.0D) / ringPts;
-            double rx = Math.cos(angle) * (1.2D * scale + level.random.nextDouble() * 0.8D);
-            double rz = Math.sin(angle) * (1.2D * scale + level.random.nextDouble() * 0.8D);
-            double spd = 0.16D * scale;
-            level.sendParticles(ParticleTypes.CLOUD, origin.x + rx, origin.y - 0.1D, origin.z + rz,
-                    0, Math.cos(angle) * spd, 0.02D, Math.sin(angle) * spd, 1.0D);
+            double rx = Math.cos(angle) * (1.1D * scale + level.random.nextDouble() * 0.7D);
+            double rz = Math.sin(angle) * (1.1D * scale + level.random.nextDouble() * 0.7D);
+            double spd = 0.18D * scale;
+            level.sendParticles(ParticleTypes.CLOUD, origin.x + rx, ringY, origin.z + rz,
+                    0, Math.cos(angle) * spd, 0.025D, Math.sin(angle) * spd, 1.0D);
+            if (i % 2 == 0 && !low) {
+                level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, origin.x + rx * 0.75D, ringY + 0.1D, origin.z + rz * 0.75D,
+                        0, Math.cos(angle) * spd * 0.7D, 0.03D, Math.sin(angle) * spd * 0.7D, 1.0D);
+            }
         }
     }
 
@@ -224,7 +251,9 @@ public final class CombatVfx {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
         level.sendParticles(ParticleTypes.FLASH, x, y, z, 1, 0, 0, 0, 0);
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, y, z, 1, 0.2D, 0.2D, 0.2D, 0.0D);
+        level.sendParticles(FIREBALL_CORE, x, y, z, low ? 5 : 12, 0.45D, 0.45D, 0.45D, 0.08D);
         level.sendParticles(FIREBALL_ORANGE, x, y, z, low ? 10 : 24, 1.2D, 1.2D, 1.2D, 0.12D);
+        level.sendParticles(PLASMA_CYAN, x, y, z, low ? 4 : 10, 0.85D, 0.85D, 0.85D, 0.10D);
         level.sendParticles(ParticleTypes.CLOUD, x, y, z, low ? 8 : 20, 1.6D, 1.2D, 1.6D, 0.14D);
         level.sendParticles(ParticleTypes.LAVA, x, y, z, low ? 6 : 16, 0.9D, 0.9D, 0.9D, 0.25D);
         level.playSound(null, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, 3.4F, 1.15F);

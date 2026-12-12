@@ -73,7 +73,7 @@ public class CruiseMissileRenderer extends EntityRenderer<CruiseMissileEntity> {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(bankRoll));
-            poseStack.scale(-1.38F, -1.38F, 1.38F);
+            poseStack.scale(-1.05F, -1.05F, 1.05F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
             this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),

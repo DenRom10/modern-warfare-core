@@ -507,24 +507,45 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     private void spawnClientEffects(AeroProfile p) {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         Vec3 vel = this.getDeltaMovement();
-        Vec3 fwd = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-        double px = this.getX() - fwd.x * p.exhaustOffset();
-        double py = this.getY() + 0.24D - fwd.y * p.exhaustOffset();
-        double pz = this.getZ() - fwd.z * p.exhaustOffset();
+        double speed = vel.length();
+        Vec3 fwd = speed > 1.0E-5D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 nozzle = this.position().subtract(fwd.scale(p.exhaustOffset())).add(0.0D, 0.24D, 0.0D);
+        double px = nozzle.x;
+        double py = nozzle.y;
+        double pz = nozzle.z;
 
-        if (this.tickCount % (lowPower ? 5 : 2) == 0) {
+        boolean boostPhase = getPhase() == 0;
+        if (p.isTurbojet() || boostPhase) {
+            int subSteps = lowPower ? 1 : Mth.clamp((int) Math.ceil(speed * 1.8D), 2, 5);
+            for (int step = 0; step < subSteps; step++) {
+                double frac = (double) step / (double) subSteps;
+                Vec3 sp = nozzle.subtract(vel.scale(frac));
+                if (step == 0 && (!lowPower || this.tickCount % 2 == 0)) {
+                    this.level().addParticle(ParticleTypes.FLAME, sp.x, sp.y, sp.z,
+                            -fwd.x * 0.12D, -fwd.y * 0.12D, -fwd.z * 0.12D);
+                    this.level().addParticle(ParticleTypes.END_ROD, sp.x, sp.y, sp.z,
+                            -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
+                    if (p.isTurbojet() && !lowPower && getPhase() == 2) {
+                        this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, sp.x, sp.y, sp.z, 0.0D, 0.0D, 0.0D);
+                    }
+                }
+                if (!lowPower || step == 0) {
+                    this.level().addParticle(ParticleTypes.CLOUD, sp.x, sp.y, sp.z,
+                            (this.random.nextDouble() - 0.5D) * 0.025D, 0.014D, (this.random.nextDouble() - 0.5D) * 0.025D);
+                    if (boostPhase && (!lowPower || step == 0)) {
+                        this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                                sp.x, sp.y, sp.z, 0.0D, 0.02D, 0.0D);
+                    }
+                }
+            }
+        } else if (this.tickCount % (lowPower ? 4 : 2) == 0) {
             this.level().addParticle(ParticleTypes.SMOKE, px, py, pz, 0.0D, 0.01D, 0.0D);
-        }
-        if (getPhase() == 0 && (!lowPower || this.tickCount % 2 == 0)) {
-            this.level().addParticle(ParticleTypes.FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
-        }
-        if (p.isTurbojet() && (!lowPower || this.tickCount % 2 == 0)) {
-            this.level().addParticle(ParticleTypes.FLAME, px, py, pz,
-                    -fwd.x * 0.14D, -fwd.y * 0.14D, -fwd.z * 0.14D);
-            if (!lowPower && getPhase() == 2) {
-                this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
+            if (!lowPower && this.tickCount % 4 == 0) {
+                this.level().addParticle(ParticleTypes.CLOUD, px, py, pz,
+                        (this.random.nextDouble() - 0.5D) * 0.02D, 0.01D, (this.random.nextDouble() - 0.5D) * 0.02D);
             }
         }
+
         if (isDamagedAirframe()) {
             if (!lowPower || this.tickCount % 2 == 0) {
                 this.level().addParticle(ParticleTypes.LARGE_SMOKE, px, py + 0.12D, pz,

@@ -275,32 +275,34 @@ public class GuidedMissileEntity extends Projectile {
     private void spawnClientTrail() {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         int stage = getStage();
-        Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
-                ? this.getDeltaMovement().normalize().scale(-0.7D)
-                : Vec3.ZERO;
-        double px = this.getX() + back.x;
-        double py = this.getY() + 0.25D + back.y;
-        double pz = this.getZ() + back.z;
+        Vec3 vel = this.getDeltaMovement();
+        double speed = vel.length();
+        Vec3 dir = speed > 1.0E-5D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 nozzle = this.position().subtract(dir.scale(0.7D)).add(0.0D, 0.25D, 0.0D);
 
         if (stage == 0) {
-            this.level().addParticle(ParticleTypes.CLOUD, px, py, pz, 0.0D, 0.02D, 0.0D);
+            this.level().addParticle(ParticleTypes.CLOUD, nozzle.x, nozzle.y, nozzle.z, 0.0D, 0.02D, 0.0D);
         } else {
-            this.level().addParticle(ParticleTypes.FLAME, px, py, pz,
-                    (this.random.nextDouble() - 0.5D) * 0.03D,
-                    (this.random.nextDouble() - 0.5D) * 0.03D,
-                    (this.random.nextDouble() - 0.5D) * 0.03D);
-            this.level().addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0D, 0.0D, 0.0D);
-            if (!lowPower || this.tickCount % 2 == 0) {
-                this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE,
-                        px + back.x * 0.25D,
-                        py + back.y * 0.25D,
-                        pz + back.z * 0.25D,
-                        (this.random.nextDouble() - 0.5D) * 0.02D, 0.02D, (this.random.nextDouble() - 0.5D) * 0.02D);
-                this.level().addParticle(ParticleTypes.CLOUD,
-                        px + back.x * 0.18D,
-                        py + back.y * 0.18D,
-                        pz + back.z * 0.18D,
-                        0.0D, 0.015D, 0.0D);
+            int subSteps = lowPower ? 1 : Mth.clamp((int) Math.ceil(speed * 2.0D), 2, 5);
+            for (int step = 0; step < subSteps; step++) {
+                double frac = (double) step / (double) subSteps;
+                Vec3 p = nozzle.subtract(vel.scale(frac));
+                if (step == 0) {
+                    this.level().addParticle(ParticleTypes.FLAME, p.x, p.y, p.z,
+                            -dir.x * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D,
+                            -dir.y * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D,
+                            -dir.z * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D);
+                    this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
+                }
+                if (!lowPower || this.tickCount % 2 == 0) {
+                    this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
+                            (this.random.nextDouble() - 0.5D) * 0.025D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.025D);
+                    if (!lowPower || step == 0) {
+                        this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                                p.x, p.y, p.z,
+                                (this.random.nextDouble() - 0.5D) * 0.02D, 0.02D, (this.random.nextDouble() - 0.5D) * 0.02D);
+                    }
+                }
             }
         }
     }
@@ -350,8 +352,7 @@ public class GuidedMissileEntity extends Projectile {
                 }
             }
             if (this.level() instanceof ServerLevel sl) {
-                CombatVfx.spawnWarheadDetonation(sl, this.getX(), this.getY(), this.getZ(),
-                        4.8F, false, this.isInWater());
+                CombatVfx.spawnWarheadDetonation(sl, this.getX(), this.getY(), this.getZ(), 4.8F, false, this.isInWater());
             }
             this.level().explode(this, this.getX(), this.getY(), this.getZ(), 4.8F, Level.ExplosionInteraction.TNT);
             this.discard();

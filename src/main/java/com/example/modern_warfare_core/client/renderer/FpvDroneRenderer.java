@@ -77,7 +77,7 @@ public class FpvDroneRenderer extends EntityRenderer<FpvDroneEntity> {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-totalPitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(-bankRoll));
-            poseStack.scale(-1.0F, -1.0F, 1.0F);
+            poseStack.scale(-0.80F, -0.80F, 0.80F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
             this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),

@@ -290,25 +290,31 @@ public class HypersonicMissileEntity extends Projectile {
     private void spawnClientEffects() {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         Vec3 vel = this.getDeltaMovement();
-        Vec3 dir = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-        Vec3 back = dir.scale(-1.1D);
-        double px = this.getX() + back.x;
-        double py = this.getY() + 0.3D + back.y;
-        double pz = this.getZ() + back.z;
+        double speed = vel.length();
+        Vec3 dir = speed > 1.0E-5D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 nozzle = this.position().subtract(dir.scale(1.1D)).add(0.0D, 0.3D, 0.0D);
 
-        this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
-        if (!lowPower || (this.tickCount & 1) == 0) {
-            this.level().addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0D, 0.0D, 0.0D);
-            this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, px + back.x * 0.4D, py + back.y * 0.4D, pz + back.z * 0.4D, 0.0D, 0.0D, 0.0D);
-            if (!lowPower) {
-                if (this.tickCount % 3 == 0) {
-                    this.level().addParticle(ParticleTypes.FLASH, px, py, pz, 0.0D, 0.0D, 0.0D);
+        int subSteps = lowPower ? 2 : Mth.clamp((int) Math.ceil(speed * 2.2D), 3, 8);
+        for (int step = 0; step < subSteps; step++) {
+            double frac = (double) step / (double) subSteps;
+            Vec3 p = nozzle.subtract(vel.scale(frac));
+            this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, p.x, p.y, p.z,
+                    -dir.x * 0.06D, -dir.y * 0.06D, -dir.z * 0.06D);
+            if (!lowPower || (step == 0 && (this.tickCount & 1) == 0)) {
+                if (step % 2 == 0) {
+                    this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z,
+                            -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
                 }
-                this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                        px + back.x * 0.9D, py + back.y * 0.9D, pz + back.z * 0.9D, 0.0D, 0.015D, 0.0D);
+                this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
+                        (this.random.nextDouble() - 0.5D) * 0.032D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.032D);
+                if (!lowPower && (step == 0 || step == subSteps / 2)) {
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                            p.x, p.y, p.z, 0.0D, 0.018D, 0.0D);
+                }
             }
-            this.level().addParticle(ParticleTypes.CLOUD, px + back.x * 1.1D, py + back.y * 1.1D, pz + back.z * 1.1D,
-                    (this.random.nextDouble() - 0.5D) * 0.035D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.035D);
+        }
+        if (!lowPower && this.tickCount % 3 == 0) {
+            this.level().addParticle(ParticleTypes.FLASH, nozzle.x, nozzle.y, nozzle.z, 0.0D, 0.0D, 0.0D);
         }
     }
 

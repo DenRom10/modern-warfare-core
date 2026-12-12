@@ -226,6 +226,7 @@ public final class WarheadEffects {
                 fragment.shoot(dir.x, dir.y, dir.z, fragSpeedBase + random.nextFloat() * 0.8F, 2.0F);
                 level.addFreshEntity(fragment);
             }
+            level.sendParticles(ParticleTypes.FLASH, x, y + 0.25D, z, 1, 0, 0, 0, 0);
             level.sendParticles(ParticleTypes.CRIT, x, y + 0.2D, z, lowPower ? 12 : 28, 0.8D, 0.6D, 0.8D, 0.45D);
         }
 
@@ -256,9 +257,11 @@ public final class WarheadEffects {
                 level.addFreshEntity(bomblet);
             }
 
+            level.sendParticles(ParticleTypes.FLASH, x, burstY, z, 2, 0.3D, 0.2D, 0.3D, 0.0D);
             level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, burstY, z, 1, 0.4D, 0.2D, 0.4D, 0.0D);
             level.sendParticles(ParticleTypes.CLOUD, x, burstY, z, lowPower ? 18 : 40, 2.2D, 0.8D, 2.2D, 0.14D);
             level.sendParticles(ParticleTypes.FLAME, x, burstY, z, lowPower ? 14 : 30, 1.5D, 0.6D, 1.5D, 0.22D);
+            level.sendParticles(ParticleTypes.CRIT, x, burstY, z, lowPower ? 10 : 24, 1.8D, 0.5D, 1.8D, 0.48D);
             level.playSound(null, x, burstY, z, SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.BLOCKS, 3.6F, 0.65F);
             level.playSound(null, x, y, z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 2.4F, 1.35F);
         }

@@ -79,13 +79,27 @@ public class ManpadsMissileEntity extends Projectile {
             this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
             AeroFlightSolver.updateAeroRotation(this, vel);
             boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
-            if (!lowPower || (this.tickCount & 1) == 0) {
-                Vec3 back = vel.lengthSqr() > 1.0E-4D ? vel.normalize().scale(-0.45D) : Vec3.ZERO;
-                this.level().addParticle(this.tickCount <= 48 ? ParticleTypes.FLAME : ParticleTypes.SMOKE,
-                        this.getX() + back.x, this.getY() + back.y, this.getZ() + back.z, 0.0D, 0.01D, 0.0D);
-                if (this.tickCount <= 48) {
-                    this.level().addParticle(ParticleTypes.CLOUD,
-                            this.getX() + back.x, this.getY() + back.y, this.getZ() + back.z, 0.0D, 0.01D, 0.0D);
+            double speed = vel.length();
+            Vec3 dir = speed > 1.0E-4D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
+            Vec3 nozzle = this.position().subtract(dir.scale(0.45D)).add(0.0D, 0.12D, 0.0D);
+            boolean burning = this.tickCount <= 52;
+            int subSteps = lowPower ? 2 : net.minecraft.util.Mth.clamp((int) Math.ceil(speed * 2.1D), 2, 6);
+            for (int step = 0; step < subSteps; step++) {
+                double frac = (double) step / (double) subSteps;
+                Vec3 p = nozzle.subtract(vel.scale(frac));
+                if (burning) {
+                    if (step == 0 && (!lowPower || (this.tickCount & 1) == 0)) {
+                        this.level().addParticle(ParticleTypes.FLAME, p.x, p.y, p.z, -dir.x * 0.06D, -dir.y * 0.06D, -dir.z * 0.06D);
+                        this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
+                    }
+                    if (!lowPower || step == 0) {
+                        this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
+                                (this.random.nextDouble() - 0.5D) * 0.025D, 0.016D, (this.random.nextDouble() - 0.5D) * 0.025D);
+                        this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                                p.x, p.y, p.z, 0.0D, 0.024D, 0.0D);
+                    }
+                } else if (step == 0 && (!lowPower || (this.tickCount & 1) == 0)) {
+                    this.level().addParticle(ParticleTypes.SMOKE, p.x, p.y, p.z, 0.0D, 0.01D, 0.0D);
                 }
             }
             return;

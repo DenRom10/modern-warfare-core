@@ -341,36 +341,45 @@ public class BallisticMissileEntity extends Projectile {
     private void spawnClientEffects(BallisticSpec spec) {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         Vec3 vel = this.getDeltaMovement();
-        Vec3 dir = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
-        Vec3 back = dir.scale(-1.2D);
-        double px = this.getX() + back.x;
-        double py = this.getY() + 0.3D + back.y;
-        double pz = this.getZ() + back.z;
+        double speed = vel.length();
+        Vec3 dir = speed > 1.0E-5D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 1.0D, 0.0D);
+        Vec3 nozzle = this.position().subtract(dir.scale(1.2D)).add(0.0D, 0.3D, 0.0D);
 
         int phase = getPhase();
-        if ((phase == 0 || phase == 2) && (!lowPower || this.tickCount % 2 == 0)) {
-            this.level().addParticle(
-                    spec.reentrySpeed() >= 3.4D && phase == 2 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME,
-                    px, py, pz,
-                    (this.random.nextDouble() - 0.5D) * 0.06D, -0.04D, (this.random.nextDouble() - 0.5D) * 0.06D);
-            this.level().addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0D, 0.0D, 0.0D);
-            if (!lowPower && this.tickCount % 3 == 0) {
-                this.level().addParticle(ParticleTypes.FLASH, px, py, pz, 0.0D, 0.0D, 0.0D);
+        int subSteps = lowPower ? 2 : Mth.clamp((int) Math.ceil(speed * 2.1D), 2, 6);
+        for (int step = 0; step < subSteps; step++) {
+            double frac = (double) step / (double) subSteps;
+            Vec3 p = nozzle.subtract(vel.scale(frac));
+            if ((phase == 0 || phase == 2) && (!lowPower || this.tickCount % 2 == 0)) {
+                this.level().addParticle(
+                        spec.reentrySpeed() >= 3.4D && phase == 2 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME,
+                        p.x, p.y, p.z,
+                        -dir.x * 0.08D + (this.random.nextDouble() - 0.5D) * 0.05D,
+                        -dir.y * 0.08D - 0.02D,
+                        -dir.z * 0.08D + (this.random.nextDouble() - 0.5D) * 0.05D);
+                if (step == 0) {
+                    this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -dir.x * 0.05D, -dir.y * 0.05D, -dir.z * 0.05D);
+                    if (!lowPower && this.tickCount % 3 == 0) {
+                        this.level().addParticle(ParticleTypes.FLASH, p.x, p.y, p.z, 0.0D, 0.0D, 0.0D);
+                    }
+                }
             }
-        }
-        if (!lowPower) {
-            this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                    px + back.x * 0.3D, py + back.y * 0.3D, pz + back.z * 0.3D,
-                    (this.random.nextDouble() - 0.5D) * 0.03D, 0.024D, (this.random.nextDouble() - 0.5D) * 0.03D);
-            this.level().addParticle(ParticleTypes.CLOUD, px + back.x * 0.2D, py + back.y * 0.2D, pz + back.z * 0.2D,
-                    -dir.x * 0.045D + (this.random.nextDouble() - 0.5D) * 0.04D,
-                    -dir.y * 0.045D + 0.01D,
-                    -dir.z * 0.045D + (this.random.nextDouble() - 0.5D) * 0.04D);
-            if (phase == 0 || phase == 2) {
-                this.level().addParticle(ParticleTypes.LARGE_SMOKE, px, py, pz, 0.0D, -0.02D, 0.0D);
+            if (!lowPower) {
+                this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
+                        -dir.x * 0.045D + (this.random.nextDouble() - 0.5D) * 0.038D,
+                        -dir.y * 0.045D + 0.014D,
+                        -dir.z * 0.045D + (this.random.nextDouble() - 0.5D) * 0.038D);
+                if (step % 2 == 0) {
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                            p.x, p.y, p.z,
+                            (this.random.nextDouble() - 0.5D) * 0.025D, 0.026D, (this.random.nextDouble() - 0.5D) * 0.025D);
+                }
+                if ((phase == 0 || phase == 2) && step == 0) {
+                    this.level().addParticle(ParticleTypes.LARGE_SMOKE, p.x, p.y, p.z, 0.0D, -0.02D, 0.0D);
+                }
+            } else if (step == 0 && this.tickCount % 3 == 0) {
+                this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, p.x, p.y, p.z, 0.0D, 0.02D, 0.0D);
             }
-        } else if (this.tickCount % 3 == 0) {
-            this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, px, py, pz, 0.0D, 0.02D, 0.0D);
         }
     }
 

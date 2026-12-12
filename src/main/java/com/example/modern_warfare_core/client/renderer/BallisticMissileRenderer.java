@@ -57,7 +57,7 @@ public class BallisticMissileRenderer extends EntityRenderer<BallisticMissileEnt
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
-            poseStack.scale(-1.62F, -1.62F, 1.62F);
+            poseStack.scale(-1.15F, -1.15F, 1.15F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
             this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),

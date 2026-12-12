@@ -177,6 +177,14 @@ public class CruiseMissileEntity extends Projectile {
         return this.entityData.get(DATA_PHASE);
     }
 
+    public boolean isSupersonic() {
+        return getSpec().supersonic();
+    }
+
+    public boolean isPulsejet() {
+        return getSpec().pulsejet();
+    }
+
     @Override
     public boolean isPickable() {
         return true;
@@ -412,47 +420,53 @@ public class CruiseMissileEntity extends Projectile {
     private void spawnClientTrail(CruiseSpec spec) {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         Vec3 vel = this.getDeltaMovement();
-        Vec3 dir = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-        Vec3 back = dir.scale(-0.98D);
-        double px = this.getX() + back.x;
-        double py = this.getY() + (spec.pulsejet() ? 0.45D : 0.2D) + back.y;
-        double pz = this.getZ() + back.z;
+        double speed = vel.length();
+        Vec3 dir = speed > 1.0E-5D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 nozzle = this.position().subtract(dir.scale(0.98D)).add(0.0D, spec.pulsejet() ? 0.45D : 0.2D, 0.0D);
 
         if (spec.pulsejet()) {
             // Staccato pulsing orange flame puffs (authentic V1 / Trembita pulsejet signature)
             if (this.tickCount % (lowPower ? 3 : 2) == 0) {
-                this.level().addParticle(ParticleTypes.FLAME, px, py, pz, 0.0D, 0.02D, 0.0D);
-                this.level().addParticle(ParticleTypes.CLOUD, px + back.x * 0.25D, py + back.y * 0.25D, pz + back.z * 0.25D,
+                this.level().addParticle(ParticleTypes.FLAME, nozzle.x, nozzle.y, nozzle.z,
+                        -dir.x * 0.05D, 0.02D, -dir.z * 0.05D);
+                this.level().addParticle(ParticleTypes.CLOUD, nozzle.x - dir.x * 0.25D, nozzle.y - dir.y * 0.25D, nozzle.z - dir.z * 0.25D,
                         (this.random.nextDouble() - 0.5D) * 0.03D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.03D);
             }
             if (!lowPower && this.tickCount % 2 == 0) {
                 this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                        px + back.x * 0.4D, py + back.y * 0.4D, pz + back.z * 0.4D, 0.0D, 0.02D, 0.0D);
+                        nozzle.x - dir.x * 0.4D, nozzle.y - dir.y * 0.4D, nozzle.z - dir.z * 0.4D,
+                        0.0D, 0.022D, 0.0D);
             }
         } else {
-            if (!lowPower || this.tickCount % 2 == 0) {
-                this.level().addParticle(spec.supersonic() ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME,
-                        px, py, pz,
-                        (this.random.nextDouble() - 0.5D) * 0.03D,
-                        (this.random.nextDouble() - 0.5D) * 0.03D,
-                        (this.random.nextDouble() - 0.5D) * 0.03D);
-                this.level().addParticle(ParticleTypes.END_ROD, px, py, pz, 0.0D, 0.0D, 0.0D);
-            }
-            if (!lowPower && this.tickCount % 4 == 0) {
-                this.level().addParticle(ParticleTypes.FLASH, px, py, pz, 0.0D, 0.0D, 0.0D);
-            }
-            // Dense billowing off-white contrail widening cleanly behind the nozzle
-            if (!lowPower) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                        px + back.x * 0.35D, py + back.y * 0.35D, pz + back.z * 0.35D,
-                        (this.random.nextDouble() - 0.5D) * 0.025D, 0.022D, (this.random.nextDouble() - 0.5D) * 0.025D);
-                this.level().addParticle(ParticleTypes.CLOUD,
-                        px + back.x * 0.25D, py + back.y * 0.25D, pz + back.z * 0.25D,
-                        -dir.x * 0.04D + (this.random.nextDouble() - 0.5D) * 0.035D,
-                        -dir.y * 0.04D + 0.015D,
-                        -dir.z * 0.04D + (this.random.nextDouble() - 0.5D) * 0.035D);
-            } else if (this.tickCount % 3 == 0) {
-                this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, px, py, pz, 0.0D, 0.02D, 0.0D);
+            int subSteps = lowPower ? 1 : Mth.clamp((int) Math.ceil(speed * 1.9D), 2, 5);
+            for (int step = 0; step < subSteps; step++) {
+                double frac = (double) step / (double) subSteps;
+                Vec3 p = nozzle.subtract(vel.scale(frac));
+                if (step == 0 && (!lowPower || this.tickCount % 2 == 0)) {
+                    this.level().addParticle(spec.supersonic() ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME,
+                            p.x, p.y, p.z,
+                            -dir.x * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D,
+                            -dir.y * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D,
+                            -dir.z * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D);
+                    this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
+                    if (!lowPower && this.tickCount % 4 == 0) {
+                        this.level().addParticle(ParticleTypes.FLASH, p.x, p.y, p.z, 0.0D, 0.0D, 0.0D);
+                    }
+                }
+                if (!lowPower || this.tickCount % 3 == 0) {
+                    this.level().addParticle(ParticleTypes.CLOUD,
+                            p.x, p.y, p.z,
+                            -dir.x * 0.03D + (this.random.nextDouble() - 0.5D) * 0.032D,
+                            -dir.y * 0.03D + 0.016D,
+                            -dir.z * 0.03D + (this.random.nextDouble() - 0.5D) * 0.032D);
+                }
+                if (!lowPower && (step == 0 || step == subSteps - 1)) {
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
+                            p.x, p.y, p.z,
+                            (this.random.nextDouble() - 0.5D) * 0.02D, 0.024D, (this.random.nextDouble() - 0.5D) * 0.02D);
+                } else if (lowPower && this.tickCount % 3 == 0) {
+                    this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, p.x, p.y, p.z, 0.0D, 0.02D, 0.0D);
+                }
             }
         }
         BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 1.0D,

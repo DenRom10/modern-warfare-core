@@ -147,12 +147,35 @@ public abstract class AbstractAeroRenderer<T extends Entity, M extends EntityMod
         if (mesh.hasGroup("afterburner")) {
             boolean burning = !(entity instanceof BallisticMissileEntity bm) || (bm.getPhase() == 0 || bm.getPhase() == 2);
             if (burning) {
-                float pulse = 0.88F + 0.24F * Mth.sin(ageInTicks * 1.85F);
-                float zPulse = 0.90F + 0.34F * Mth.cos(ageInTicks * 2.30F);
+                float flick = 0.92F + 0.08F * Mth.sin(ageInTicks * 2.15F);
+                float pulse = (0.94F + 0.16F * Mth.sin(ageInTicks * 1.85F)) * flick;
+                float zPulse = (0.96F + 0.30F * Mth.cos(ageInTicks * 2.30F)) * flick;
+                float r = 1.0F;
+                float g = 0.72F;
+                float b = 0.24F;
+                float a = 0.92F;
+                if (entity instanceof com.example.modern_warfare_core.entity.HypersonicMissileEntity) {
+                    r = 0.62F;
+                    g = 0.86F;
+                    b = 1.0F;
+                    a = 0.96F;
+                } else if (entity instanceof CruiseMissileEntity cm && cm.isSupersonic()) {
+                    r = 1.0F;
+                    g = 0.86F;
+                    b = 0.56F;
+                    a = 0.94F;
+                } else if (entity instanceof CruiseMissileEntity cm && cm.isPulsejet()) {
+                    float staccato = 0.55F + 0.45F * Mth.sin(ageInTicks * 3.2F);
+                    r = 1.0F;
+                    g = 0.64F;
+                    b = 0.20F;
+                    a = 0.72F + 0.24F * staccato;
+                    zPulse *= (0.75F + 0.35F * staccato);
+                }
                 ps.pushPose();
                 ObjRenderHelper.scaleAroundPivot(ps, mesh.getPivot("afterburner"), pulse, pulse, zPulse);
                 ObjRenderHelper.renderEmissive(mesh, "afterburner", ps, ObjRenderHelper.emissiveBuffer(buffer),
-                        overlay, 1.0F, 0.72F, 0.24F, 0.92F);
+                        overlay, r, g, b, a);
                 ps.popPose();
             }
         }

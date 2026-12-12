@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Unified aerodynamic & guidance integrator for Modern Warfare Core v7.0.0.
+ * Unified aerodynamic & guidance integrator for Modern Warfare Core v7.2.0.
  * Features:
  * - Second-order angular inertia ({@link TurnState}) with smooth roll-in and roll-out (no sharp snaps!)
  * - Soft S-curve proportional angle damping even for stateless fixed-wing guidance calls
@@ -46,7 +46,7 @@ public final class AeroFlightSolver {
     }
 
     /**
-     * Returns the transonic wave-drag multiplier for a Mach number.
+     * Returns the transonic wave-drag multiplier for a speed in blocks per tick.
      */
     public static double computeMachDragMultiplier(double speedBlocksPerTick) {
         double normalized = AtmosphereModel.computeMach(speedBlocksPerTick);

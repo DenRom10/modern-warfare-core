@@ -3,6 +3,7 @@ package com.example.modern_warfare_core.combat;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,25 +14,40 @@ import org.joml.Vector3f;
 
 /**
  * Centralized high-fidelity particle & acoustic VFX helper for Modern Warfare Core.
- * Respects ModConfig.COMMON.lowPowerMode to keep TPS smooth during mass salvos.
+ * Uses long-distance forced particle packets (up to 512 blocks) so launch plumes, contrails,
+ * sonic boom vapor cones, and warhead detonations remain visible across realistic engagement ranges.
  */
 public final class CombatVfx {
+    private static final double LONG_RANGE_SQ = 512.0D * 512.0D;
+
     private static final DustParticleOptions FIREBALL_CORE =
-            new DustParticleOptions(new Vector3f(1.0F, 0.96F, 0.85F), 1.55F);
+            new DustParticleOptions(new Vector3f(1.0F, 0.96F, 0.85F), 1.65F);
     private static final DustParticleOptions FIREBALL_ORANGE =
-            new DustParticleOptions(new Vector3f(1.0F, 0.48F, 0.10F), 2.45F);
+            new DustParticleOptions(new Vector3f(1.0F, 0.48F, 0.10F), 2.60F);
     private static final DustParticleOptions FIREBALL_GOLD =
-            new DustParticleOptions(new Vector3f(1.0F, 0.84F, 0.24F), 1.95F);
+            new DustParticleOptions(new Vector3f(1.0F, 0.84F, 0.24F), 2.05F);
     private static final DustParticleOptions PLASMA_CYAN =
-            new DustParticleOptions(new Vector3f(0.55F, 0.82F, 1.0F), 1.65F);
+            new DustParticleOptions(new Vector3f(0.55F, 0.82F, 1.0F), 1.75F);
     private static final DustParticleOptions FLAK_PUFF_DARK =
-            new DustParticleOptions(new Vector3f(0.18F, 0.19F, 0.21F), 1.85F);
+            new DustParticleOptions(new Vector3f(0.18F, 0.19F, 0.21F), 1.95F);
     private static final DustParticleOptions EW_CYAN =
-            new DustParticleOptions(new Vector3f(0.18F, 0.86F, 1.0F), 1.15F);
+            new DustParticleOptions(new Vector3f(0.18F, 0.86F, 1.0F), 1.20F);
     private static final DustParticleOptions SONIC_WHITE =
-            new DustParticleOptions(new Vector3f(0.92F, 0.96F, 1.0F), 1.35F);
+            new DustParticleOptions(new Vector3f(0.94F, 0.97F, 1.0F), 1.55F);
 
     private CombatVfx() {
+    }
+
+    /** Sends forced long-distance particles (512 blocks) bypassing Minecraft's 32-block default particle cutoff. */
+    public static <T extends ParticleOptions> void sendLongRange(ServerLevel level, T particle,
+                                                                 double x, double y, double z,
+                                                                 int count, double dx, double dy, double dz,
+                                                                 double speed) {
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(x, y, z) <= LONG_RANGE_SQ) {
+                level.sendParticles(player, particle, true, x, y, z, count, dx, dy, dz, speed);
+            }
+        }
     }
 
     /** Multi-layered fireball, dust plume, ember burst & distant thunder roll for warhead impacts. */
@@ -41,47 +57,47 @@ public final class CombatVfx {
         float scale = Mth.clamp(blastPower / 4.5F, 0.55F, 2.8F);
 
         if (underwater) {
-            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, y + 0.6D, z, 1, 0.4D, 0.4D, 0.4D, 0.0D);
-            level.sendParticles(ParticleTypes.SPLASH, x, y + 1.8D * scale, z, low ? 22 : 55, 1.5D * scale, 2.4D * scale, 1.5D * scale, 0.55D);
-            level.sendParticles(ParticleTypes.CLOUD, x, y + 2.2D * scale, z, low ? 10 : 24, 1.2D * scale, 1.8D * scale, 1.2D * scale, 0.18D);
+            sendLongRange(level, ParticleTypes.EXPLOSION_EMITTER, x, y + 0.6D, z, 1, 0.4D, 0.4D, 0.4D, 0.0D);
+            sendLongRange(level, ParticleTypes.SPLASH, x, y + 1.8D * scale, z, low ? 22 : 55, 1.5D * scale, 2.4D * scale, 1.5D * scale, 0.55D);
+            sendLongRange(level, ParticleTypes.CLOUD, x, y + 2.2D * scale, z, low ? 10 : 24, 1.2D * scale, 1.8D * scale, 1.2D * scale, 0.18D);
         } else {
-            level.sendParticles(ParticleTypes.FLASH, x, y + 0.45D, z, low ? 1 : 2, 0.15D, 0.15D, 0.15D, 0.0D);
-            level.sendParticles(FIREBALL_CORE, x, y + 0.55D * scale, z, low ? 6 : (int) (16 * scale), 0.35D * scale, 0.35D * scale, 0.35D * scale, 0.08D);
-            level.sendParticles(FIREBALL_GOLD, x, y + 0.85D * scale, z, low ? 10 : (int) (26 * scale), 0.72D * scale, 0.62D * scale, 0.72D * scale, 0.12D);
-            level.sendParticles(FIREBALL_ORANGE, x, y + 1.15D * scale, z, low ? 12 : (int) (34 * scale), 1.15D * scale, 0.92D * scale, 1.15D * scale, 0.14D);
-            level.sendParticles(ParticleTypes.LAVA, x, y + 0.5D, z, low ? 6 : (int) (18 * scale), 0.8D * scale, 0.5D * scale, 0.8D * scale, 0.22D);
-            level.sendParticles(ParticleTypes.CRIT, x, y + 0.4D, z, low ? 6 : (int) (18 * scale), 0.65D * scale, 0.45D * scale, 0.65D * scale, 0.36D);
+            sendLongRange(level, ParticleTypes.FLASH, x, y + 0.45D, z, low ? 1 : 2, 0.15D, 0.15D, 0.15D, 0.0D);
+            sendLongRange(level, FIREBALL_CORE, x, y + 0.55D * scale, z, low ? 6 : (int) (18 * scale), 0.35D * scale, 0.35D * scale, 0.35D * scale, 0.08D);
+            sendLongRange(level, FIREBALL_GOLD, x, y + 0.85D * scale, z, low ? 10 : (int) (28 * scale), 0.72D * scale, 0.62D * scale, 0.72D * scale, 0.12D);
+            sendLongRange(level, FIREBALL_ORANGE, x, y + 1.15D * scale, z, low ? 12 : (int) (36 * scale), 1.15D * scale, 0.92D * scale, 1.15D * scale, 0.14D);
+            sendLongRange(level, ParticleTypes.LAVA, x, y + 0.5D, z, low ? 6 : (int) (18 * scale), 0.8D * scale, 0.5D * scale, 0.8D * scale, 0.22D);
+            sendLongRange(level, ParticleTypes.CRIT, x, y + 0.4D, z, low ? 6 : (int) (18 * scale), 0.65D * scale, 0.45D * scale, 0.65D * scale, 0.36D);
 
             // Ground-level blast shockwave dust ring
-            int dustRing = low ? 8 : 18;
-            double dustSpd = 0.24D * scale;
+            int dustRing = low ? 10 : 20;
+            double dustSpd = 0.25D * scale;
             for (int i = 0; i < dustRing; i++) {
                 double a = (i * Math.PI * 2.0D) / dustRing;
-                level.sendParticles(ParticleTypes.CLOUD,
+                sendLongRange(level, ParticleTypes.CLOUD,
                         x + Math.cos(a) * 0.8D * scale, y + 0.18D, z + Math.sin(a) * 0.8D * scale,
                         0, Math.cos(a) * dustSpd, 0.04D, Math.sin(a) * dustSpd, 1.0D);
             }
 
             // Rising mushroom stem & cap for medium/heavy warheads
-            if (blastPower >= 4.0F) {
+            if (blastPower >= 3.8F) {
                 int stem = low ? 5 : (int) Mth.clamp(blastPower * 1.4F, 6, 16);
                 for (int i = 0; i < stem; i++) {
                     double sy = y + 0.8D + i * (0.65D * scale);
                     double spread = (i > stem * 0.65) ? 1.8D * scale : 0.45D * scale;
-                    level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, x, sy, z,
+                    sendLongRange(level, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, x, sy, z,
                             i > stem * 0.65 ? (low ? 3 : 7) : 2, spread, 0.35D, spread, 0.04D);
                 }
             }
 
             if (thermobaric) {
-                int ring = low ? 16 : 34;
+                int ring = low ? 16 : 36;
                 for (int i = 0; i < ring; i++) {
                     double a = (i * Math.PI * 2.0D) / ring;
                     double spd = 0.55D * scale;
-                    level.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, x + Math.cos(a) * 1.1D, y + 0.4D, z + Math.sin(a) * 1.1D,
+                    sendLongRange(level, ParticleTypes.SOUL_FIRE_FLAME, x + Math.cos(a) * 1.1D, y + 0.4D, z + Math.sin(a) * 1.1D,
                             0, Math.cos(a) * spd, 0.08D, Math.sin(a) * spd, 1.0D);
                     if (i % 2 == 0) {
-                        level.sendParticles(FIREBALL_GOLD, x + Math.cos(a) * 0.7D, y + 0.35D, z + Math.sin(a) * 0.7D,
+                        sendLongRange(level, FIREBALL_GOLD, x + Math.cos(a) * 0.7D, y + 0.35D, z + Math.sin(a) * 0.7D,
                                 0, Math.cos(a) * spd * 0.65D, 0.05D, Math.sin(a) * spd * 0.65D, 1.0D);
                     }
                 }
@@ -118,75 +134,72 @@ public final class CombatVfx {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
         Vec3 dir = fireDir.lengthSqr() > 1.0E-6D ? fireDir.normalize() : new Vec3(0, 1, 0);
         Vec3 back = dir.scale(-1.0D);
-        int count = low ? Math.max(4, (int) (8 * strength)) : Math.max(8, (int) (18 * strength));
+        int count = low ? Math.max(5, (int) (10 * strength)) : Math.max(10, (int) (20 * strength));
 
-        level.sendParticles(ParticleTypes.FLASH, origin.x + dir.x * 0.4D, origin.y + dir.y * 0.4D, origin.z + dir.z * 0.4D,
+        sendLongRange(level, ParticleTypes.FLASH, origin.x + dir.x * 0.4D, origin.y + dir.y * 0.4D, origin.z + dir.z * 0.4D,
                 1, 0, 0, 0, 0);
         for (int i = 0; i < count; i++) {
             double spread = 0.28D * strength;
             double vx = back.x * (0.35D + level.random.nextDouble() * 0.48D) * strength + (level.random.nextDouble() - 0.5D) * spread;
             double vy = back.y * (0.35D + level.random.nextDouble() * 0.48D) * strength + (level.random.nextDouble() - 0.5D) * spread;
             double vz = back.z * (0.35D + level.random.nextDouble() * 0.48D) * strength + (level.random.nextDouble() - 0.5D) * spread;
-            level.sendParticles(i % 3 == 0 ? ParticleTypes.FLAME : ParticleTypes.CAMPFIRE_COSY_SMOKE,
+            sendLongRange(level, i % 3 == 0 ? ParticleTypes.FLAME : ParticleTypes.CAMPFIRE_COSY_SMOKE,
                     origin.x + back.x * 0.45D, origin.y + back.y * 0.45D, origin.z + back.z * 0.45D,
                     0, vx, vy, vz, 1.0D);
         }
-        level.sendParticles(ParticleTypes.CLOUD, origin.x + back.x * 0.9D, origin.y + back.y * 0.9D, origin.z + back.z * 0.9D,
-                low ? 4 : (int) (9 * strength), 0.35D * strength, 0.25D * strength, 0.35D * strength, 0.08D);
+        sendLongRange(level, ParticleTypes.CLOUD, origin.x + back.x * 0.9D, origin.y + back.y * 0.9D, origin.z + back.z * 0.9D,
+                low ? 5 : (int) (12 * strength), 0.35D * strength, 0.25D * strength, 0.35D * strength, 0.08D);
     }
 
     /**
-     * Massive billowing white-grey launch plume & backblast expansion cloud for SAM/ППО missile launches.
-     * Generates an expanding ground-washing white cloud disk, a vertical launch burst of flame and dense campfire signal smoke,
-     * matching the web companion's launch plume simulation.
+     * Massive billowing white-grey launch plume & backblast expansion cloud for SAM/missile launchers.
+     * Generates an expanding ground-washing white cloud disk, bright ignition core, and tall billowing smoke.
      */
     public static void spawnSamLaunchPlume(ServerLevel level, Vec3 origin, Vec3 launchDir, boolean verticalLaunch, float scale) {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
         Vec3 dir = launchDir.lengthSqr() > 1.0E-6D ? launchDir.normalize() : new Vec3(0, 1, 0);
         Vec3 back = dir.scale(-1.0D);
 
-        // Bright rocket motor ignition flash & incandescent core
-        level.sendParticles(ParticleTypes.FLASH, origin.x + dir.x * 0.35D, origin.y + dir.y * 0.35D, origin.z + dir.z * 0.35D,
-                1, 0.0D, 0.0D, 0.0D, 0.0D);
-        level.sendParticles(FIREBALL_CORE, origin.x + dir.x * 0.15D, origin.y + dir.y * 0.15D, origin.z + dir.z * 0.15D,
-                low ? 4 : (int) (10 * scale), 0.16D * scale, 0.16D * scale, 0.16D * scale, 0.04D);
+        sendLongRange(level, ParticleTypes.FLASH, origin.x + dir.x * 0.35D, origin.y + dir.y * 0.35D, origin.z + dir.z * 0.35D,
+                2, 0.05D, 0.05D, 0.05D, 0.0D);
+        sendLongRange(level, FIREBALL_CORE, origin.x + dir.x * 0.15D, origin.y + dir.y * 0.15D, origin.z + dir.z * 0.15D,
+                low ? 5 : (int) (14 * scale), 0.18D * scale, 0.18D * scale, 0.18D * scale, 0.04D);
 
-        // Core ignition flame jet and sparks
-        int flameCount = low ? 8 : (int) (18 * scale);
+        int flameCount = low ? 10 : (int) (22 * scale);
         for (int i = 0; i < flameCount; i++) {
-            double spread = 0.18D * scale;
-            double vx = back.x * (0.42D + level.random.nextDouble() * 0.62D) + (level.random.nextDouble() - 0.5D) * spread;
-            double vy = back.y * (0.42D + level.random.nextDouble() * 0.62D) + (level.random.nextDouble() - 0.5D) * spread;
-            double vz = back.z * (0.42D + level.random.nextDouble() * 0.62D) + (level.random.nextDouble() - 0.5D) * spread;
-            level.sendParticles(ParticleTypes.FLAME, origin.x, origin.y, origin.z, 0, vx, vy, vz, 1.0D);
+            double spread = 0.20D * scale;
+            double vx = back.x * (0.45D + level.random.nextDouble() * 0.65D) + (level.random.nextDouble() - 0.5D) * spread;
+            double vy = back.y * (0.45D + level.random.nextDouble() * 0.65D) + (level.random.nextDouble() - 0.5D) * spread;
+            double vz = back.z * (0.45D + level.random.nextDouble() * 0.65D) + (level.random.nextDouble() - 0.5D) * spread;
+            sendLongRange(level, ParticleTypes.FLAME, origin.x, origin.y, origin.z, 0, vx, vy, vz, 1.0D);
             if (i % 2 == 0) {
-                level.sendParticles(ParticleTypes.END_ROD, origin.x, origin.y, origin.z, 0, vx * 0.72D, vy * 0.72D, vz * 0.72D, 1.0D);
+                sendLongRange(level, ParticleTypes.END_ROD, origin.x, origin.y, origin.z, 0, vx * 0.72D, vy * 0.72D, vz * 0.72D, 1.0D);
             }
         }
 
         // Billowing volumetric white cloud plume around launcher & backblast cone
-        int cloudCount = low ? 16 : (int) (40 * scale);
-        level.sendParticles(ParticleTypes.CLOUD, origin.x + back.x * 0.65D, origin.y + back.y * 0.65D, origin.z + back.z * 0.65D,
-                cloudCount, 0.85D * scale, 0.45D * scale, 0.85D * scale, 0.12D);
+        int cloudCount = low ? 18 : (int) (46 * scale);
+        sendLongRange(level, ParticleTypes.CLOUD, origin.x + back.x * 0.65D, origin.y + back.y * 0.65D, origin.z + back.z * 0.65D,
+                cloudCount, 0.90D * scale, 0.48D * scale, 0.90D * scale, 0.12D);
 
-        // Long-lasting, high-altitude rising campfire smoke (visible from hundreds of blocks)
-        int smokeCount = low ? 9 : (int) (22 * scale);
-        level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, origin.x + back.x * 0.5D, origin.y + back.y * 0.5D, origin.z + back.z * 0.5D,
-                smokeCount, 0.65D * scale, 0.35D * scale, 0.65D * scale, 0.05D);
+        // Long-lasting rising campfire smoke column
+        int smokeCount = low ? 12 : (int) (26 * scale);
+        sendLongRange(level, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, origin.x + back.x * 0.5D, origin.y + back.y * 0.5D, origin.z + back.z * 0.5D,
+                smokeCount, 0.70D * scale, 0.40D * scale, 0.70D * scale, 0.05D);
 
         // Ground dust & smoke wash ring spreading outwards horizontally
-        double ringY = verticalLaunch ? origin.y - 1.4D : origin.y - 0.8D;
-        int ringPts = low ? 12 : 24;
+        double ringY = verticalLaunch ? origin.y - 1.35D : origin.y - 0.75D;
+        int ringPts = low ? 14 : 28;
         for (int i = 0; i < ringPts; i++) {
             double angle = (i * Math.PI * 2.0D) / ringPts;
-            double rx = Math.cos(angle) * (1.1D * scale + level.random.nextDouble() * 0.7D);
-            double rz = Math.sin(angle) * (1.1D * scale + level.random.nextDouble() * 0.7D);
-            double spd = 0.18D * scale;
-            level.sendParticles(ParticleTypes.CLOUD, origin.x + rx, ringY, origin.z + rz,
-                    0, Math.cos(angle) * spd, 0.025D, Math.sin(angle) * spd, 1.0D);
-            if (i % 2 == 0 && !low) {
-                level.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, origin.x + rx * 0.75D, ringY + 0.1D, origin.z + rz * 0.75D,
-                        0, Math.cos(angle) * spd * 0.7D, 0.03D, Math.sin(angle) * spd * 0.7D, 1.0D);
+            double rx = Math.cos(angle) * (1.15D * scale + level.random.nextDouble() * 0.75D);
+            double rz = Math.sin(angle) * (1.15D * scale + level.random.nextDouble() * 0.75D);
+            double spd = 0.22D * scale;
+            sendLongRange(level, ParticleTypes.CLOUD, origin.x + rx, ringY, origin.z + rz,
+                    0, Math.cos(angle) * spd, 0.03D, Math.sin(angle) * spd, 1.0D);
+            if (i % 2 == 0) {
+                sendLongRange(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, origin.x + rx * 0.75D, ringY + 0.12D, origin.z + rz * 0.75D,
+                        0, Math.cos(angle) * spd * 0.72D, 0.035D, Math.sin(angle) * spd * 0.72D, 1.0D);
             }
         }
     }
@@ -194,35 +207,36 @@ public final class CombatVfx {
     /** Dark tungsten-cloud flak airburst puff with hot core flash. */
     public static void spawnFlakAirburst(ServerLevel level, double x, double y, double z) {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
-        level.sendParticles(ParticleTypes.FLASH, x, y, z, 1, 0, 0, 0, 0);
-        level.sendParticles(FLAK_PUFF_DARK, x, y, z, low ? 8 : 18, 0.85D, 0.65D, 0.85D, 0.04D);
-        level.sendParticles(ParticleTypes.LARGE_SMOKE, x, y, z, low ? 4 : 10, 0.7D, 0.55D, 0.7D, 0.05D);
-        level.sendParticles(ParticleTypes.CRIT, x, y, z, low ? 6 : 16, 0.5D, 0.5D, 0.5D, 0.42D);
-        level.sendParticles(ParticleTypes.FLAME, x, y, z, low ? 3 : 8, 0.25D, 0.25D, 0.25D, 0.14D);
+        sendLongRange(level, ParticleTypes.FLASH, x, y, z, 1, 0, 0, 0, 0);
+        sendLongRange(level, FLAK_PUFF_DARK, x, y, z, low ? 10 : 20, 0.85D, 0.65D, 0.85D, 0.04D);
+        sendLongRange(level, ParticleTypes.LARGE_SMOKE, x, y, z, low ? 5 : 12, 0.7D, 0.55D, 0.7D, 0.05D);
+        sendLongRange(level, ParticleTypes.CRIT, x, y, z, low ? 6 : 16, 0.5D, 0.5D, 0.5D, 0.42D);
+        sendLongRange(level, ParticleTypes.FLAME, x, y, z, low ? 4 : 9, 0.25D, 0.25D, 0.25D, 0.14D);
         level.playSound(null, x, y, z, ModSounds.FLAK_AIRBURST.get(), SoundSource.BLOCKS, 2.4F,
                 0.88F + level.random.nextFloat() * 0.24F);
     }
 
     /** Crisp vapor-cone Mach shock ring perpendicular to a supersonic missile's velocity vector. */
     public static void spawnSonicBoomRing(ServerLevel level, Vec3 pos, Vec3 velocity, double radius) {
-        if (ModConfig.COMMON.lowPowerMode.get()) {
+        if (!ModConfig.COMMON.enableSonicBoomEffects.get()) {
             return;
         }
         if (velocity.lengthSqr() < 1.0E-5D) {
             return;
         }
+        boolean low = ModConfig.COMMON.lowPowerMode.get();
         Vec3 fwd = velocity.normalize();
         Vec3 ref = Math.abs(fwd.y) < 0.9D ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
         Vec3 right = fwd.cross(ref).normalize();
         Vec3 up = right.cross(fwd).normalize();
 
-        int pts = 14;
+        int pts = low ? 10 : 18;
         for (int i = 0; i < pts; i++) {
             double a = (i * Math.PI * 2.0D) / pts;
             Vec3 radial = right.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
             Vec3 p = pos.add(radial.scale(radius)).subtract(fwd.scale(0.6D));
-            level.sendParticles(i % 2 == 0 ? SONIC_WHITE : ParticleTypes.CLOUD,
-                    p.x, p.y, p.z, 0, radial.x * 0.09D, radial.y * 0.09D, radial.z * 0.09D, 1.0D);
+            sendLongRange(level, i % 2 == 0 ? SONIC_WHITE : ParticleTypes.CLOUD,
+                    p.x, p.y, p.z, 0, radial.x * 0.12D, radial.y * 0.12D, radial.z * 0.12D, 1.0D);
         }
     }
 
@@ -232,16 +246,16 @@ public final class CombatVfx {
         int pts = low ? 8 : 16;
         for (int i = 0; i < pts; i++) {
             double a = (i * Math.PI * 2.0D) / pts;
-            level.sendParticles(EW_CYAN, center.x + Math.cos(a) * radius, center.y, center.z + Math.sin(a) * radius,
+            sendLongRange(level, EW_CYAN, center.x + Math.cos(a) * radius, center.y, center.z + Math.sin(a) * radius,
                     1, 0.08D, 0.08D, 0.08D, 0.02D);
         }
     }
 
     /** High-visibility magnesium flare burst + crackling white smoke trail. */
     public static void spawnFlareBurst(ServerLevel level, Vec3 pos) {
-        level.sendParticles(ParticleTypes.FLASH, pos.x, pos.y, pos.z, 1, 0, 0, 0, 0);
-        level.sendParticles(ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 8, 0.18D, 0.18D, 0.18D, 0.12D);
-        level.sendParticles(ParticleTypes.FIREWORK, pos.x, pos.y, pos.z, 6, 0.14D, 0.14D, 0.14D, 0.09D);
+        sendLongRange(level, ParticleTypes.FLASH, pos.x, pos.y, pos.z, 1, 0, 0, 0, 0);
+        sendLongRange(level, ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 10, 0.18D, 0.18D, 0.18D, 0.12D);
+        sendLongRange(level, ParticleTypes.FIREWORK, pos.x, pos.y, pos.z, 8, 0.14D, 0.14D, 0.14D, 0.09D);
         level.playSound(null, pos.x, pos.y, pos.z, ModSounds.FLARE_DEPLOY.get(), SoundSource.NEUTRAL, 2.2F,
                 0.92F + level.random.nextFloat() * 0.18F);
     }
@@ -249,13 +263,35 @@ public final class CombatVfx {
     /** Mid-air intercept fireball when SAM / MANPADS destroys an inbound threat. */
     public static void spawnAirIntercept(ServerLevel level, double x, double y, double z) {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
-        level.sendParticles(ParticleTypes.FLASH, x, y, z, 1, 0, 0, 0, 0);
-        level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, y, z, 1, 0.2D, 0.2D, 0.2D, 0.0D);
-        level.sendParticles(FIREBALL_CORE, x, y, z, low ? 5 : 12, 0.45D, 0.45D, 0.45D, 0.08D);
-        level.sendParticles(FIREBALL_ORANGE, x, y, z, low ? 10 : 24, 1.2D, 1.2D, 1.2D, 0.12D);
-        level.sendParticles(PLASMA_CYAN, x, y, z, low ? 4 : 10, 0.85D, 0.85D, 0.85D, 0.10D);
-        level.sendParticles(ParticleTypes.CLOUD, x, y, z, low ? 8 : 20, 1.6D, 1.2D, 1.6D, 0.14D);
-        level.sendParticles(ParticleTypes.LAVA, x, y, z, low ? 6 : 16, 0.9D, 0.9D, 0.9D, 0.25D);
+        sendLongRange(level, ParticleTypes.FLASH, x, y, z, 2, 0.15D, 0.15D, 0.15D, 0.0D);
+        sendLongRange(level, ParticleTypes.EXPLOSION_EMITTER, x, y, z, 1, 0.2D, 0.2D, 0.2D, 0.0D);
+        sendLongRange(level, FIREBALL_CORE, x, y, z, low ? 6 : 14, 0.45D, 0.45D, 0.45D, 0.08D);
+        sendLongRange(level, FIREBALL_ORANGE, x, y, z, low ? 12 : 28, 1.2D, 1.2D, 1.2D, 0.12D);
+        sendLongRange(level, PLASMA_CYAN, x, y, z, low ? 5 : 12, 0.85D, 0.85D, 0.85D, 0.10D);
+        sendLongRange(level, ParticleTypes.CLOUD, x, y, z, low ? 10 : 24, 1.6D, 1.2D, 1.6D, 0.14D);
+        sendLongRange(level, ParticleTypes.LAVA, x, y, z, low ? 6 : 16, 0.9D, 0.9D, 0.9D, 0.25D);
         level.playSound(null, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, 3.4F, 1.15F);
+        spawnFallingAirframeDebris(level, new Vec3(x, y, z), Vec3.ZERO);
+    }
+
+    /**
+     * Spawns physical falling burning airframe wreckage and dark smoke trails
+     * when a missile or UAV is intercepted or destroyed mid-air.
+     */
+    public static void spawnFallingAirframeDebris(ServerLevel level, Vec3 pos, Vec3 velocity) {
+        boolean low = ModConfig.COMMON.lowPowerMode.get();
+        int debrisCount = low ? 4 : 8;
+        for (int i = 0; i < debrisCount; i++) {
+            double angle = (i * Math.PI * 2.0D) / debrisCount;
+            double vx = velocity.x * 0.35D + Math.cos(angle) * (0.15D + level.random.nextDouble() * 0.25D);
+            double vy = Math.max(-0.45D, velocity.y * 0.25D + (level.random.nextDouble() - 0.2D) * 0.35D);
+            double vz = velocity.z * 0.35D + Math.sin(angle) * (0.15D + level.random.nextDouble() * 0.25D);
+            sendLongRange(level, ParticleTypes.LARGE_SMOKE, pos.x, pos.y, pos.z, 0, vx, vy, vz, 1.0D);
+            sendLongRange(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, pos.x, pos.y, pos.z, 0, vx * 0.8D, vy * 0.8D, vz * 0.8D, 1.0D);
+            sendLongRange(level, ParticleTypes.FLAME, pos.x, pos.y, pos.z, 0, vx * 1.1D, vy * 1.1D, vz * 1.1D, 1.0D);
+            if (i % 2 == 0) {
+                sendLongRange(level, ParticleTypes.LAVA, pos.x, pos.y, pos.z, 0, vx * 0.6D, vy * 0.6D, vz * 0.6D, 1.0D);
+            }
+        }
     }
 }

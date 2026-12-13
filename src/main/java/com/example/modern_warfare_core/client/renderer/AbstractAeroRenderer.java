@@ -172,11 +172,16 @@ public abstract class AbstractAeroRenderer<T extends Entity, M extends EntityMod
                     a = 0.72F + 0.24F * staccato;
                     zPulse *= (0.75F + 0.35F * staccato);
                 }
+                float flareScale = (entity instanceof BallisticMissileEntity
+                        || entity instanceof com.example.modern_warfare_core.entity.HypersonicMissileEntity)
+                        ? 1.55F : 1.05F;
                 ps.pushPose();
                 ObjRenderHelper.scaleAroundPivot(ps, mesh.getPivot("afterburner"), pulse, pulse, zPulse);
                 ObjRenderHelper.renderEmissive(mesh, "afterburner", ps, ObjRenderHelper.emissiveBuffer(buffer),
                         overlay, r, g, b, a);
                 ps.popPose();
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "afterburner", ps, buffer, overlay,
+                        ageInTicks, r, g, b, flareScale, a);
             }
         }
     }

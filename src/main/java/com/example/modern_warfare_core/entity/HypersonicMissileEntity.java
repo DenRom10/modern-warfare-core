@@ -298,14 +298,14 @@ public class HypersonicMissileEntity extends Projectile {
         for (int step = 0; step < subSteps; step++) {
             double frac = (double) step / (double) subSteps;
             Vec3 p = nozzle.subtract(vel.scale(frac));
-            this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, p.x, p.y, p.z,
+            this.level().addAlwaysVisibleParticle(ParticleTypes.SOUL_FIRE_FLAME, true, p.x, p.y, p.z,
                     -dir.x * 0.06D, -dir.y * 0.06D, -dir.z * 0.06D);
             if (!lowPower || (step == 0 && (this.tickCount & 1) == 0)) {
                 if (step % 2 == 0) {
-                    this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z,
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z,
                             -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
                 }
-                this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
+                this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, p.x, p.y, p.z,
                         (this.random.nextDouble() - 0.5D) * 0.032D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.032D);
                 if (!lowPower && (step == 0 || step == subSteps / 2)) {
                     this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
@@ -314,7 +314,7 @@ public class HypersonicMissileEntity extends Projectile {
             }
         }
         if (!lowPower && this.tickCount % 3 == 0) {
-            this.level().addParticle(ParticleTypes.FLASH, nozzle.x, nozzle.y, nozzle.z, 0.0D, 0.0D, 0.0D);
+            this.level().addAlwaysVisibleParticle(ParticleTypes.FLASH, true, nozzle.x, nozzle.y, nozzle.z, 0.0D, 0.0D, 0.0D);
         }
     }
 
@@ -345,7 +345,7 @@ public class HypersonicMissileEntity extends Projectile {
     private void explode() {
         if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
             float baseRadius = ModConfig.COMMON.hypersonicBlastRadius.get().floatValue();
-            sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, this.getX(), this.getY() + 1.0D, this.getZ(), 48, 2.2D, 1.8D, 2.2D, 0.25D);
+            com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.SOUL_FIRE_FLAME, this.getX(), this.getY() + 1.0D, this.getZ(), 48, 2.2D, 1.8D, 2.2D, 0.25D);
             sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                     SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 3.5F, 0.7F);
             WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),

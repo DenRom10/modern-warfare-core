@@ -54,6 +54,8 @@ public class HypersonicMissileRenderer extends EntityRenderer<HypersonicMissileE
             ObjRenderHelper.renderEmissive(mesh, "afterburner", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
                     overlay, 0.72F, 0.88F, 1.0F, 0.95F);
             poseStack.popPose();
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "afterburner", poseStack, buffer, overlay,
+                    ageInTicks, 0.56F, 0.82F, 1.0F, 1.55F, 0.98F);
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));

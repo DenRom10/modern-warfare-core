@@ -201,8 +201,8 @@ public class GuidedMissileEntity extends Projectile {
                 this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                         ModSounds.MISSILE_LAUNCH.get(), SoundSource.NEUTRAL, 1.25F, 1.35F);
                 if (this.level() instanceof ServerLevel sl) {
-                    sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY() + 0.15D, this.getZ(), 10, 0.2D, 0.2D, 0.2D, 0.12D);
-                    sl.sendParticles(ParticleTypes.CLOUD, this.getX(), this.getY() + 0.15D, this.getZ(), 8, 0.3D, 0.2D, 0.3D, 0.08D);
+                    com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.15D, this.getZ(), 10, 0.2D, 0.2D, 0.2D, 0.12D);
+                    com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, this.getX(), this.getY() + 0.15D, this.getZ(), 8, 0.3D, 0.2D, 0.3D, 0.08D);
                 }
             }
 
@@ -281,21 +281,21 @@ public class GuidedMissileEntity extends Projectile {
         Vec3 nozzle = this.position().subtract(dir.scale(0.7D)).add(0.0D, 0.25D, 0.0D);
 
         if (stage == 0) {
-            this.level().addParticle(ParticleTypes.CLOUD, nozzle.x, nozzle.y, nozzle.z, 0.0D, 0.02D, 0.0D);
+            this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, nozzle.x, nozzle.y, nozzle.z, 0.0D, 0.02D, 0.0D);
         } else {
             int subSteps = lowPower ? 1 : Mth.clamp((int) Math.ceil(speed * 2.0D), 2, 5);
             for (int step = 0; step < subSteps; step++) {
                 double frac = (double) step / (double) subSteps;
                 Vec3 p = nozzle.subtract(vel.scale(frac));
                 if (step == 0) {
-                    this.level().addParticle(ParticleTypes.FLAME, p.x, p.y, p.z,
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, p.x, p.y, p.z,
                             -dir.x * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D,
                             -dir.y * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D,
                             -dir.z * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D);
-                    this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
                 }
                 if (!lowPower || this.tickCount % 2 == 0) {
-                    this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, p.x, p.y, p.z,
                             (this.random.nextDouble() - 0.5D) * 0.025D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.025D);
                     if (!lowPower || step == 0) {
                         this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,

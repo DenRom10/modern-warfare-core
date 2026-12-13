@@ -34,6 +34,10 @@ public class RadarStationBlockEntity extends BlockEntity {
     private boolean enabled = true;
     private int trackedContacts = 0;
 
+    @Nullable
+    public BlockPos lastCounterBatteryFix = null;
+    public long lastCounterBatteryTime = 0L;
+
     // Client animation state
     public float dishYaw = 0.0F;
     public float prevDishYaw = 0.0F;
@@ -114,6 +118,11 @@ public class RadarStationBlockEntity extends BlockEntity {
                 isActive() ? "message.modern_warfare_core.radar_online" : "message.modern_warfare_core.radar_silent",
                 this.trackedContacts, (int) SUPPORT_RADIUS)
                 .withStyle(isActive() ? ChatFormatting.AQUA : ChatFormatting.YELLOW), true);
+
+        if (this.lastCounterBatteryFix != null && this.level != null && (this.level.getGameTime() - this.lastCounterBatteryTime) < 600L) {
+            int dist = (int) Math.sqrt(this.worldPosition.distSqr(this.lastCounterBatteryFix));
+            player.displayClientMessage(Component.literal("§c[CO-BAT] §fEnemy Launch Point: §eX=" + this.lastCounterBatteryFix.getX() + ", Z=" + this.lastCounterBatteryFix.getZ() + " §7(Range: " + dist + "m)"), false);
+        }
     }
 
     /**
@@ -184,6 +193,20 @@ public class RadarStationBlockEntity extends BlockEntity {
             be.trackedContacts = count;
             be.setChanged();
             be.syncToClients();
+        }
+
+        // Counter-battery tracking: back-project incoming projectile flight paths
+        for (Entity e : threats) {
+            net.minecraft.world.phys.Vec3 mv = e.getDeltaMovement();
+            if (mv.lengthSqr() > 0.08D && e.tickCount < 70) {
+                double speed = mv.length();
+                double t = Math.max(14.0D, Math.abs(e.getY() - (double) pos.getY()) / Math.max(0.05D, Math.abs(mv.y)));
+                double originX = e.getX() - (mv.x / speed) * t * 1.5D;
+                double originZ = e.getZ() - (mv.z / speed) * t * 1.5D;
+                be.lastCounterBatteryFix = new BlockPos((int) originX, pos.getY(), (int) originZ);
+                be.lastCounterBatteryTime = level.getGameTime();
+                break;
+            }
         }
     }
 

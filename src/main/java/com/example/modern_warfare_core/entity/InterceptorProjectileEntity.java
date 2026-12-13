@@ -160,10 +160,10 @@ public class InterceptorProjectileEntity extends Projectile {
                 Vec3 p = nozzle.subtract(vel.scale(frac));
                 if (motorBurning) {
                     if (step == 0) {
-                        this.level().addParticle(ParticleTypes.FLAME, p.x, p.y, p.z, -fwd.x * 0.08D, -fwd.y * 0.08D, -fwd.z * 0.08D);
-                        this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
+                        this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, p.x, p.y, p.z, -fwd.x * 0.08D, -fwd.y * 0.08D, -fwd.z * 0.08D);
+                        this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z, -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
                     }
-                    this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, p.x, p.y, p.z,
                             -fwd.x * 0.02D + (this.random.nextDouble() - 0.5D) * 0.03D,
                             0.02D + (this.random.nextDouble() - 0.5D) * 0.02D,
                             -fwd.z * 0.02D + (this.random.nextDouble() - 0.5D) * 0.03D);
@@ -173,7 +173,7 @@ public class InterceptorProjectileEntity extends Projectile {
                                 -fwd.x * 0.012D, 0.032D, -fwd.z * 0.012D);
                     }
                 } else {
-                    this.level().addParticle(ParticleTypes.SMOKE, p.x, p.y, p.z, 0.0D, 0.01D, 0.0D);
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.SMOKE, true, p.x, p.y, p.z, 0.0D, 0.01D, 0.0D);
                 }
             }
             return;
@@ -212,7 +212,7 @@ public class InterceptorProjectileEntity extends Projectile {
             }
             this.setDeltaMovement(steer.scale(climbSpd));
             if (this.level() instanceof ServerLevel sl && this.tickCount % 2 == 0) {
-                sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_COSY_SMOKE,
                         this.getX(), this.getY() - 0.3D, this.getZ(), 1, 0.06D, 0.06D, 0.06D, 0.01D);
             }
         } else if (target != null && target.isAlive()) {
@@ -285,9 +285,9 @@ public class InterceptorProjectileEntity extends Projectile {
                 if (spd > 0.1D) {
                     Vec3 dir = vel.normalize();
                     Vec3 tail = this.position().subtract(dir.scale(0.55D)).add(0.0D, 0.15D, 0.0D);
-                    sl.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, tail.x, tail.y, tail.z,
+                    CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, tail.x, tail.y, tail.z,
                             1, 0.08D, 0.08D, 0.08D, 0.012D);
-                    sl.sendParticles(ParticleTypes.CLOUD, tail.x, tail.y, tail.z,
+                    CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, tail.x, tail.y, tail.z,
                             lowPower ? 1 : 2, 0.14D, 0.14D, 0.14D, 0.02D);
                 }
             }

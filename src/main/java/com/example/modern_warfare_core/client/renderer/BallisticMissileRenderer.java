@@ -53,6 +53,8 @@ public class BallisticMissileRenderer extends EntityRenderer<BallisticMissileEnt
                 ObjRenderHelper.renderEmissive(mesh, "afterburner", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
                         overlay, 1.0F, 0.68F, 0.22F, 0.94F);
                 poseStack.popPose();
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "afterburner", poseStack, buffer, overlay,
+                        ageInTicks, 1.0F, 0.70F, 0.24F, 1.65F, 0.98F);
             }
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));

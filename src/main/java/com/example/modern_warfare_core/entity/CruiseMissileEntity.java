@@ -337,7 +337,8 @@ public class CruiseMissileEntity extends Projectile {
                 this.gpsDriftApplied = true;
             }
 
-            if (!followingWaypoint && current.distanceToSqr(activeTarget) < 4.8D) {
+            double triggerDistSq = (this.warheadType == WarheadType.CLUSTER) ? 576.0D : 4.8D;
+            if (!followingWaypoint && current.distanceToSqr(activeTarget) < triggerDistSq && (this.warheadType != WarheadType.CLUSTER || current.y >= activeTarget.y + 10.0D)) {
                 explode();
                 return;
             }
@@ -427,9 +428,9 @@ public class CruiseMissileEntity extends Projectile {
         if (spec.pulsejet()) {
             // Staccato pulsing orange flame puffs (authentic V1 / Trembita pulsejet signature)
             if (this.tickCount % (lowPower ? 3 : 2) == 0) {
-                this.level().addParticle(ParticleTypes.FLAME, nozzle.x, nozzle.y, nozzle.z,
+                this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, nozzle.x, nozzle.y, nozzle.z,
                         -dir.x * 0.05D, 0.02D, -dir.z * 0.05D);
-                this.level().addParticle(ParticleTypes.CLOUD, nozzle.x - dir.x * 0.25D, nozzle.y - dir.y * 0.25D, nozzle.z - dir.z * 0.25D,
+                this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, nozzle.x - dir.x * 0.25D, nozzle.y - dir.y * 0.25D, nozzle.z - dir.z * 0.25D,
                         (this.random.nextDouble() - 0.5D) * 0.03D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.03D);
             }
             if (!lowPower && this.tickCount % 2 == 0) {
@@ -443,18 +444,18 @@ public class CruiseMissileEntity extends Projectile {
                 double frac = (double) step / (double) subSteps;
                 Vec3 p = nozzle.subtract(vel.scale(frac));
                 if (step == 0 && (!lowPower || this.tickCount % 2 == 0)) {
-                    this.level().addParticle(spec.supersonic() ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME,
+                    this.level().addAlwaysVisibleParticle(spec.supersonic() ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME, true,
                             p.x, p.y, p.z,
                             -dir.x * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D,
                             -dir.y * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D,
                             -dir.z * 0.06D + (this.random.nextDouble() - 0.5D) * 0.025D);
-                    this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
                     if (!lowPower && this.tickCount % 4 == 0) {
-                        this.level().addParticle(ParticleTypes.FLASH, p.x, p.y, p.z, 0.0D, 0.0D, 0.0D);
+                        this.level().addAlwaysVisibleParticle(ParticleTypes.FLASH, true, p.x, p.y, p.z, 0.0D, 0.0D, 0.0D);
                     }
                 }
                 if (!lowPower || this.tickCount % 3 == 0) {
-                    this.level().addParticle(ParticleTypes.CLOUD,
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true,
                             p.x, p.y, p.z,
                             -dir.x * 0.03D + (this.random.nextDouble() - 0.5D) * 0.032D,
                             -dir.y * 0.03D + 0.016D,
@@ -465,7 +466,7 @@ public class CruiseMissileEntity extends Projectile {
                             p.x, p.y, p.z,
                             (this.random.nextDouble() - 0.5D) * 0.02D, 0.024D, (this.random.nextDouble() - 0.5D) * 0.02D);
                 } else if (lowPower && this.tickCount % 3 == 0) {
-                    this.level().addParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, p.x, p.y, p.z, 0.0D, 0.02D, 0.0D);
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true, p.x, p.y, p.z, 0.0D, 0.02D, 0.0D);
                 }
             }
         }

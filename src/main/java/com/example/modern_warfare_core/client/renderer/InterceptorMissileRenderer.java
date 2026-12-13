@@ -52,6 +52,8 @@ public class InterceptorMissileRenderer extends EntityRenderer<InterceptorProjec
             ObjRenderHelper.renderEmissive(mesh, "afterburner", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
                     overlay, 1.0F, 0.78F, 0.28F, 0.92F);
             poseStack.popPose();
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "afterburner", poseStack, buffer, overlay,
+                    ageInTicks, 1.0F, 0.78F, 0.28F, 1.05F, 0.96F);
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));

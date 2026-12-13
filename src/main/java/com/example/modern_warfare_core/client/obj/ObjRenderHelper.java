@@ -4,19 +4,26 @@ import com.example.modern_warfare_core.ModernWarfareCore;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Quaternionf;
+import org.joml.Vector3f;
 
 /**
  * Shared transformation, pivot articulation, telescoping hydraulic kinematics, and emissive
- * overlay utilities for all Wavefront {@code .obj} BlockEntity and Entity renderers.
+ * overlay + billboarded afterburner flare halo utilities for all Wavefront {@code .obj} renderers.
  */
 public final class ObjRenderHelper {
     public static final ResourceLocation WHITE_TEX =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/obj_white.png");
+    public static final ResourceLocation FLARE_TEX =
+            new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/afterburner_flare.png");
 
     private ObjRenderHelper() {
     }
@@ -46,6 +53,57 @@ public final class ObjRenderHelper {
     public static void renderEmissive(ObjMesh mesh, String group, PoseStack ps, VertexConsumer emissive,
                                       int packedOverlay, float r, float g, float b, float alpha) {
         mesh.renderGroupSolidColor(group, ps, emissive, LightTexture.FULL_BRIGHT, packedOverlay, r, g, b, alpha);
+    }
+
+    /**
+     * Renders a billboarded two-layer incandescent starburst flare (soft colored halo + bright white-hot core)
+     * anchored at the named group's pivot in world space, matching the web companion's additive afterburner glow.
+     */
+    public static void renderAfterburnerFlare(ObjMesh mesh, String group, PoseStack ps,
+                                            MultiBufferSource buffer, int packedOverlay,
+                                            float ageInTicks, float r, float g, float b,
+                                            float sizeScale, float intensity) {
+        if (mesh == null || !mesh.hasGroup(group) || intensity <= 0.02F) {
+            return;
+        }
+        float[] piv = mesh.getPivot(group);
+        Vector3f worldRelPos = ps.last().pose().transformPosition(piv[0], piv[1], piv[2], new Vector3f());
+
+        Quaternionf camRot = Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation();
+        float flick = 0.88F + 0.14F * Mth.sin(ageInTicks * 2.4F) + 0.08F * Mth.cos(ageInTicks * 5.1F);
+        float haloHalf = 0.44F * sizeScale * flick;
+        float coreHalf = 0.21F * sizeScale * (0.94F + 0.10F * Mth.sin(ageInTicks * 3.1F));
+
+        PoseStack billboard = new PoseStack();
+        billboard.translate(worldRelPos.x, worldRelPos.y, worldRelPos.z);
+        billboard.mulPose(camRot);
+        billboard.mulPose(Axis.YP.rotationDegrees(180.0F));
+
+        VertexConsumer flareVc = buffer.getBuffer(RenderType.entityTranslucentEmissive(FLARE_TEX, false));
+
+        emitFlareQuad(flareVc, billboard.last().pose(), billboard.last().normal(), haloHalf, packedOverlay,
+                Mth.clamp(r, 0.0F, 1.0F), Mth.clamp(g, 0.0F, 1.0F), Mth.clamp(b, 0.0F, 1.0F),
+                Mth.clamp(intensity * 0.80F, 0.0F, 1.0F));
+
+        billboard.translate(0.0F, 0.0F, 0.015F);
+        emitFlareQuad(flareVc, billboard.last().pose(), billboard.last().normal(), coreHalf, packedOverlay,
+                Mth.clamp(r * 0.28F + 0.72F, 0.0F, 1.0F),
+                Mth.clamp(g * 0.28F + 0.72F, 0.0F, 1.0F),
+                Mth.clamp(b * 0.28F + 0.72F, 0.0F, 1.0F),
+                Mth.clamp(intensity * 0.96F, 0.0F, 1.0F));
+    }
+
+    private static void emitFlareQuad(VertexConsumer vc, Matrix4f mat, Matrix3f norm,
+                                      float halfSize, int overlay,
+                                      float r, float g, float b, float a) {
+        vc.vertex(mat, -halfSize, -halfSize, 0.0F).color(r, g, b, a).uv(0.0F, 1.0F)
+                .overlayCoords(overlay).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0.0F, 0.0F, 1.0F).endVertex();
+        vc.vertex(mat, halfSize, -halfSize, 0.0F).color(r, g, b, a).uv(1.0F, 1.0F)
+                .overlayCoords(overlay).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0.0F, 0.0F, 1.0F).endVertex();
+        vc.vertex(mat, halfSize, halfSize, 0.0F).color(r, g, b, a).uv(1.0F, 0.0F)
+                .overlayCoords(overlay).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0.0F, 0.0F, 1.0F).endVertex();
+        vc.vertex(mat, -halfSize, halfSize, 0.0F).color(r, g, b, a).uv(0.0F, 0.0F)
+                .overlayCoords(overlay).uv2(LightTexture.FULL_BRIGHT).normal(norm, 0.0F, 0.0F, 1.0F).endVertex();
     }
 
     public static void rotateAroundPivot(PoseStack ps, float[] piv, float rxDeg, float ryDeg, float rzDeg) {

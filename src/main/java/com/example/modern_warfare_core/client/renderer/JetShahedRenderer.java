@@ -57,6 +57,8 @@ public class JetShahedRenderer extends EntityRenderer<JetShahedDroneEntity> {
             ObjRenderHelper.renderEmissive(mesh, "afterburner", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
                     overlay, 1.0F, 0.74F, 0.28F, 0.94F);
             poseStack.popPose();
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "afterburner", poseStack, buffer, overlay,
+                    ageInTicks, 1.0F, 0.74F, 0.28F, 1.15F, 0.94F);
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));

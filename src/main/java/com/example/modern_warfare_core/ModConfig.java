@@ -83,7 +83,7 @@ public class ModConfig {
 
             builder.push("performance");
             lowPowerMode = builder.comment("Reduces HUD/radar refresh frequency and particle counts on weak PCs.")
-                    .define("lowPowerMode", true);
+                    .define("lowPowerMode", false);
             radarRefreshTicks = builder.comment("Tactical radar contact refresh interval in ticks.")
                     .defineInRange("radarRefreshTicks", 10, 5, 100);
             radarAlarmEnabled = builder.comment("Plays an air-raid siren cue when a new hostile missile or Shahed enters radar range.")

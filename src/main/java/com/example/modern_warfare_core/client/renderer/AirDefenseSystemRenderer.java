@@ -9,6 +9,7 @@ import com.example.modern_warfare_core.client.model.PatriotLauncherModel;
 import com.example.modern_warfare_core.client.model.PhalanxCiwsModel;
 import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
+import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -113,19 +114,20 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         // Mount articulated assembly flush on top of the 3.5px armored concrete/steel base pad
         poseStack.translate(0.5D, 0.21875D, 0.5D);
 
+        float ageInTicks = (gameTime % 24000L) + partialTick;
         if (mesh != null) {
             VertexConsumer solid = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
             VertexConsumer emissive = buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
             int ammo = be.getAmmoInPod();
             switch (type) {
-                case PHALANX -> renderPhalanxObj(mesh, poseStack, solid, emissive, packedLight, packedOverlay,
-                        yaw, pitch, barrelSpin, recoil, br, bg, bb, flashAlpha);
-                case PATRIOT -> renderPatriotObj(mesh, poseStack, solid, emissive, packedLight, packedOverlay,
-                        yaw, pitch, radar, recoil, ammo, br, bg, bb, flashAlpha);
-                case IRIS_T -> renderIrisTObj(mesh, poseStack, solid, emissive, packedLight, packedOverlay,
-                        deploy, hatch, radar, recoil, ammo, br, bg, bb, flashAlpha);
-                case NASAMS -> renderNasamsObj(mesh, poseStack, solid, emissive, packedLight, packedOverlay,
-                        yaw, pitch, eoYaw, hatch, recoil, ammo, br, bg, bb, flashAlpha);
+                case PHALANX -> renderPhalanxObj(mesh, poseStack, buffer, solid, emissive, packedLight, packedOverlay,
+                        yaw, pitch, barrelSpin, recoil, br, bg, bb, flashAlpha, ageInTicks);
+                case PATRIOT -> renderPatriotObj(mesh, poseStack, buffer, solid, emissive, packedLight, packedOverlay,
+                        yaw, pitch, radar, recoil, ammo, br, bg, bb, flashAlpha, ageInTicks);
+                case IRIS_T -> renderIrisTObj(mesh, poseStack, buffer, solid, emissive, packedLight, packedOverlay,
+                        deploy, hatch, radar, recoil, ammo, br, bg, bb, flashAlpha, ageInTicks);
+                case NASAMS -> renderNasamsObj(mesh, poseStack, buffer, solid, emissive, packedLight, packedOverlay,
+                        yaw, pitch, eoYaw, hatch, recoil, ammo, br, bg, bb, flashAlpha, ageInTicks);
             }
         } else {
             renderFallbackCuboid(type, be, poseStack, buffer, packedLight, packedOverlay,
@@ -135,9 +137,10 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         poseStack.popPose();
     }
 
-    private static void renderPhalanxObj(ObjMesh mesh, PoseStack ps, VertexConsumer solid, VertexConsumer emissive,
+    private static void renderPhalanxObj(ObjMesh mesh, PoseStack ps, MultiBufferSource buffer,
+                                         VertexConsumer solid, VertexConsumer emissive,
                                          int light, int overlay, float yaw, float pitch, float barrelSpin,
-                                         float recoil, float br, float bg, float bb, float flashAlpha) {
+                                         float recoil, float br, float bg, float bb, float flashAlpha, float ageInTicks) {
         mesh.renderGroup("base", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         ps.pushPose();
@@ -169,14 +172,17 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
             mesh.renderGroupSolidColor("muzzle_flash", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
                     1.0F, 0.80F, 0.30F, flashAlpha * 0.92F);
             ps.popPose();
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "muzzle_flash", ps, buffer, overlay,
+                    ageInTicks, 1.0F, 0.80F, 0.30F, 1.25F, flashAlpha);
         }
         ps.popPose();
         ps.popPose();
     }
 
-    private static void renderPatriotObj(ObjMesh mesh, PoseStack ps, VertexConsumer solid, VertexConsumer emissive,
+    private static void renderPatriotObj(ObjMesh mesh, PoseStack ps, MultiBufferSource buffer,
+                                         VertexConsumer solid, VertexConsumer emissive,
                                          int light, int overlay, float yaw, float pitch, float radar,
-                                         float recoil, int ammo, float br, float bg, float bb, float flashAlpha) {
+                                         float recoil, int ammo, float br, float bg, float bb, float flashAlpha, float ageInTicks) {
         mesh.renderGroup("base", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         ps.pushPose();
@@ -207,14 +213,17 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         if (flashAlpha > 0.02F) {
             mesh.renderGroupSolidColor("exhaust_flash", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
                     1.0F, 0.66F, 0.22F, flashAlpha * 0.88F);
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", ps, buffer, overlay,
+                    ageInTicks, 1.0F, 0.72F, 0.24F, 1.55F, flashAlpha);
         }
         ps.popPose();
         ps.popPose();
     }
 
-    private static void renderIrisTObj(ObjMesh mesh, PoseStack ps, VertexConsumer solid, VertexConsumer emissive,
+    private static void renderIrisTObj(ObjMesh mesh, PoseStack ps, MultiBufferSource buffer,
+                                       VertexConsumer solid, VertexConsumer emissive,
                                        int light, int overlay, float deploy, float hatch, float radar,
-                                       float recoil, int ammo, float br, float bg, float bb, float flashAlpha) {
+                                       float recoil, int ammo, float br, float bg, float bb, float flashAlpha, float ageInTicks) {
         mesh.renderGroup("base", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         mesh.renderGroupSolidColor("beacon", ps, emissive, LightTexture.FULL_BRIGHT, overlay, br, bg, bb, 1.0F);
 
@@ -257,14 +266,17 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         if (flashAlpha > 0.02F) {
             mesh.renderGroupSolidColor("exhaust_flash", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
                     1.0F, 0.74F, 0.25F, flashAlpha * 0.88F);
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", ps, buffer, overlay,
+                    ageInTicks, 1.0F, 0.74F, 0.25F, 1.45F, flashAlpha);
         }
         ps.popPose();
     }
 
-    private static void renderNasamsObj(ObjMesh mesh, PoseStack ps, VertexConsumer solid, VertexConsumer emissive,
+    private static void renderNasamsObj(ObjMesh mesh, PoseStack ps, MultiBufferSource buffer,
+                                        VertexConsumer solid, VertexConsumer emissive,
                                         int light, int overlay, float yaw, float pitch, float eoYaw,
                                         float hatch, float recoil, int ammo, float br, float bg, float bb,
-                                        float flashAlpha) {
+                                        float flashAlpha, float ageInTicks) {
         mesh.renderGroup("base", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         ps.pushPose();
@@ -302,6 +314,8 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         if (flashAlpha > 0.02F) {
             mesh.renderGroupSolidColor("exhaust_flash", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
                     1.0F, 0.68F, 0.22F, flashAlpha * 0.88F);
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", ps, buffer, overlay,
+                    ageInTicks, 1.0F, 0.70F, 0.24F, 1.40F, flashAlpha);
         }
         ps.popPose();
         ps.popPose();

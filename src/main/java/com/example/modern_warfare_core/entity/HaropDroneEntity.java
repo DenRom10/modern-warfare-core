@@ -180,9 +180,9 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
             double nx = this.getX() + fwd.x * 0.78D;
             double ny = this.getY() + 0.22D + fwd.y * 0.78D;
             double nz = this.getZ() + fwd.z * 0.78D;
-            this.level().addParticle(ParticleTypes.ELECTRIC_SPARK, nx, ny, nz, 0.0D, 0.0D, 0.0D);
+            this.level().addAlwaysVisibleParticle(ParticleTypes.ELECTRIC_SPARK, true, nx, ny, nz, 0.0D, 0.0D, 0.0D);
             if (this.tickCount % 2 == 0) {
-                this.level().addParticle(ParticleTypes.FLAME, exhaustX, exhaustY, exhaustZ, 0.0D, 0.0D, 0.0D);
+                this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, exhaustX, exhaustY, exhaustZ, 0.0D, 0.0D, 0.0D);
             }
         }
     }

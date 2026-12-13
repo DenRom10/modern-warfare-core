@@ -142,9 +142,9 @@ public class ArtilleryShellEntity extends Projectile {
         if (this.level().isClientSide) {
             boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
             if (!lowPower || this.tickCount % 2 == 0) {
-                this.level().addParticle(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 0.0D, 0.01D, 0.0D);
+                this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, this.getX(), this.getY(), this.getZ(), 0.0D, 0.01D, 0.0D);
                 if (this.tickCount < 14) {
-                    this.level().addParticle(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
                 }
             }
         }
@@ -155,9 +155,9 @@ public class ArtilleryShellEntity extends Projectile {
         this.detonated = true;
         sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 2.2F, 1.45F);
-        sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, this.getX(), this.getY(), this.getZ(),
+        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_COSY_SMOKE, this.getX(), this.getY(), this.getZ(),
                 24, 2.8D, 1.0D, 2.8D, 0.05D);
-        sl.sendParticles(ParticleTypes.FLASH, this.getX(), this.getY(), this.getZ(), 1, 0, 0, 0, 0);
+        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.FLASH, this.getX(), this.getY(), this.getZ(), 1, 0, 0, 0, 0);
 
         UUID ownerId = getSyncedOwnerUUID();
         int planted = 0;

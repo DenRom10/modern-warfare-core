@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.physics;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
@@ -140,7 +141,7 @@ public final class BallisticsOverpressure {
                     }
                 }
             }
-            level.sendParticles(ParticleTypes.FLAME, p.x, p.y, p.z, 3, 0.15D, 0.15D, 0.15D, 0.08D);
+            CombatVfx.sendLongRange(level, ParticleTypes.FLAME, p.x, p.y, p.z, 3, 0.15D, 0.15D, 0.15D, 0.08D);
         }
     }
 
@@ -154,7 +155,7 @@ public final class BallisticsOverpressure {
             double ang = (i * Math.PI * 2.0D) / count;
             double cos = Math.cos(ang);
             double sin = Math.sin(ang);
-            level.sendParticles(particle,
+            CombatVfx.sendLongRange(level, particle,
                     x + cos * radius, y + 0.38D, z + sin * radius,
                     0, cos * speed, 0.05D, sin * speed, 1.0D);
         }
@@ -191,8 +192,42 @@ public final class BallisticsOverpressure {
             Vec3 radial = right.scale(Math.cos(ang)).add(up.scale(Math.sin(ang)));
             Vec3 p = pos.subtract(fwd.scale(1.1D)).add(radial.scale(ringRadius));
             Vec3 out = radial.scale(0.22D).subtract(fwd.scale(0.08D));
-            level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 0, out.x, out.y, out.z, 1.0D);
+            CombatVfx.sendLongRange(level, ParticleTypes.CLOUD, p.x, p.y, p.z, 0, out.x, out.y, out.z, 1.0D);
         }
         level.playSound(null, pos.x, pos.y, pos.z, ModSounds.SONIC_BOOM.get(), SoundSource.HOSTILE, 1.65F, 1.0F);
+    }
+
+    /**
+     * Propagates a devastating supersonic overpressure blast wave that shatters fragile structures
+     * (glass blocks, glass panes, lanterns, thin fixtures) across an expanded overpressure envelope.
+     */
+    public static void shatterFragileBlocks(ServerLevel level, @Nullable Entity owner, Vec3 origin, float blastPower) {
+        if (blastPower < 3.2F) return;
+        double shatterRadius = Math.min(48.0D, blastPower * 3.6D);
+        BlockPos center = BlockPos.containing(origin.x, origin.y, origin.z);
+        int iRadius = (int) Math.ceil(shatterRadius);
+        int shattered = 0;
+        int maxShatter = 64;
+
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        for (int dx = -iRadius; dx <= iRadius && shattered < maxShatter; dx += 2) {
+            for (int dy = -iRadius / 2; dy <= iRadius / 2 && shattered < maxShatter; dy += 2) {
+                for (int dz = -iRadius; dz <= iRadius && shattered < maxShatter; dz += 2) {
+                    double distSq = dx * dx + dy * dy + dz * dz;
+                    if (distSq > shatterRadius * shatterRadius) continue;
+                    mpos.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
+                    BlockState st = level.getBlockState(mpos);
+                    if (st.isAir()) continue;
+                    String id = st.getBlock().getDescriptionId();
+                    if (id.contains("glass") || id.contains("lantern") || id.contains("pane") || id.contains("ice")) {
+                        level.destroyBlock(mpos.immutable(), false, owner);
+                        shattered++;
+                    }
+                }
+            }
+        }
+        if (shattered > 0) {
+            level.playSound(null, origin.x, origin.y, origin.z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 2.5F, 0.85F + level.random.nextFloat() * 0.25F);
+        }
     }
 }

@@ -172,7 +172,7 @@ public final class WarheadEffects {
                 int jetDepth = Math.min(7, 3 + (int) Math.round(platformBaseBlast * 0.25F * kineticMult));
                 BallisticsOverpressure.breachDirectionalCone(level, owner, origin, impactVelocity, jetDepth, maxHardness);
             }
-            level.sendParticles(ParticleTypes.FLAME, x, y, z, lowPower ? 10 : 24, 0.45D, 0.45D, 0.45D, 0.14D);
+            CombatVfx.sendLongRange(level, ParticleTypes.FLAME, x, y, z, lowPower ? 10 : 24, 0.45D, 0.45D, 0.45D, 0.14D);
         } else if (kineticMult >= 1.45F && platformBaseBlast >= 7.5F && impactVelocity != null
                 && type == WarheadType.HIGH_EXPLOSIVE) {
             // High-Mach kinetic bunker-buster penetration crater extension (ballistic/hypersonic/KAB)
@@ -196,9 +196,9 @@ public final class WarheadEffects {
             double ringSpeed = enclosedSpace ? 0.78D : 0.56D;
             BallisticsOverpressure.spawnShockwaveRing(level, x, y + 0.25D, z, 1.4D, ringSteps, ParticleTypes.FLAME, ringSpeed);
             BallisticsOverpressure.spawnShockwaveRing(level, x, y + 0.1D, z, 1.8D, ringSteps / 2, ParticleTypes.CLOUD, ringSpeed * 0.75D);
-            level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, x, y + 0.8D, z, lowPower ? 20 : 52, 2.2D, 1.4D, 2.2D, 0.09D);
-            level.sendParticles(ParticleTypes.FLAME, x, y + 0.6D, z, lowPower ? 28 : 72, 2.6D, 1.6D, 2.6D, 0.24D);
-            level.sendParticles(ParticleTypes.LAVA, x, y + 0.5D, z, lowPower ? 10 : 28, 1.8D, 1.1D, 1.8D, 0.18D);
+            CombatVfx.sendLongRange(level, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, x, y + 0.8D, z, lowPower ? 20 : 52, 2.2D, 1.4D, 2.2D, 0.09D);
+            CombatVfx.sendLongRange(level, ParticleTypes.FLAME, x, y + 0.6D, z, lowPower ? 28 : 72, 2.6D, 1.6D, 2.6D, 0.24D);
+            CombatVfx.sendLongRange(level, ParticleTypes.LAVA, x, y + 0.5D, z, lowPower ? 10 : 28, 1.8D, 1.1D, 1.8D, 0.18D);
             level.playSound(null, x, y, z, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 4.8F, enclosedSpace ? 0.46F : 0.60F);
         }
 
@@ -226,8 +226,8 @@ public final class WarheadEffects {
                 fragment.shoot(dir.x, dir.y, dir.z, fragSpeedBase + random.nextFloat() * 0.8F, 2.0F);
                 level.addFreshEntity(fragment);
             }
-            level.sendParticles(ParticleTypes.FLASH, x, y + 0.25D, z, 1, 0, 0, 0, 0);
-            level.sendParticles(ParticleTypes.CRIT, x, y + 0.2D, z, lowPower ? 12 : 28, 0.8D, 0.6D, 0.8D, 0.45D);
+            CombatVfx.sendLongRange(level, ParticleTypes.FLASH, x, y + 0.25D, z, 1, 0, 0, 0, 0);
+            CombatVfx.sendLongRange(level, ParticleTypes.CRIT, x, y + 0.2D, z, lowPower ? 12 : 28, 0.8D, 0.6D, 0.8D, 0.45D);
         }
 
         // Cluster airburst dispersal into ballistic submunitions across open terrain
@@ -257,11 +257,11 @@ public final class WarheadEffects {
                 level.addFreshEntity(bomblet);
             }
 
-            level.sendParticles(ParticleTypes.FLASH, x, burstY, z, 2, 0.3D, 0.2D, 0.3D, 0.0D);
-            level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, x, burstY, z, 1, 0.4D, 0.2D, 0.4D, 0.0D);
-            level.sendParticles(ParticleTypes.CLOUD, x, burstY, z, lowPower ? 18 : 40, 2.2D, 0.8D, 2.2D, 0.14D);
-            level.sendParticles(ParticleTypes.FLAME, x, burstY, z, lowPower ? 14 : 30, 1.5D, 0.6D, 1.5D, 0.22D);
-            level.sendParticles(ParticleTypes.CRIT, x, burstY, z, lowPower ? 10 : 24, 1.8D, 0.5D, 1.8D, 0.48D);
+            CombatVfx.sendLongRange(level, ParticleTypes.FLASH, x, burstY, z, 2, 0.3D, 0.2D, 0.3D, 0.0D);
+            CombatVfx.sendLongRange(level, ParticleTypes.EXPLOSION_EMITTER, x, burstY, z, 1, 0.4D, 0.2D, 0.4D, 0.0D);
+            CombatVfx.sendLongRange(level, ParticleTypes.CLOUD, x, burstY, z, lowPower ? 18 : 40, 2.2D, 0.8D, 2.2D, 0.14D);
+            CombatVfx.sendLongRange(level, ParticleTypes.FLAME, x, burstY, z, lowPower ? 14 : 30, 1.5D, 0.6D, 1.5D, 0.22D);
+            CombatVfx.sendLongRange(level, ParticleTypes.CRIT, x, burstY, z, lowPower ? 10 : 24, 1.8D, 0.5D, 1.8D, 0.48D);
             level.playSound(null, x, burstY, z, SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.BLOCKS, 3.6F, 0.65F);
             level.playSound(null, x, y, z, SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.BLOCKS, 2.4F, 1.35F);
         }
@@ -274,8 +274,8 @@ public final class WarheadEffects {
             level.addFreshEntity(cloud);
 
             int smokeCount = lowPower ? 36 : 80;
-            level.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, x, y + 0.5D, z, smokeCount, 4.2D, 1.8D, 4.2D, 0.04D);
-            level.sendParticles(ParticleTypes.CLOUD, x, y + 0.6D, z, lowPower ? 24 : 52, 3.6D, 1.5D, 3.6D, 0.06D);
+            CombatVfx.sendLongRange(level, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, x, y + 0.5D, z, smokeCount, 4.2D, 1.8D, 4.2D, 0.04D);
+            CombatVfx.sendLongRange(level, ParticleTypes.CLOUD, x, y + 0.6D, z, lowPower ? 24 : 52, 3.6D, 1.5D, 3.6D, 0.06D);
             level.playSound(null, x, y, z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 2.8F, 0.68F);
 
             int rad = 7;
@@ -310,8 +310,8 @@ public final class WarheadEffects {
 
         // Ground Mach-stem dust shockwave ring & underwater bubble geyser for heavy blasts
         if (underwater && type != WarheadType.SMOKE_SCREEN) {
-            level.sendParticles(ParticleTypes.BUBBLE, x, y + 0.5D, z, lowPower ? 24 : 56, 2.6D, 2.2D, 2.6D, 0.28D);
-            level.sendParticles(ParticleTypes.SPLASH, x, y + 1.4D, z, lowPower ? 20 : 48, 2.2D, 1.8D, 2.2D, 0.45D);
+            CombatVfx.sendLongRange(level, ParticleTypes.BUBBLE, x, y + 0.5D, z, lowPower ? 24 : 56, 2.6D, 2.2D, 2.6D, 0.28D);
+            CombatVfx.sendLongRange(level, ParticleTypes.SPLASH, x, y + 1.4D, z, lowPower ? 20 : 48, 2.2D, 1.8D, 2.2D, 0.45D);
         } else if (finalBlast >= 5.2F && type != WarheadType.SMOKE_SCREEN) {
             int ringSteps = lowPower ? 14 : 28;
             double speed = Mth.clamp(finalBlast * 0.055D, 0.28D, 0.78D);
@@ -323,6 +323,7 @@ public final class WarheadEffects {
 
         if (type != WarheadType.SMOKE_SCREEN) {
             CombatVfx.spawnWarheadDetonation(level, x, y, z, finalBlast, type == WarheadType.THERMOBARIC, underwater);
+            BallisticsOverpressure.shatterFragileBlocks(level, owner, origin, finalBlast);
         }
 
         level.explode(source, x, y, z, finalBlast, interaction);

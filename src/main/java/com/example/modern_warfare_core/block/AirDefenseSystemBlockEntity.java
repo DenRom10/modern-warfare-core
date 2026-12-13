@@ -442,8 +442,8 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             level.addFreshEntity(tracer);
 
             if (level instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 2, 0.04D, 0.04D, 0.04D, 0.03D);
-                sl.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z, 1, 0.04D, 0.04D, 0.04D, 0.02D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 3, 0.05D, 0.05D, 0.05D, 0.04D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, muzzle.x, muzzle.y, muzzle.z, 2, 0.06D, 0.06D, 0.06D, 0.03D);
             }
             level.playSound(null, pos, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
                     1.25F, 1.46F + (level.random.nextFloat() - 0.5F) * 0.14F);

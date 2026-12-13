@@ -115,6 +115,8 @@ public class ShahedLauncherRenderer implements BlockEntityRenderer<ShahedLaunche
                 float flashAlpha = Mth.clamp((recoil - 0.25F) / 0.75F, 0.0F, 1.0F);
                 ObjRenderHelper.renderEmissive(mesh, "exhaust_flash", poseStack, emissive,
                         packedOverlay, 1.0F, 0.72F, 0.26F, flashAlpha * 0.85F);
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", poseStack, buffer,
+                        packedOverlay, ageTicks, 1.0F, 0.72F, 0.26F, 1.25F, flashAlpha);
             }
             poseStack.popPose();
             poseStack.popPose();

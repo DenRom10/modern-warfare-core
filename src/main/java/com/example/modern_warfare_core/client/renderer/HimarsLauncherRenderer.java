@@ -108,6 +108,9 @@ public class HimarsLauncherRenderer implements BlockEntityRenderer<HimarsLaunche
                 float flashAlpha = Mth.clamp((recoil - 0.25F) / 0.75F, 0.0F, 1.0F);
                 ObjRenderHelper.renderEmissive(mesh, "exhaust_flash", poseStack, emissive,
                         packedOverlay, 1.0F, 0.65F, 0.22F, flashAlpha * 0.88F);
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", poseStack, buffer,
+                        packedOverlay, (gameTime % 24000L) + partialTick,
+                        1.0F, 0.65F, 0.22F, 1.50F, flashAlpha);
             }
             poseStack.popPose();
             poseStack.popPose();

@@ -142,7 +142,8 @@ public class ArtilleryShellEntity extends Projectile {
         if (this.level().isClientSide) {
             boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
             if (!lowPower || this.tickCount % 2 == 0) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, this.getX(), this.getY(), this.getZ(), 0.0D, 0.01D, 0.0D);
+                com.example.modern_warfare_core.combat.CombatVfx.clientArtilleryTrail(
+                        this.getX(), this.getY(), this.getZ(), nextVel.x, nextVel.y, nextVel.z, this.tickCount);
                 if (this.tickCount < 14) {
                     this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
                 }

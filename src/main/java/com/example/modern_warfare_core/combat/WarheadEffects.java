@@ -273,9 +273,9 @@ public final class WarheadEffects {
             ThermalSmokeCloudEntity cloud = new ThermalSmokeCloudEntity(level, x, y, z, cloudRadius, durationTicks);
             level.addFreshEntity(cloud);
 
-            int smokeCount = lowPower ? 36 : 80;
-            CombatVfx.sendLongRange(level, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, x, y + 0.5D, z, smokeCount, 4.2D, 1.8D, 4.2D, 0.04D);
-            CombatVfx.sendLongRange(level, ParticleTypes.CLOUD, x, y + 0.6D, z, lowPower ? 24 : 52, 3.6D, 1.5D, 3.6D, 0.06D);
+            CombatVfx.spawnSmokeScreenInit(level, x, y, z, cloudRadius);
+            int smokeCount = lowPower ? 12 : 24;
+            CombatVfx.sendLongRange(level, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, x, y + 0.5D, z, smokeCount, 3.6D, 1.4D, 3.6D, 0.04D);
             level.playSound(null, x, y, z, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS, 2.8F, 0.68F);
 
             int rad = 7;

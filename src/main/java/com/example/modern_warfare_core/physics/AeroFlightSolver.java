@@ -46,19 +46,6 @@ public final class AeroFlightSolver {
     }
 
     /**
-     * Returns the transonic wave-drag multiplier for a speed in blocks per tick.
-     */
-    public static double computeMachDragMultiplier(double speedBlocksPerTick) {
-        double normalized = AtmosphereModel.computeMach(speedBlocksPerTick);
-        if (normalized <= 0.85D) {
-            return 1.0D;
-        }
-        double transonic = 0.34D * Math.exp(-Math.pow((normalized - 1.02D) / 0.34D, 2.0D));
-        double supersonicFloor = 0.08D * Mth.clamp((normalized - 1.0D) / 1.2D, 0.0D, 1.0D);
-        return 1.0D + transonic + supersonicFloor;
-    }
-
-    /**
      * Per-entity second-order angular velocity memory so drones and missiles roll INTO turns,
      * carve wide sweeping aerodynamic arcs, and smoothly level back out without sudden elbow snaps.
      */
@@ -144,6 +131,21 @@ public final class AeroFlightSolver {
         if (wrapped >= Math.PI) wrapped -= Math.PI * 2.0D;
         if (wrapped < -Math.PI) wrapped += Math.PI * 2.0D;
         return wrapped;
+    }
+
+    /**
+     * Smooth transonic wave-drag rise (Prandtl-Glauert peak around Mach 1.0, tapering at supersonic speeds).
+     */
+    public static double computeMachDragMultiplier(double speed) {
+        double mach = speed / AtmosphereModel.MACH_ONE_BPT;
+        if (mach <= 0.78D) {
+            return 1.0D;
+        }
+        // Smooth Gaussian bell peaking at Mach 1.02 (+0.34 wave drag), settling to 1.12 at high Mach
+        double delta = (mach - 1.02D) / 0.22D;
+        double transonicPeak = 0.34D * Math.exp(-delta * delta);
+        double supersonicBase = mach > 1.02D ? 0.12D * Mth.clamp((mach - 1.02D) / 0.8D, 0.0D, 1.0D) : 0.0D;
+        return 1.0D + transonicPeak + supersonicBase;
     }
 
     /**

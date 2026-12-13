@@ -63,5 +63,9 @@ public class NetworkHandler {
         INSTANCE.registerMessage(packetId++, ReconActionPacket.class,
                 ReconActionPacket::encode, ReconActionPacket::decode, ReconActionPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        INSTANCE.registerMessage(packetId++, SmokeBurstS2CPacket.class,
+                SmokeBurstS2CPacket::encode, SmokeBurstS2CPacket::decode, SmokeBurstS2CPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

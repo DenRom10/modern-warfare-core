@@ -152,29 +152,13 @@ public class InterceptorProjectileEntity extends Projectile {
             Vec3 nozzle = this.position().subtract(fwd.scale(0.55D)).add(0.0D, 0.15D, 0.0D);
             boolean motorBurning = this.tickCount <= Math.max(55, this.maxLifeTicks / 2);
 
-            // Sub-step particle emission along the flight path so high speeds (>1.5 blocks/tick)
-            // form a continuous, dense, gapless billowing contrail like in real-world air defense launches
-            int subSteps = lowPower ? 2 : Math.max(3, (int) Math.ceil(speed * 2.2D));
-            for (int step = 0; step < subSteps; step++) {
-                double frac = (double) step / (double) subSteps;
-                Vec3 p = nozzle.subtract(vel.scale(frac));
-                if (motorBurning) {
-                    if (step == 0) {
-                        this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, p.x, p.y, p.z, -fwd.x * 0.08D, -fwd.y * 0.08D, -fwd.z * 0.08D);
-                        this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z, -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
-                    }
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, p.x, p.y, p.z,
-                            -fwd.x * 0.02D + (this.random.nextDouble() - 0.5D) * 0.03D,
-                            0.02D + (this.random.nextDouble() - 0.5D) * 0.02D,
-                            -fwd.z * 0.02D + (this.random.nextDouble() - 0.5D) * 0.03D);
-                    if (!lowPower || step == 0) {
-                        this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                                p.x, p.y, p.z,
-                                -fwd.x * 0.012D, 0.032D, -fwd.z * 0.012D);
-                    }
-                } else {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.SMOKE, true, p.x, p.y, p.z, 0.0D, 0.01D, 0.0D);
-                }
+            CombatVfx.clientMissileTrail(nozzle.x, nozzle.y, nozzle.z, vel.x, vel.y, vel.z,
+                    motorBurning ? 1.02F : 0.72F, false, motorBurning, false);
+            if (motorBurning && (!lowPower || (this.tickCount & 1) == 0)) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, nozzle.x, nozzle.y, nozzle.z,
+                        -fwd.x * 0.08D, -fwd.y * 0.08D, -fwd.z * 0.08D);
+                this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, nozzle.x, nozzle.y, nozzle.z,
+                        -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
             }
             return;
         }

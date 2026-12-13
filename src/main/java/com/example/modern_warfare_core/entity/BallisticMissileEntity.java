@@ -249,7 +249,7 @@ public class BallisticMissileEntity extends Projectile {
                     this.entityData.set(DATA_PHASE, 1);
                     if (this.level() instanceof ServerLevel sl) {
                         com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.EXPLOSION, current.x, current.y - 1.2D, current.z, 2, 0.4D, 0.4D, 0.4D, 0.0D);
-                        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, current.x, current.y - 1.2D, current.z, 16, 0.8D, 0.5D, 0.8D, 0.12D);
+                        com.example.modern_warfare_core.combat.CombatVfx.spawnStageSeparation(sl, current.x, current.y - 1.2D, current.z);
                         sl.playSound(null, current.x, current.y, current.z,
                                 ModSounds.STAGE_SEPARATION.get(), SoundSource.HOSTILE, 2.0F, 1.0F);
                     }
@@ -347,39 +347,23 @@ public class BallisticMissileEntity extends Projectile {
         Vec3 nozzle = this.position().subtract(dir.scale(1.2D)).add(0.0D, 0.3D, 0.0D);
 
         int phase = getPhase();
-        int subSteps = lowPower ? 2 : Mth.clamp((int) Math.ceil(speed * 2.1D), 2, 6);
-        for (int step = 0; step < subSteps; step++) {
-            double frac = (double) step / (double) subSteps;
-            Vec3 p = nozzle.subtract(vel.scale(frac));
-            if ((phase == 0 || phase == 2) && (!lowPower || this.tickCount % 2 == 0)) {
-                this.level().addAlwaysVisibleParticle(
-                        spec.reentrySpeed() >= 3.4D && phase == 2 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME,
-                        true, p.x, p.y, p.z,
-                        -dir.x * 0.08D + (this.random.nextDouble() - 0.5D) * 0.05D,
-                        -dir.y * 0.08D - 0.02D,
-                        -dir.z * 0.08D + (this.random.nextDouble() - 0.5D) * 0.05D);
-                if (step == 0) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z, -dir.x * 0.05D, -dir.y * 0.05D, -dir.z * 0.05D);
-                    if (!lowPower && this.tickCount % 3 == 0) {
-                        this.level().addAlwaysVisibleParticle(ParticleTypes.FLASH, true, p.x, p.y, p.z, 0.0D, 0.0D, 0.0D);
-                    }
-                }
-            }
-            if (!lowPower) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, p.x, p.y, p.z,
-                        -dir.x * 0.045D + (this.random.nextDouble() - 0.5D) * 0.038D,
-                        -dir.y * 0.045D + 0.014D,
-                        -dir.z * 0.045D + (this.random.nextDouble() - 0.5D) * 0.038D);
-                if (step % 2 == 0) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                            p.x, p.y, p.z,
-                            (this.random.nextDouble() - 0.5D) * 0.025D, 0.026D, (this.random.nextDouble() - 0.5D) * 0.025D);
-                }
-                if ((phase == 0 || phase == 2) && step == 0) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.LARGE_SMOKE, true, p.x, p.y, p.z, 0.0D, -0.02D, 0.0D);
-                }
-            } else if (step == 0 && this.tickCount % 3 == 0) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true, p.x, p.y, p.z, 0.0D, 0.02D, 0.0D);
+        boolean burning = (phase == 0 || phase == 2);
+        com.example.modern_warfare_core.combat.CombatVfx.clientMissileTrail(
+                nozzle.x, nozzle.y, nozzle.z,
+                vel.x, vel.y, vel.z,
+                1.22F, spec.reentrySpeed() >= 3.4D && phase == 2, true, false);
+
+        if (burning && (!lowPower || this.tickCount % 2 == 0)) {
+            this.level().addAlwaysVisibleParticle(
+                    spec.reentrySpeed() >= 3.4D && phase == 2 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.FLAME,
+                    true, nozzle.x, nozzle.y, nozzle.z,
+                    -dir.x * 0.08D + (this.random.nextDouble() - 0.5D) * 0.05D,
+                    -dir.y * 0.08D - 0.02D,
+                    -dir.z * 0.08D + (this.random.nextDouble() - 0.5D) * 0.05D);
+            this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, nozzle.x, nozzle.y, nozzle.z,
+                    -dir.x * 0.05D, -dir.y * 0.05D, -dir.z * 0.05D);
+            if (!lowPower && this.tickCount % 3 == 0) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.FLASH, true, nozzle.x, nozzle.y, nozzle.z, 0.0D, 0.0D, 0.0D);
             }
         }
     }

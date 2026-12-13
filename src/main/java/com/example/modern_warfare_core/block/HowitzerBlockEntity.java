@@ -260,10 +260,9 @@ public class HowitzerBlockEntity extends BlockEntity {
         sl.playSound(null, this.worldPosition, com.example.modern_warfare_core.sound.ModSounds.HOWITZER_FIRE.get(),
                 SoundSource.BLOCKS, 3.6F, 0.95F + (sl.random.nextFloat() - 0.5F) * 0.08F);
         com.example.modern_warfare_core.combat.CombatVfx.spawnBackblast(sl, muzzle, launchVel.normalize().scale(-1.0D), 1.25F);
+        com.example.modern_warfare_core.combat.CombatVfx.spawnHowitzerBlast(sl, muzzle, launchVel);
         com.example.modern_warfare_core.world.CombatStatsManager.recordLaunch(sl, "HOWITZER");
-        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 22, 0.28D, 0.28D, 0.28D, 0.14D);
-        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, muzzle.x, muzzle.y, muzzle.z, 18, 0.4D, 0.3D, 0.4D, 0.06D);
-        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, base.x, base.y - 0.6D, base.z, 14, 0.8D, 0.1D, 0.8D, 0.08D);
+        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 20, 0.28D, 0.28D, 0.28D, 0.14D);
 
         this.cooldown = RELOAD_COOLDOWN;
         this.recoilTimer = 14;

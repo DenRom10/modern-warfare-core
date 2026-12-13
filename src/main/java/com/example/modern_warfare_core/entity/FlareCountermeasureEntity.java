@@ -116,12 +116,20 @@ public class FlareCountermeasureEntity extends Entity {
             }
         }
 
+        if (this.level().isClientSide) {
+            if ((this.ageTicks & 1) == 0) {
+                com.example.modern_warfare_core.combat.CombatVfx.clientMissileTrail(
+                        this.getX(), this.getY(), this.getZ(),
+                        vel.x, vel.y, vel.z,
+                        0.42F, false, false, false);
+            }
+            return;
+        }
+
         if (this.level() instanceof ServerLevel sl) {
             if (this.ageTicks % 2 == 0) {
                 com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.END_ROD, this.getX(), this.getY(), this.getZ(),
                         1, 0.04D, 0.04D, 0.04D, 0.01D);
-                com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_COSY_SMOKE, this.getX(), this.getY(), this.getZ(),
-                        1, 0.06D, 0.06D, 0.06D, 0.01D);
             }
             if (this.ageTicks % 4 == 0) {
                 com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(),

@@ -54,11 +54,11 @@ dependencies {
     runtimeOnly fg.deobf('maven.modrinth:ferrite-core:6.0.1')
     runtimeOnly fg.deobf('maven.modrinth:modernfix:5.20.0+mc1.20.1')
 
-    testImplementation platform('org.junit:junit-bom:5.10.5')
-    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.9.3'
+    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.9.3'
 }
 
-tasks.named('test') {
+test {
     useJUnitPlatform()
 }
 

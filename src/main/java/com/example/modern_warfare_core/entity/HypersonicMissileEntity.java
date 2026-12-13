@@ -294,23 +294,20 @@ public class HypersonicMissileEntity extends Projectile {
         Vec3 dir = speed > 1.0E-5D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
         Vec3 nozzle = this.position().subtract(dir.scale(1.1D)).add(0.0D, 0.3D, 0.0D);
 
-        int subSteps = lowPower ? 2 : Mth.clamp((int) Math.ceil(speed * 2.2D), 3, 8);
+        com.example.modern_warfare_core.combat.CombatVfx.clientMissileTrail(
+                nozzle.x, nozzle.y, nozzle.z,
+                vel.x, vel.y, vel.z,
+                1.18F, true, true, false);
+
+        int subSteps = lowPower ? 1 : Mth.clamp((int) Math.ceil(speed * 1.4D), 2, 5);
         for (int step = 0; step < subSteps; step++) {
             double frac = (double) step / (double) subSteps;
             Vec3 p = nozzle.subtract(vel.scale(frac));
             this.level().addAlwaysVisibleParticle(ParticleTypes.SOUL_FIRE_FLAME, true, p.x, p.y, p.z,
                     -dir.x * 0.06D, -dir.y * 0.06D, -dir.z * 0.06D);
-            if (!lowPower || (step == 0 && (this.tickCount & 1) == 0)) {
-                if (step % 2 == 0) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z,
-                            -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
-                }
-                this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, p.x, p.y, p.z,
-                        (this.random.nextDouble() - 0.5D) * 0.032D, 0.015D, (this.random.nextDouble() - 0.5D) * 0.032D);
-                if (!lowPower && (step == 0 || step == subSteps / 2)) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                            p.x, p.y, p.z, 0.0D, 0.018D, 0.0D);
-                }
+            if (!lowPower && step % 2 == 0) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z,
+                        -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
             }
         }
         if (!lowPower && this.tickCount % 3 == 0) {

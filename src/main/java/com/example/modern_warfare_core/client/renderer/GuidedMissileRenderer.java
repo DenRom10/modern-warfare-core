@@ -5,7 +5,6 @@ import com.example.modern_warfare_core.client.model.GuidedMissileModel;
 import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
-import com.example.modern_warfare_core.entity.GuidedMissileEntity;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -14,11 +13,13 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-public class GuidedMissileRenderer extends EntityRenderer<GuidedMissileEntity> {
+import com.example.modern_warfare_core.entity.GuidedMissileEntity;
+
+public class GuidedMissileRenderer<T extends GuidedMissileEntity> extends EntityRenderer<T> {
     private static final ResourceLocation OBJ_LOC = ObjRenderHelper.objLoc("guided_missile");
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/guided_missile.png");
-    private final GuidedMissileModel<GuidedMissileEntity> model;
+    private final GuidedMissileModel<T> model;
 
     public GuidedMissileRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -26,7 +27,7 @@ public class GuidedMissileRenderer extends EntityRenderer<GuidedMissileEntity> {
     }
 
     @Override
-    public void render(GuidedMissileEntity entity, float entityYaw, float partialTicks, PoseStack poseStack,
+    public void render(T entity, float entityYaw, float partialTicks, PoseStack poseStack,
                        MultiBufferSource buffer, int packedLight) {
         poseStack.pushPose();
         poseStack.translate(0.0D, 0.25D, 0.0D);
@@ -68,7 +69,7 @@ public class GuidedMissileRenderer extends EntityRenderer<GuidedMissileEntity> {
     }
 
     @Override
-    public ResourceLocation getTextureLocation(GuidedMissileEntity entity) {
+    public ResourceLocation getTextureLocation(T entity) {
         return TEXTURE;
     }
 }

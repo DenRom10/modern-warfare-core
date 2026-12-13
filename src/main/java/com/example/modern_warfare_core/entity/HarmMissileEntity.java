@@ -183,20 +183,13 @@ public class HarmMissileEntity extends Projectile {
             double speed = vel.length();
             Vec3 dir = speed > 1.0E-4D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
             Vec3 nozzle = this.position().subtract(dir.scale(0.95D)).add(0.0D, 0.15D, 0.0D);
-            int subSteps = lowPower ? 2 : net.minecraft.util.Mth.clamp((int) Math.ceil(speed * 2.1D), 2, 6);
-            for (int step = 0; step < subSteps; step++) {
-                double frac = (double) step / (double) subSteps;
-                Vec3 p = nozzle.subtract(vel.scale(frac));
-                if (step == 0 && (!lowPower || (this.tickCount & 1) == 0)) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, p.x, p.y, p.z, -dir.x * 0.06D, -dir.y * 0.06D, -dir.z * 0.06D);
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
-                }
-                if (!lowPower || step == 0) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, p.x, p.y, p.z,
-                            (this.random.nextDouble() - 0.5D) * 0.028D, 0.016D, (this.random.nextDouble() - 0.5D) * 0.028D);
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                            p.x, p.y, p.z, 0.0D, 0.022D, 0.0D);
-                }
+            com.example.modern_warfare_core.combat.CombatVfx.clientMissileTrail(
+                    nozzle.x, nozzle.y, nozzle.z, vel.x, vel.y, vel.z, 0.96F, false, true, false);
+            if (!lowPower || (this.tickCount & 1) == 0) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, nozzle.x, nozzle.y, nozzle.z,
+                        -dir.x * 0.06D, -dir.y * 0.06D, -dir.z * 0.06D);
+                this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, nozzle.x, nozzle.y, nozzle.z,
+                        -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
             }
             return;
         }

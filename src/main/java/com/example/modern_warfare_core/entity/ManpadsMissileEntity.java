@@ -83,24 +83,13 @@ public class ManpadsMissileEntity extends Projectile {
             Vec3 dir = speed > 1.0E-4D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
             Vec3 nozzle = this.position().subtract(dir.scale(0.45D)).add(0.0D, 0.12D, 0.0D);
             boolean burning = this.tickCount <= 52;
-            int subSteps = lowPower ? 2 : net.minecraft.util.Mth.clamp((int) Math.ceil(speed * 2.1D), 2, 6);
-            for (int step = 0; step < subSteps; step++) {
-                double frac = (double) step / (double) subSteps;
-                Vec3 p = nozzle.subtract(vel.scale(frac));
-                if (burning) {
-                    if (step == 0 && (!lowPower || (this.tickCount & 1) == 0)) {
-                        this.level().addParticle(ParticleTypes.FLAME, p.x, p.y, p.z, -dir.x * 0.06D, -dir.y * 0.06D, -dir.z * 0.06D);
-                        this.level().addParticle(ParticleTypes.END_ROD, p.x, p.y, p.z, -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
-                    }
-                    if (!lowPower || step == 0) {
-                        this.level().addParticle(ParticleTypes.CLOUD, p.x, p.y, p.z,
-                                (this.random.nextDouble() - 0.5D) * 0.025D, 0.016D, (this.random.nextDouble() - 0.5D) * 0.025D);
-                        this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                                p.x, p.y, p.z, 0.0D, 0.024D, 0.0D);
-                    }
-                } else if (step == 0 && (!lowPower || (this.tickCount & 1) == 0)) {
-                    this.level().addParticle(ParticleTypes.SMOKE, p.x, p.y, p.z, 0.0D, 0.01D, 0.0D);
-                }
+            CombatVfx.clientMissileTrail(nozzle.x, nozzle.y, nozzle.z, vel.x, vel.y, vel.z,
+                    burning ? 0.78F : 0.48F, false, burning, false);
+            if (burning && (!lowPower || (this.tickCount & 1) == 0)) {
+                this.level().addParticle(ParticleTypes.FLAME, nozzle.x, nozzle.y, nozzle.z,
+                        -dir.x * 0.06D, -dir.y * 0.06D, -dir.z * 0.06D);
+                this.level().addParticle(ParticleTypes.END_ROD, nozzle.x, nozzle.y, nozzle.z,
+                        -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
             }
             return;
         }

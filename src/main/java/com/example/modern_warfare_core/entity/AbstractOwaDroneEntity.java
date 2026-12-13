@@ -515,45 +515,22 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         double pz = nozzle.z;
 
         boolean boostPhase = getPhase() == 0;
-        if (p.isTurbojet() || boostPhase) {
-            int subSteps = lowPower ? 1 : Mth.clamp((int) Math.ceil(speed * 1.8D), 2, 5);
-            for (int step = 0; step < subSteps; step++) {
-                double frac = (double) step / (double) subSteps;
-                Vec3 sp = nozzle.subtract(vel.scale(frac));
-                if (step == 0 && (!lowPower || this.tickCount % 2 == 0)) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, sp.x, sp.y, sp.z,
-                            -fwd.x * 0.12D, -fwd.y * 0.12D, -fwd.z * 0.12D);
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, sp.x, sp.y, sp.z,
-                            -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
-                    if (p.isTurbojet() && !lowPower && getPhase() == 2) {
-                        this.level().addAlwaysVisibleParticle(ParticleTypes.SOUL_FIRE_FLAME, true, sp.x, sp.y, sp.z, 0.0D, 0.0D, 0.0D);
-                    }
-                }
-                if (!lowPower || step == 0) {
-                    this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, sp.x, sp.y, sp.z,
-                            (this.random.nextDouble() - 0.5D) * 0.025D, 0.014D, (this.random.nextDouble() - 0.5D) * 0.025D);
-                    if (boostPhase && (!lowPower || step == 0)) {
-                        this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                                sp.x, sp.y, sp.z, 0.0D, 0.02D, 0.0D);
-                    }
-                }
-            }
-        } else if (this.tickCount % (lowPower ? 4 : 2) == 0) {
-            this.level().addAlwaysVisibleParticle(ParticleTypes.SMOKE, true, px, py, pz, 0.0D, 0.01D, 0.0D);
-            if (!lowPower && this.tickCount % 4 == 0) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.CLOUD, true, px, py, pz,
-                        (this.random.nextDouble() - 0.5D) * 0.02D, 0.01D, (this.random.nextDouble() - 0.5D) * 0.02D);
+        boolean damaged = isDamagedAirframe();
+        com.example.modern_warfare_core.combat.CombatVfx.clientDroneExhaust(
+                px, py, pz, vel.x, vel.y, vel.z, p.isTurbojet(), boostPhase, damaged, this.tickCount);
+
+        if ((p.isTurbojet() || boostPhase) && (!lowPower || (this.tickCount & 1) == 0)) {
+            this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, px, py, pz,
+                    -fwd.x * 0.12D, -fwd.y * 0.12D, -fwd.z * 0.12D);
+            this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, px, py, pz,
+                    -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
+            if (p.isTurbojet() && !lowPower && getPhase() == 2) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.SOUL_FIRE_FLAME, true, px, py, pz, 0.0D, 0.0D, 0.0D);
             }
         }
 
-        if (isDamagedAirframe()) {
-            if (!lowPower || this.tickCount % 2 == 0) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.LARGE_SMOKE, true, px, py + 0.12D, pz,
-                        (this.random.nextDouble() - 0.5D) * 0.04D, 0.03D, (this.random.nextDouble() - 0.5D) * 0.04D);
-            }
-            if (this.tickCount % 3 == 0) {
-                this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, this.getX(), this.getY() + 0.2D, this.getZ(), 0.0D, 0.02D, 0.0D);
-            }
+        if (damaged && this.tickCount % 3 == 0) {
+            this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, this.getX(), this.getY() + 0.2D, this.getZ(), 0.0D, 0.02D, 0.0D);
         }
         BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), p.exhaustOffset(), fwd);
         spawnExtraClientEffects(lowPower, fwd, px, py, pz);

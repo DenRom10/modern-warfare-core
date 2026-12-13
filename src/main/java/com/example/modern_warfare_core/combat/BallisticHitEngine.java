@@ -183,18 +183,17 @@ public final class BallisticHitEngine {
      */
     public static void notifyAttacker(@Nullable DamageSource source, HitEvaluation eval, Entity target, boolean killed) {
         if (source == null) return;
+        ServerPlayer player = null;
         Entity attacker = source.getEntity();
-        ServerPlayer player;
-        if (attacker instanceof ServerPlayer serverPlayer) {
-            player = serverPlayer;
+        if (attacker instanceof ServerPlayer sp) {
+            player = sp;
         } else {
             Entity direct = source.getDirectEntity();
             if (direct instanceof Projectile p && p.getOwner() instanceof ServerPlayer sp) {
                 player = sp;
-            } else {
-                return;
             }
         }
+        if (player == null) return;
 
         String contactLabel = TargetClassifier.getContactLabel(target);
         if (killed) {
@@ -263,30 +262,25 @@ public final class BallisticHitEngine {
         double ey = entity.getY() + 0.15D - heading.y * exhaustOffset;
         double ez = entity.getZ() - heading.z * exhaustOffset;
 
+        CombatVfx.clientHitDamageSmoke(ex, ey, ez, entity.getX(), entity.getY(), entity.getZ(),
+                heading.x, heading.y, heading.z, damageFlags, entity.tickCount);
+
         if ((damageFlags & FLAG_FUEL_LEAK) != 0) {
-            // Leaking white kerosene vapor and dripping droplets
+            // Leaking dripping kerosene droplets
             level.addParticle(ParticleTypes.FALLING_DRIPSTONE_WATER, ex, ey, ez,
                     -heading.x * 0.06D, -0.04D, -heading.z * 0.06D);
-            if ((entity.tickCount & 1) == 0) {
-                level.addParticle(ParticleTypes.CLOUD, ex, ey + 0.05D, ez,
-                        -heading.x * 0.04D, 0.01D, -heading.z * 0.04D);
-            }
         }
 
         if ((damageFlags & FLAG_WING_LOSS) != 0) {
             // Carbon fiber and metal structural shards flying off severed wing
             level.addParticle(ParticleTypes.CRIT, entity.getX(), entity.getY() + 0.1D, entity.getZ(),
                     (RNG.nextDouble() - 0.5D) * 0.15D, 0.08D, (RNG.nextDouble() - 0.5D) * 0.15D);
-            level.addParticle(ParticleTypes.SMOKE, entity.getX(), entity.getY() + 0.1D, entity.getZ(),
-                    0.0D, 0.02D, 0.0D);
         }
 
         if ((damageFlags & FLAG_ENGINE_FIRE) != 0) {
-            // Intense fire plume and black smoke
+            // Intense fire plume
             level.addParticle(ParticleTypes.FLAME, ex, ey, ez,
                     -heading.x * 0.12D, 0.02D, -heading.z * 0.12D);
-            level.addParticle(ParticleTypes.LARGE_SMOKE, ex, ey + 0.15D, ez,
-                    -heading.x * 0.08D, 0.05D, -heading.z * 0.08D);
         }
     }
 

@@ -1,6 +1,10 @@
 package com.example.modern_warfare_core.combat;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.client.vfx.SmokeEffectsClient;
+import com.example.modern_warfare_core.network.NetworkHandler;
+import com.example.modern_warfare_core.network.SmokeBurstS2CPacket;
+import com.example.modern_warfare_core.network.SmokeBurstS2CPacket.BurstType;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
@@ -10,6 +14,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
+import net.minecraftforge.network.PacketDistributor;
 import org.joml.Vector3f;
 
 /**
@@ -50,6 +57,52 @@ public final class CombatVfx {
         }
     }
 
+    /** Sends a compact 3D volumetric smoke burst packet to all players within 512 blocks. */
+    public static void sendSmokeBurst(ServerLevel level, BurstType type,
+                                      double x, double y, double z,
+                                      double dx, double dy, double dz, float scale) {
+        SmokeBurstS2CPacket packet = new SmokeBurstS2CPacket(type, x, y, z, (float) dx, (float) dy, (float) dz, scale);
+        for (ServerPlayer player : level.players()) {
+            if (player.distanceToSqr(x, y, z) <= LONG_RANGE_SQ) {
+                NetworkHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> player), packet);
+            }
+        }
+    }
+
+    public static void clientMissileTrail(double nx, double ny, double nz,
+                                          double vx, double vy, double vz,
+                                          float scaleMul, boolean hypersonic, boolean burning, boolean pulsejet) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                SmokeEffectsClient.emitMissileContrail(nx, ny, nz, vx, vy, vz, scaleMul, hypersonic, burning, pulsejet));
+    }
+
+    public static void clientDroneExhaust(double px, double py, double pz,
+                                          double vx, double vy, double vz,
+                                          boolean turbojet, boolean booster, boolean damaged, int tickCount) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                SmokeEffectsClient.emitDroneExhaust(px, py, pz, vx, vy, vz, turbojet, booster, damaged, tickCount));
+    }
+
+    public static void clientHitDamageSmoke(double ex, double ey, double ez,
+                                            double bx, double by, double bz,
+                                            double hx, double hy, double hz,
+                                            int damageFlags, int tickCount) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                SmokeEffectsClient.emitHitDamageSmoke(ex, ey, ez, bx, by, bz, hx, hy, hz, damageFlags, tickCount));
+    }
+
+    public static void clientArtilleryTrail(double x, double y, double z,
+                                            double vx, double vy, double vz, int tickCount) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                SmokeEffectsClient.emitArtilleryTrail(x, y, z, vx, vy, vz, tickCount));
+    }
+
+    public static void clientThermalAerosol(double cx, double cy, double cz, float effRadius,
+                                            double wx, double wz, int tickCount) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                SmokeEffectsClient.emitThermalAerosolPuffs(cx, cy, cz, effRadius, wx, wz, tickCount));
+    }
+
     /** Multi-layered fireball, dust plume, ember burst & distant thunder roll for warhead impacts. */
     public static void spawnWarheadDetonation(ServerLevel level, double x, double y, double z,
                                               float blastPower, boolean thermobaric, boolean underwater) {
@@ -88,6 +141,9 @@ public final class CombatVfx {
                             i > stem * 0.65 ? (low ? 3 : 7) : 2, spread, 0.35D, spread, 0.04D);
                 }
             }
+
+            sendSmokeBurst(level, thermobaric ? BurstType.THERMAL_DETONATION : BurstType.WARHEAD_DETONATION,
+                    x, y, z, 0.0D, 1.0D, 0.0D, scale);
 
             if (thermobaric) {
                 int ring = low ? 16 : 36;
@@ -148,7 +204,8 @@ public final class CombatVfx {
                     0, vx, vy, vz, 1.0D);
         }
         sendLongRange(level, ParticleTypes.CLOUD, origin.x + back.x * 0.9D, origin.y + back.y * 0.9D, origin.z + back.z * 0.9D,
-                low ? 5 : (int) (12 * strength), 0.35D * strength, 0.25D * strength, 0.35D * strength, 0.08D);
+                low ? 4 : (int) (8 * strength), 0.35D * strength, 0.25D * strength, 0.35D * strength, 0.08D);
+        sendSmokeBurst(level, BurstType.BACKBLAST, origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, strength);
     }
 
     /**
@@ -202,16 +259,33 @@ public final class CombatVfx {
                         0, Math.cos(angle) * spd * 0.72D, 0.035D, Math.sin(angle) * spd * 0.72D, 1.0D);
             }
         }
+        sendSmokeBurst(level, BurstType.SAM_LAUNCH_PLUME, origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, scale);
+    }
+
+    /** Volumetric muzzle & ground dust blast for howitzer artillery shots. */
+    public static void spawnHowitzerBlast(ServerLevel level, Vec3 muzzle, Vec3 dir) {
+        Vec3 norm = dir.lengthSqr() > 1.0E-6D ? dir.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
+        sendSmokeBurst(level, BurstType.HOWITZER_BLAST, muzzle.x, muzzle.y, muzzle.z, norm.x, norm.y, norm.z, 1.15F);
+    }
+
+    /** Instant dense tactical aerosol dome expansion for SMOKE_SCREEN warheads. */
+    public static void spawnSmokeScreenInit(ServerLevel level, double x, double y, double z, float radius) {
+        sendSmokeBurst(level, BurstType.SMOKE_SCREEN_INIT, x, y, z, 0.0D, 1.0D, 0.0D, radius);
+    }
+
+    /** Stage-1 booster separation exhaust ring for multi-stage ballistic missiles. */
+    public static void spawnStageSeparation(ServerLevel level, double x, double y, double z) {
+        sendSmokeBurst(level, BurstType.STAGE_SEPARATION, x, y, z, 0.0D, 1.0D, 0.0D, 1.0F);
     }
 
     /** Dark tungsten-cloud flak airburst puff with hot core flash. */
     public static void spawnFlakAirburst(ServerLevel level, double x, double y, double z) {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
         sendLongRange(level, ParticleTypes.FLASH, x, y, z, 1, 0, 0, 0, 0);
-        sendLongRange(level, FLAK_PUFF_DARK, x, y, z, low ? 10 : 20, 0.85D, 0.65D, 0.85D, 0.04D);
-        sendLongRange(level, ParticleTypes.LARGE_SMOKE, x, y, z, low ? 5 : 12, 0.7D, 0.55D, 0.7D, 0.05D);
-        sendLongRange(level, ParticleTypes.CRIT, x, y, z, low ? 6 : 16, 0.5D, 0.5D, 0.5D, 0.42D);
+        sendLongRange(level, FLAK_PUFF_DARK, x, y, z, low ? 6 : 12, 0.85D, 0.65D, 0.85D, 0.04D);
+        sendLongRange(level, ParticleTypes.CRIT, x, y, z, low ? 6 : 14, 0.5D, 0.5D, 0.5D, 0.42D);
         sendLongRange(level, ParticleTypes.FLAME, x, y, z, low ? 4 : 9, 0.25D, 0.25D, 0.25D, 0.14D);
+        sendSmokeBurst(level, BurstType.FLAK_AIRBURST, x, y, z, 0.0D, 1.0D, 0.0D, 1.0F);
         level.playSound(null, x, y, z, ModSounds.FLAK_AIRBURST.get(), SoundSource.BLOCKS, 2.4F,
                 0.88F + level.random.nextFloat() * 0.24F);
     }
@@ -226,17 +300,17 @@ public final class CombatVfx {
         }
         boolean low = ModConfig.COMMON.lowPowerMode.get();
         Vec3 fwd = velocity.normalize();
+        sendSmokeBurst(level, BurstType.SONIC_VAPOR_RING, pos.x, pos.y, pos.z, fwd.x, fwd.y, fwd.z, (float) radius);
         Vec3 ref = Math.abs(fwd.y) < 0.9D ? new Vec3(0, 1, 0) : new Vec3(1, 0, 0);
         Vec3 right = fwd.cross(ref).normalize();
         Vec3 up = right.cross(fwd).normalize();
 
-        int pts = low ? 10 : 18;
+        int pts = low ? 8 : 12;
         for (int i = 0; i < pts; i++) {
             double a = (i * Math.PI * 2.0D) / pts;
             Vec3 radial = right.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
             Vec3 p = pos.add(radial.scale(radius)).subtract(fwd.scale(0.6D));
-            sendLongRange(level, i % 2 == 0 ? SONIC_WHITE : ParticleTypes.CLOUD,
-                    p.x, p.y, p.z, 0, radial.x * 0.12D, radial.y * 0.12D, radial.z * 0.12D, 1.0D);
+            sendLongRange(level, SONIC_WHITE, p.x, p.y, p.z, 0, radial.x * 0.12D, radial.y * 0.12D, radial.z * 0.12D, 1.0D);
         }
     }
 
@@ -256,6 +330,7 @@ public final class CombatVfx {
         sendLongRange(level, ParticleTypes.FLASH, pos.x, pos.y, pos.z, 1, 0, 0, 0, 0);
         sendLongRange(level, ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 10, 0.18D, 0.18D, 0.18D, 0.12D);
         sendLongRange(level, ParticleTypes.FIREWORK, pos.x, pos.y, pos.z, 8, 0.14D, 0.14D, 0.14D, 0.09D);
+        sendSmokeBurst(level, BurstType.FLARE_POP, pos.x, pos.y, pos.z, 0.0D, 1.0D, 0.0D, 1.0F);
         level.playSound(null, pos.x, pos.y, pos.z, ModSounds.FLARE_DEPLOY.get(), SoundSource.NEUTRAL, 2.2F,
                 0.92F + level.random.nextFloat() * 0.18F);
     }
@@ -268,8 +343,8 @@ public final class CombatVfx {
         sendLongRange(level, FIREBALL_CORE, x, y, z, low ? 6 : 14, 0.45D, 0.45D, 0.45D, 0.08D);
         sendLongRange(level, FIREBALL_ORANGE, x, y, z, low ? 12 : 28, 1.2D, 1.2D, 1.2D, 0.12D);
         sendLongRange(level, PLASMA_CYAN, x, y, z, low ? 5 : 12, 0.85D, 0.85D, 0.85D, 0.10D);
-        sendLongRange(level, ParticleTypes.CLOUD, x, y, z, low ? 10 : 24, 1.6D, 1.2D, 1.6D, 0.14D);
         sendLongRange(level, ParticleTypes.LAVA, x, y, z, low ? 6 : 16, 0.9D, 0.9D, 0.9D, 0.25D);
+        sendSmokeBurst(level, BurstType.AIR_INTERCEPT, x, y, z, 0.0D, 1.0D, 0.0D, 1.15F);
         level.playSound(null, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, 3.4F, 1.15F);
         spawnFallingAirframeDebris(level, new Vec3(x, y, z), Vec3.ZERO);
     }
@@ -280,14 +355,13 @@ public final class CombatVfx {
      */
     public static void spawnFallingAirframeDebris(ServerLevel level, Vec3 pos, Vec3 velocity) {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
+        sendSmokeBurst(level, BurstType.FALLING_DEBRIS, pos.x, pos.y, pos.z, velocity.x, velocity.y, velocity.z, 1.0F);
         int debrisCount = low ? 4 : 8;
         for (int i = 0; i < debrisCount; i++) {
             double angle = (i * Math.PI * 2.0D) / debrisCount;
             double vx = velocity.x * 0.35D + Math.cos(angle) * (0.15D + level.random.nextDouble() * 0.25D);
             double vy = Math.max(-0.45D, velocity.y * 0.25D + (level.random.nextDouble() - 0.2D) * 0.35D);
             double vz = velocity.z * 0.35D + Math.sin(angle) * (0.15D + level.random.nextDouble() * 0.25D);
-            sendLongRange(level, ParticleTypes.LARGE_SMOKE, pos.x, pos.y, pos.z, 0, vx, vy, vz, 1.0D);
-            sendLongRange(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, pos.x, pos.y, pos.z, 0, vx * 0.8D, vy * 0.8D, vz * 0.8D, 1.0D);
             sendLongRange(level, ParticleTypes.FLAME, pos.x, pos.y, pos.z, 0, vx * 1.1D, vy * 1.1D, vz * 1.1D, 1.0D);
             if (i % 2 == 0) {
                 sendLongRange(level, ParticleTypes.LAVA, pos.x, pos.y, pos.z, 0, vx * 0.6D, vy * 0.6D, vz * 0.6D, 1.0D);

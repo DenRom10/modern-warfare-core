@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
@@ -44,6 +45,7 @@ public class ManpadsMissileEntity extends Projectile {
     private UUID ownerUUID;
     private boolean allowFriendly = false;
     private int flareCheckCooldown = 0;
+    private int consecutiveFlareRejects = 0;
     private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
 
     public ManpadsMissileEntity(EntityType<? extends ManpadsMissileEntity> type, Level level) {
@@ -62,7 +64,7 @@ public class ManpadsMissileEntity extends Projectile {
         this.allowFriendly = allowFriendly;
         this.setPos(pos.x, pos.y, pos.z);
         Vec3 dir = launchDir.lengthSqr() > 1.0E-5D ? launchDir.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
-        this.setDeltaMovement(dir.scale(1.45D));
+        this.setDeltaMovement(dir.scale(0.42D));
         AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
     }
 
@@ -82,7 +84,8 @@ public class ManpadsMissileEntity extends Projectile {
             double speed = vel.length();
             Vec3 dir = speed > 1.0E-4D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
             Vec3 nozzle = this.position().subtract(dir.scale(0.45D)).add(0.0D, 0.12D, 0.0D);
-            boolean burning = this.tickCount <= 52;
+            boolean ignited = this.tickCount >= 4;
+            boolean burning = ignited && this.tickCount <= 52;
             CombatVfx.clientMissileTrail(nozzle.x, nozzle.y, nozzle.z, vel.x, vel.y, vel.z,
                     burning ? 0.78F : 0.48F, false, burning, false);
             if (burning && (!lowPower || (this.tickCount & 1) == 0)) {
@@ -101,64 +104,77 @@ public class ManpadsMissileEntity extends Projectile {
 
         ServerLevel sl = (ServerLevel) this.level();
         Entity target = this.targetUUID != null ? sl.getEntity(this.targetUUID) : null;
-        boolean motorBurning = this.tickCount <= 52;
+        boolean motorBurning = this.tickCount >= 4 && this.tickCount <= 52;
 
         if (this.flareCheckCooldown > 0) this.flareCheckCooldown--;
 
-        if (target != null && target.isAlive()) {
-            Vec3 curPos = this.position();
-            Vec3 tCenter = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+        if (this.tickCount < 4) {
+            // Soft-launch eject charge clears operator before sustainer/booster motor ignites
+            Vec3 ejectVel = this.getDeltaMovement();
+            this.setDeltaMovement(ejectVel.scale(0.97D).add(0.0D, -0.020D, 0.0D));
+        } else {
+            if (this.tickCount == 4) {
+                CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.1D, this.getZ(), 8, 0.16D, 0.16D, 0.16D, 0.09D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, this.getX(), this.getY() + 0.1D, this.getZ(), 6, 0.24D, 0.18D, 0.24D, 0.06D);
+            }
 
-            // IR seeker can be decoyed onto hot magnesium flares deployed near the target
-            if (!(target instanceof FlareCountermeasureEntity) && this.flareCheckCooldown <= 0) {
-                FlareCountermeasureEntity flare = FlareCountermeasureEntity.findNearestFlare(sl, tCenter, 16.0D);
-                if (flare != null) {
-                    this.flareCheckCooldown = 14;
-                    if (sl.random.nextFloat() < 0.42F) {
-                        this.targetUUID = flare.getUUID();
-                        target = flare;
-                        tCenter = flare.position();
-                        CombatStatsManager.recordFlareSpoof(sl);
+            if (target != null && target.isAlive()) {
+                Vec3 curPos = this.position();
+                Vec3 tCenter = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
+
+                // Two-color UV/IRCCM seeker gains resistance against repeated decoy flares
+                if (!(target instanceof FlareCountermeasureEntity) && this.flareCheckCooldown <= 0) {
+                    FlareCountermeasureEntity flare = FlareCountermeasureEntity.findNearestFlare(sl, tCenter, 16.0D);
+                    if (flare != null) {
+                        this.flareCheckCooldown = 14;
+                        float spoofChance = Math.max(0.08F, 0.36F - this.consecutiveFlareRejects * 0.14F);
+                        if (sl.random.nextFloat() < spoofChance) {
+                            this.targetUUID = flare.getUUID();
+                            target = flare;
+                            tCenter = flare.position();
+                            CombatStatsManager.recordFlareSpoof(sl);
+                        } else {
+                            this.consecutiveFlareRejects++;
+                        }
                     }
                 }
+
+                if (ThermalSmokeCloudEntity.isPointObscured(sl, tCenter)
+                        || ThermalSmokeCloudEntity.isLineObscured(sl, curPos, tCenter)) {
+                    this.targetUUID = null;
+                    target = null;
+                } else {
+                    Vec3 curVel = this.getDeltaMovement();
+                    Vec3 tVel = target.getDeltaMovement();
+                    double effectiveProx = PROXIMITY_RADIUS + Math.min(4.0D, Math.max(target.getBbWidth(), target.getBbHeight()) * 0.42D);
+                    double effectiveProxSqr = effectiveProx * effectiveProx;
+                    double sweptSqr = AeroFlightSolver.pointToSegmentDistSqr(tCenter, curPos, curPos.add(curVel.subtract(tVel)));
+                    if (curPos.distanceToSqr(tCenter) <= effectiveProxSqr || sweptSqr <= effectiveProxSqr) {
+                        detonate(sl, target);
+                        return;
+                    }
+                    double maxG = this.tickCount < 8 ? 0.32D : (motorBurning ? 0.86D : 0.52D);
+                    double boosterScale = AeroFlightSolver.computeBoosterThrottle(this.tickCount, 4, 15);
+                    Vec3 nextVel = AeroFlightSolver.stepAugmentedProportionalNavigation(
+                            this.turnState, sl, curPos, curVel, tCenter, tVel, null,
+                            4.4D, maxG, 2.90D, 0.38D * boosterScale, 0.011D, motorBurning, 0.015D, 0.44D);
+                    this.setDeltaMovement(nextVel);
+                }
             }
 
-            // IR seeker loses lock if target slips behind an aerosol thermal smoke screen
-            if (ThermalSmokeCloudEntity.isPointObscured(sl, tCenter)
-                    || ThermalSmokeCloudEntity.isLineObscured(sl, curPos, tCenter)) {
-                this.targetUUID = null;
-                target = null;
-            } else {
-                Vec3 curVel = this.getDeltaMovement();
-                Vec3 tVel = target.getDeltaMovement();
-                double effectiveProx = PROXIMITY_RADIUS + Math.min(4.0D, Math.max(target.getBbWidth(), target.getBbHeight()) * 0.42D);
-                double effectiveProxSqr = effectiveProx * effectiveProx;
-                double sweptSqr = AeroFlightSolver.pointToSegmentDistSqr(tCenter, curPos, curPos.add(curVel.subtract(tVel)));
-                if (curPos.distanceToSqr(tCenter) <= effectiveProxSqr
-                        || sweptSqr <= effectiveProxSqr) {
-                    detonate(sl, target);
+            if (target == null) {
+                // Brief passive proximity check while coasting ballistic
+                AABB prox = this.getBoundingBox().inflate(PROXIMITY_RADIUS);
+                List<Entity> near = sl.getEntitiesOfClass(Entity.class, prox,
+                        e -> e.isAlive() && TargetClassifier.isAirThreat(e)
+                                && (this.allowFriendly || !TargetClassifier.isOwnerFriendly(sl, this.ownerUUID, TargetClassifier.getOwnerUUID(e))));
+                if (!near.isEmpty()) {
+                    detonate(sl, near.get(0));
                     return;
                 }
-                double maxG = this.tickCount < 6 ? 0.25D : (motorBurning ? 0.82D : 0.50D);
-                Vec3 nextVel = AeroFlightSolver.stepProportionalNavigationSmooth(
-                        this.turnState, sl, curPos, curVel, tCenter, tVel,
-                        4.2D, maxG, 2.85D, 0.36D, 0.012D, motorBurning, 0.015D, 0.40D);
-                this.setDeltaMovement(nextVel);
+                Vec3 curVel = this.getDeltaMovement();
+                this.setDeltaMovement(curVel.scale(0.975D).add(0.0D, -0.024D, 0.0D));
             }
-        }
-
-        if (target == null) {
-            // Brief passive proximity check while coasting ballistic
-            AABB prox = this.getBoundingBox().inflate(PROXIMITY_RADIUS);
-            List<Entity> near = sl.getEntitiesOfClass(Entity.class, prox,
-                    e -> e.isAlive() && TargetClassifier.isAirThreat(e)
-                            && (this.allowFriendly || !TargetClassifier.isOwnerFriendly(sl, this.ownerUUID, TargetClassifier.getOwnerUUID(e))));
-            if (!near.isEmpty()) {
-                detonate(sl, near.get(0));
-                return;
-            }
-            Vec3 curVel = this.getDeltaMovement();
-            this.setDeltaMovement(curVel.scale(0.975D).add(0.0D, -0.024D, 0.0D));
         }
 
         if (this.tickCount >= 4) {
@@ -193,8 +209,9 @@ public class ManpadsMissileEntity extends Projectile {
         } else if (hit instanceof EnderDragonPart part) {
             part.hurt(this.damageSources().explosion(this, this.getOwner()), 48.0F);
         } else if (hit != null && TargetClassifier.isAirThreat(hit)) {
-            hit.discard();
-            killedAir = true;
+            killedAir = BallisticHitEngine.applyInterceptDamage(
+                    sl, hit, this, this.getOwner(), BallisticHitEngine.InterceptMethod.MANPADS_IR,
+                    18.0F, this.position());
         } else if (hit instanceof LivingEntity living) {
             living.hurt(this.damageSources().explosion(this, this.getOwner()), 36.0F);
         }

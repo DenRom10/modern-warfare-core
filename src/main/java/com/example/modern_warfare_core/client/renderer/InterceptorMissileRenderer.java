@@ -6,6 +6,7 @@ import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.example.modern_warfare_core.entity.InterceptorProjectileEntity;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -34,12 +35,16 @@ public class InterceptorMissileRenderer extends EntityRenderer<InterceptorProjec
 
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
+        float yawRate = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
+        float weaveRoll = AeroFlightSolver.getSmoothedBankRoll(entity.getId(), Mth.clamp(-yawRate * 4.5F, -45.0F, 45.0F), 0.22F);
         float ageInTicks = entity.tickCount + partialTicks;
+        float roll = weaveRoll + ((ageInTicks * 14.0F) % 360.0F);
 
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(-roll));
 
             int overlay = OverlayTexture.NO_OVERLAY;
             ObjRenderHelper.renderGroup(mesh, "body", poseStack, ObjRenderHelper.solidBuffer(buffer),
@@ -53,10 +58,11 @@ public class InterceptorMissileRenderer extends EntityRenderer<InterceptorProjec
                     overlay, 1.0F, 0.78F, 0.28F, 0.92F);
             poseStack.popPose();
             ObjRenderHelper.renderAfterburnerFlare(mesh, "afterburner", poseStack, buffer, overlay,
-                    ageInTicks, 1.0F, 0.78F, 0.28F, 1.05F, 0.96F);
+                    ageInTicks, 1.0F, 0.78F, 0.28F, 1.12F, 0.96F);
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
             poseStack.scale(-1.0F, -1.0F, 1.0F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);

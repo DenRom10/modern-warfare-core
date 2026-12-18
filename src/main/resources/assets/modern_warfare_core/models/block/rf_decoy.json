@@ -1,0 +1,126 @@
+{
+  "textures": {
+    "emitter": "modern_warfare_core:block/rf_decoy",
+    "metal": "modern_warfare_core:block/launcher_metal",
+    "olive": "modern_warfare_core:block/launcher_olive",
+    "hazard": "modern_warfare_core:block/launcher_hazard",
+    "particle": "modern_warfare_core:block/rf_decoy"
+  },
+  "display": {
+    "gui": {
+      "rotation": [28, 135, 0],
+      "translation": [0, -0.5, 0],
+      "scale": [0.58, 0.58, 0.58]
+    },
+    "ground": {
+      "rotation": [0, 0, 0],
+      "translation": [0, 2, 0],
+      "scale": [0.34, 0.34, 0.34]
+    },
+    "fixed": {
+      "rotation": [0, 180, 0],
+      "translation": [0, -0.5, 0],
+      "scale": [0.5, 0.5, 0.5]
+    },
+    "thirdperson_righthand": {
+      "rotation": [65, 45, 0],
+      "translation": [0, 1.5, 0.5],
+      "scale": [0.36, 0.36, 0.36]
+    },
+    "thirdperson_lefthand": {
+      "rotation": [65, 45, 0],
+      "translation": [0, 1.5, 0.5],
+      "scale": [0.36, 0.36, 0.36]
+    },
+    "firstperson_righthand": {
+      "rotation": [0, 135, 0],
+      "translation": [0, 1.5, 0],
+      "scale": [0.38, 0.38, 0.38]
+    },
+    "firstperson_lefthand": {
+      "rotation": [0, 135, 0],
+      "translation": [0, 1.5, 0],
+      "scale": [0.38, 0.38, 0.38]
+    }
+  },
+  "elements": [
+    {
+      "name": "base_pad",
+      "from": [1.5, 0, 1.5],
+      "to": [14.5, 3, 14.5],
+      "faces": {
+        "north": { "texture": "#metal", "uv": [0, 0, 16, 16] },
+        "south": { "texture": "#metal", "uv": [0, 0, 16, 16] },
+        "east": { "texture": "#metal", "uv": [0, 0, 16, 16] },
+        "west": { "texture": "#metal", "uv": [0, 0, 16, 16] },
+        "up": { "texture": "#metal", "uv": [0, 0, 16, 16] },
+        "down": { "texture": "#metal", "uv": [0, 0, 16, 16] }
+      }
+    },
+    {
+      "name": "hazard_collar",
+      "from": [3.5, 3, 3.5],
+      "to": [12.5, 4.5, 12.5],
+      "faces": {
+        "north": { "texture": "#hazard", "uv": [0, 0, 16, 16] },
+        "south": { "texture": "#hazard", "uv": [0, 0, 16, 16] },
+        "east": { "texture": "#hazard", "uv": [0, 0, 16, 16] },
+        "west": { "texture": "#hazard", "uv": [0, 0, 16, 16] },
+        "up": { "texture": "#hazard", "uv": [0, 0, 16, 16] },
+        "down": { "texture": "#hazard", "uv": [0, 0, 16, 16] }
+      }
+    },
+    {
+      "name": "transceiver_body",
+      "from": [4.5, 4.5, 4.5],
+      "to": [11.5, 10.5, 11.5],
+      "faces": {
+        "north": { "texture": "#olive", "uv": [0, 0, 16, 16] },
+        "south": { "texture": "#olive", "uv": [0, 0, 16, 16] },
+        "east": { "texture": "#olive", "uv": [0, 0, 16, 16] },
+        "west": { "texture": "#olive", "uv": [0, 0, 16, 16] },
+        "up": { "texture": "#olive", "uv": [0, 0, 16, 16] },
+        "down": { "texture": "#olive", "uv": [0, 0, 16, 16] }
+      }
+    },
+    {
+      "name": "emitter_mast",
+      "from": [6.2, 10.5, 6.2],
+      "to": [9.8, 15.0, 9.8],
+      "faces": {
+        "north": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "south": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "east": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "west": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "up": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "down": { "texture": "#emitter", "uv": [0, 0, 16, 16] }
+      }
+    },
+    {
+      "name": "dipole_left",
+      "from": [3.5, 11.0, 7.0],
+      "to": [6.2, 14.2, 9.0],
+      "faces": {
+        "north": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "south": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "east": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "west": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "up": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "down": { "texture": "#emitter", "uv": [0, 0, 16, 16] }
+      }
+    },
+    {
+      "name": "dipole_right",
+      "from": [9.8, 11.0, 7.0],
+      "to": [12.5, 14.2, 9.0],
+      "faces": {
+        "north": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "south": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "east": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "west": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "up": { "texture": "#emitter", "uv": [0, 0, 16, 16] },
+        "down": { "texture": "#emitter", "uv": [0, 0, 16, 16] }
+      }
+    }
+  ]
+}

@@ -51,6 +51,11 @@ public class CruiseLauncherRenderer implements BlockEntityRenderer<CruiseMissile
         float[] bc = ObjRenderHelper.launcherBeaconColor(be.isArming() || be.isSalvoFiring(),
                 be.hasTarget(), be.getAmmo(), be.getCooldownRemaining(), gameTime);
 
+        float dampedRecoil = ObjRenderHelper.springDampRecoil(recoil);
+        float armingTremor = (be.isArming() || be.isSalvoFiring())
+                ? Mth.sin(((gameTime % 2400L) + partialTick) * 1.9F) * 0.40F
+                : 0.0F;
+
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
@@ -68,18 +73,19 @@ public class CruiseLauncherRenderer implements BlockEntityRenderer<CruiseMissile
             ObjRenderHelper.renderGroup(mesh, "satcom_dish", poseStack, solid, packedLight, packedOverlay);
             poseStack.popPose();
 
-            float rackPitch = -elev + recoil * 3.2F;
+            float rackPitch = -elev + dampedRecoil * 3.6F + armingTremor;
             ObjRenderHelper.renderTelescopingRam(mesh, poseStack, solid, packedLight, packedOverlay,
-                    0.44F, 0.22F, 0.60F, -0.32F - recoil * 0.09F, 0.12F, 0.54F, rackPitch, 0.24F);
+                    0.44F, 0.22F, 0.60F, -0.32F - dampedRecoil * 0.105F, 0.12F, 0.54F, rackPitch, 0.24F);
 
             poseStack.pushPose();
             ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), rackPitch, 0.0F, 0.0F);
-            poseStack.translate(0.0F, 0.0F, -recoil * 0.09F);
+            poseStack.translate(0.0F, 0.0F, -dampedRecoil * 0.105F);
             ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
 
             for (int i = 0; i < 4; i++) {
                 boolean loaded = this.slotScratch[i] != 0;
-                float openDeg = (loaded ? hatch : hatch * 0.25F) * 102.0F;
+                float stagedHatch = ObjRenderHelper.easeOutBack(Mth.clamp((hatch - i * 0.06F) / 0.82F, 0.0F, 1.0F));
+                float openDeg = (loaded ? stagedHatch : stagedHatch * 0.25F) * 102.0F;
                 poseStack.pushPose();
                 ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("hatch_" + i), -openDeg, 0.0F, 0.0F);
                 ObjRenderHelper.renderGroup(mesh, "hatch_" + i, poseStack, solid, packedLight, packedOverlay);

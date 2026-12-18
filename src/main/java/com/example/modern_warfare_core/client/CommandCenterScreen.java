@@ -59,29 +59,40 @@ public class CommandCenterScreen extends Screen {
         int left = (this.width - panelW) / 2;
         int top = (this.height - panelH) / 2;
 
-        // Global action bar (5 buttons including TOT Swarm)
+        // Global action bar (6 buttons including TOT Swarm & EMCON)
         int btnY = top + 24;
-        int btnW = (panelW - 32) / 5;
+        int btnW = (panelW - 36) / 6;
+        int gap = 4;
+        int bx = left + 8;
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.salvo"),
                         b -> sendAction(CommandCenterActionPacket.Action.SALVO_ALL, BlockPos.ZERO))
-                .bounds(left + 6, btnY, btnW, 18).build());
+                .bounds(bx, btnY, btnW, 18).build());
+        bx += btnW + gap;
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.tot"),
                         b -> sendAction(CommandCenterActionPacket.Action.SALVO_TOT, BlockPos.ZERO))
-                .bounds(left + 10 + btnW, btnY, btnW, 18).build());
+                .bounds(bx, btnY, btnW, 18).build());
+        bx += btnW + gap;
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.upload_gps"),
                         b -> sendAction(CommandCenterActionPacket.Action.UPLOAD_GPS_ALL, BlockPos.ZERO))
-                .bounds(left + 14 + btnW * 2, btnY, btnW, 18).build());
+                .bounds(bx, btnY, btnW, 18).build());
+        bx += btnW + gap;
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.sync_sam"),
                         b -> sendAction(CommandCenterActionPacket.Action.CYCLE_ALL_TURRETS, BlockPos.ZERO))
-                .bounds(left + 18 + btnW * 3, btnY, btnW, 18).build());
+                .bounds(bx, btnY, btnW, 18).build());
+        bx += btnW + gap;
         addRenderableWidget(Button.builder(
                         Component.translatable("screen.modern_warfare_core.command_center.resupply"),
                         b -> sendAction(CommandCenterActionPacket.Action.RESUPPLY_DEPOTS, BlockPos.ZERO))
-                .bounds(left + 22 + btnW * 4, btnY, btnW, 18).build());
+                .bounds(bx, btnY, btnW, 18).build());
+        bx += btnW + gap;
+        addRenderableWidget(Button.builder(
+                        Component.translatable("screen.modern_warfare_core.command_center.emcon"),
+                        b -> sendAction(CommandCenterActionPacket.Action.TOGGLE_ALL_EMCON, BlockPos.ZERO))
+                .bounds(bx, btnY, btnW, 18).build());
 
         // Column split
         int colW = (panelW - 24) / 2;
@@ -415,14 +426,15 @@ public class CommandCenterScreen extends Screen {
             int footW = footRight - footX;
             g.fill(footX, footY, footRight, footY + 18, 0xAA081216);
             g.renderOutline(footX, footY, footW, 18, 0xFF2B4D54);
-            String statsLine = String.format("L:%d SAM:%d FLK:%d MAN:%d NET:%d FLR:%d EW:%d",
+            String statsLine = String.format("L:%d SAM:%d FLK:%d MAN:%d NET:%d FLR:%d EW:%d E:%d",
                     snapshot.getTotalLaunches(),
                     snapshot.getSamIntercepts(),
                     snapshot.getFlakIntercepts(),
                     snapshot.getManpadsIntercepts(),
                     snapshot.getNetCatches(),
                     snapshot.getFlaresSpoofed(),
-                    snapshot.getEwNeutralizations());
+                    snapshot.getEwNeutralizations(),
+                    snapshot.getEmconActivations());
             String lastEvt = snapshot.getLastEvent();
             if (lastEvt == null || lastEvt.isBlank()) {
                 lastEvt = Component.translatable("screen.modern_warfare_core.command_center.telemetry_idle").getString();

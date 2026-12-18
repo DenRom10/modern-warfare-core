@@ -33,7 +33,7 @@ import java.util.UUID;
  * Scans active hostile EW jammers, SAM turret radars, FPV repeaters, active FPV controllers,
  * and RF-emitting airborne drones within SCAN_RADIUS and plots them on the Tactical Map.
  */
-public class SigintStationBlockEntity extends BlockEntity {
+public class SigintStationBlockEntity extends BlockEntity implements RadiationDisruptable {
     public static final double SCAN_RADIUS = 192.0D;
 
     public enum SignalKind {
@@ -50,9 +50,11 @@ public class SigintStationBlockEntity extends BlockEntity {
     @Nullable
     private UUID ownerUUID;
     private boolean manualEnabled = true;
+    private int disableTicks = 0;
 
     private final List<InterceptedSignal> activeSignals = new ArrayList<>();
     private float antennaYaw;
+    private float antennaSpinVel;
 
     public SigintStationBlockEntity(BlockPos pos, BlockState state) {
         super(ModernWarfareCore.SIGINT_STATION_BE.get(), pos, state);
@@ -92,7 +94,27 @@ public class SigintStationBlockEntity extends BlockEntity {
         return this.ownerUUID;
     }
 
+    @Override
+    public void applyRadiationDisruption(int ticks) {
+        this.disableTicks = Math.max(this.disableTicks, ticks);
+        this.activeSignals.clear();
+        setChanged();
+        syncBlockState();
+    }
+
+    @Override
+    public int getRadiationDisableTicks() {
+        return this.disableTicks;
+    }
+
+    @Override
+    @Nullable
+    public UUID getRadiationOwnerUUID() {
+        return this.ownerUUID;
+    }
+
     public boolean isActive() {
+        if (isRadiationDisabled()) return false;
         if (this.level == null) return this.manualEnabled;
         return this.manualEnabled && !this.level.hasNeighborSignal(this.worldPosition);
     }
@@ -128,6 +150,16 @@ public class SigintStationBlockEntity extends BlockEntity {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, SigintStationBlockEntity be) {
+        if (be.disableTicks > 0) {
+            be.disableTicks--;
+            if (be.disableTicks == 0) {
+                be.setChanged();
+                be.syncBlockState();
+            }
+        }
+        if (level.getGameTime() % 10L == 0L) {
+            be.syncBlockState();
+        }
         if (!be.isActive()) {
             if (!be.activeSignals.isEmpty()) {
                 be.activeSignals.clear();
@@ -281,8 +313,13 @@ public class SigintStationBlockEntity extends BlockEntity {
     }
 
     public static void clientTick(Level level, BlockPos pos, BlockState state, SigintStationBlockEntity be) {
-        if (!state.hasProperty(SigintStationBlock.ACTIVE) || !state.getValue(SigintStationBlock.ACTIVE)) return;
-        be.antennaYaw = (be.antennaYaw + 3.2F) % 360.0F;
+        boolean active = state.hasProperty(SigintStationBlock.ACTIVE) && state.getValue(SigintStationBlock.ACTIVE);
+        float desiredSpin = active ? 3.4F : 0.0F;
+        be.antennaSpinVel = Mth.lerp(active ? 0.12F : 0.05F, be.antennaSpinVel, desiredSpin);
+        if (be.antennaSpinVel > 0.02F) {
+            be.antennaYaw = (be.antennaYaw + be.antennaSpinVel) % 360.0F;
+        }
+        if (!active) return;
 
         if (level.getGameTime() % 18L == 0L && !ModConfig.COMMON.lowPowerMode.get()) {
             level.addParticle(ParticleTypes.SOUL_FIRE_FLAME,
@@ -299,6 +336,7 @@ public class SigintStationBlockEntity extends BlockEntity {
             tag.putUUID("OwnerUUID", this.ownerUUID);
         }
         tag.putBoolean("ManualEnabled", this.manualEnabled);
+        tag.putInt("DisableTicks", this.disableTicks);
     }
 
     @Override
@@ -310,5 +348,6 @@ public class SigintStationBlockEntity extends BlockEntity {
         if (tag.contains("ManualEnabled")) {
             this.manualEnabled = tag.getBoolean("ManualEnabled");
         }
+        this.disableTicks = Math.max(0, tag.getInt("DisableTicks"));
     }
 }

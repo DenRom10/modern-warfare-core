@@ -40,6 +40,12 @@ public class FlakTurretRenderer implements BlockEntityRenderer<FlakTurretBlockEn
         float radar = be.prevRadarYaw + radarDiff * partialTick;
 
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
+        float ageTicks = (gameTime % 24000L) + partialTick;
+        float rawLeft = Mth.lerp(partialTick, be.prevLeftRecoil, be.leftRecoil);
+        float rawRight = Mth.lerp(partialTick, be.prevRightRecoil, be.rightRecoil);
+        float leftRec = ObjRenderHelper.springDampRecoil(rawLeft);
+        float rightRec = ObjRenderHelper.springDampRecoil(rawRight);
+        float peakRaw = Math.max(rawLeft, rawRight);
         float[] bc = ObjRenderHelper.turretBeaconColor(be.isActive(), be.hasActiveTarget(),
                 be.getAmmo() <= 0, gameTime, 2L);
 
@@ -60,27 +66,31 @@ public class FlakTurretRenderer implements BlockEntityRenderer<FlakTurretBlockEn
             ObjRenderHelper.renderGroup(mesh, "radar_dish", poseStack, solid, packedLight, packedOverlay);
             poseStack.popPose();
 
+            float cradleKickPitch = -Math.max(leftRec, rightRec) * 1.4F;
             poseStack.pushPose();
-            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("gun_cradle"), pitch, 0.0F, 0.0F);
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("gun_cradle"), pitch + cradleKickPitch, 0.0F, 0.0F);
             ObjRenderHelper.renderGroup(mesh, "gun_cradle", poseStack, solid, packedLight, packedOverlay);
 
-            float leftRecoil = be.isLeftBarrelNext() ? be.recoil * 0.14F : 0.0F;
-            float rightRecoil = be.isLeftBarrelNext() ? 0.0F : be.recoil * 0.14F;
-
             poseStack.pushPose();
-            poseStack.translate(0.0F, 0.0F, -leftRecoil);
+            poseStack.translate(0.0F, 0.0F, -leftRec * 0.16F);
             ObjRenderHelper.renderGroup(mesh, "left_barrel", poseStack, solid, packedLight, packedOverlay);
             poseStack.popPose();
 
             poseStack.pushPose();
-            poseStack.translate(0.0F, 0.0F, -rightRecoil);
+            poseStack.translate(0.0F, 0.0F, -rightRec * 0.16F);
             ObjRenderHelper.renderGroup(mesh, "right_barrel", poseStack, solid, packedLight, packedOverlay);
             poseStack.popPose();
 
-            if (be.recoil > 0.35F) {
-                float flashAlpha = Mth.clamp((be.recoil - 0.35F) / 0.65F, 0.0F, 1.0F);
+            if (peakRaw > 0.28F) {
+                float flashAlpha = Mth.clamp((peakRaw - 0.28F) / 0.72F, 0.0F, 1.0F);
+                float xOffset = (rawLeft >= rawRight) ? -0.34F : 0.34F;
+                poseStack.pushPose();
+                poseStack.translate(xOffset, 0.0F, 0.0F);
                 ObjRenderHelper.renderEmissive(mesh, "muzzle_flash", poseStack, emissive,
                         packedOverlay, 1.0F, 0.80F, 0.32F, flashAlpha * 0.90F);
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "muzzle_flash", poseStack, buffer,
+                        packedOverlay, ageTicks, 1.0F, 0.80F, 0.32F, 1.15F, flashAlpha);
+                poseStack.popPose();
             }
             poseStack.popPose();
             poseStack.popPose();
@@ -88,7 +98,7 @@ public class FlakTurretRenderer implements BlockEntityRenderer<FlakTurretBlockEn
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.scale(-1.0F, -1.0F, 1.0F);
 
-            this.model.configurePose(pitch, radar, be.recoil, be.isLeftBarrelNext());
+            this.model.configurePose(pitch, radar, leftRec, rightRec);
             this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
                     packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
             this.model.renderBeacon(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),

@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.physics;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.BlockPos;
@@ -134,6 +135,18 @@ public final class BallisticsOverpressure {
                         BlockPos targetPos = bp.offset(dx, dy, dz);
                         BlockState state = level.getBlockState(targetPos);
                         if (state.isAir()) continue;
+                        if (state.is(ModernWarfareCore.REINFORCED_CONCRETE_BLOCK.get())) {
+                            if (step <= 2 && maxHardness >= 22.0F) {
+                                level.setBlock(targetPos, ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get().defaultBlockState(), 3);
+                            }
+                            continue;
+                        }
+                        if (state.is(ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get())) {
+                            if (maxHardness >= 10.0F) {
+                                level.destroyBlock(targetPos, false, owner);
+                            }
+                            continue;
+                        }
                         float destroySpeed = state.getDestroySpeed(level, targetPos);
                         if (destroySpeed >= 0.0F && destroySpeed <= maxHardness) {
                             level.destroyBlock(targetPos, false, owner);
@@ -142,6 +155,40 @@ public final class BallisticsOverpressure {
                 }
             }
             CombatVfx.sendLongRange(level, ParticleTypes.FLAME, p.x, p.y, p.z, 3, 0.15D, 0.15D, 0.15D, 0.08D);
+        }
+    }
+
+    /**
+     * Multi-stage bunker concrete spalling: heavy warheads crack reinforced_concrete into
+     * damaged_reinforced_concrete on the blast perimeter and shatter previously cracked blocks.
+     */
+    public static void fractureReinforcedConcrete(ServerLevel level, @Nullable Entity owner, Vec3 origin,
+                                                  float blastPower, boolean armorPiercing) {
+        if (blastPower < 5.5F && !armorPiercing) return;
+        double fractureRadius = Math.min(12.0D, Math.max(3.5D, blastPower * (armorPiercing ? 1.05D : 0.90D)));
+        int ir = (int) Math.ceil(fractureRadius);
+        BlockPos center = BlockPos.containing(origin.x, origin.y, origin.z);
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        for (int dx = -ir; dx <= ir; dx++) {
+            for (int dy = -ir; dy <= ir; dy++) {
+                for (int dz = -ir; dz <= ir; dz++) {
+                    double distSq = dx * dx + dy * dy + dz * dz;
+                    if (distSq > fractureRadius * fractureRadius) continue;
+                    mpos.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
+                    BlockState state = level.getBlockState(mpos);
+                    if (state.is(ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get())) {
+                        if (distSq <= (fractureRadius * 0.72D) * (fractureRadius * 0.72D) || blastPower >= 9.0F) {
+                            level.destroyBlock(mpos.immutable(), false, owner);
+                        }
+                    } else if (state.is(ModernWarfareCore.REINFORCED_CONCRETE_BLOCK.get())) {
+                        if (distSq <= 2.25D && armorPiercing && blastPower >= 13.5F) {
+                            level.destroyBlock(mpos.immutable(), false, owner);
+                        } else if (distSq <= fractureRadius * fractureRadius) {
+                            level.setBlock(mpos.immutable(), ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get().defaultBlockState(), 3);
+                        }
+                    }
+                }
+            }
         }
     }
 

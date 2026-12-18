@@ -43,20 +43,24 @@ public class VampireBomberRenderer extends EntityRenderer<VampireBomberEntity> {
 
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float roll = AeroFlightSolver.getSmoothedBankRoll(entity.getId(), entity.getBankRoll(), 0.16F);
-        float pitch = entity.getBankPitch();
+        float pitch = AeroFlightSolver.getSmoothedPitchAngle(entity.getId(), entity.getBankPitch(), 0.16F);
         float ageInTicks = entity.tickCount + partialTicks;
+        float speedNorm = (float) Mth.clamp(entity.getDeltaMovement().length() / 0.85D, 0.0D, 1.3D);
+        int damageFlags = ObjRenderHelper.extractDamageFlags(entity);
 
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(-roll));
+            ObjRenderHelper.applyAirframeDamageMotion(poseStack, damageFlags, ageInTicks, entity.getId(), true);
 
             int overlay = OverlayTexture.NO_OVERLAY;
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
             ObjRenderHelper.renderGroup(mesh, "body", poseStack, solid, packedLight, overlay);
 
-            float spin = ageInTicks * 106.0F;
+            float spin = ObjRenderHelper.computePropSpinAngle(
+                    ageInTicks, 92.0F + speedNorm * 48.0F, damageFlags, entity.getId());
             for (int i = 0; i < 6; i++) {
                 String rotor = "rotor_" + i;
                 poseStack.pushPose();
@@ -67,18 +71,29 @@ public class VampireBomberRenderer extends EntityRenderer<VampireBomberEntity> {
             }
 
             int remaining = entity.getBombsRemaining();
+            float cargoSwayZ = -roll * 0.16F + Mth.sin(ageInTicks * 0.42F) * 1.6F;
+            float cargoSwayX = pitch * 0.16F;
             for (int i = 0; i < 4; i++) {
                 if (i < remaining) {
-                    ObjRenderHelper.renderGroup(mesh, "bomb_" + i, poseStack, solid, packedLight, overlay);
+                    String bomb = "bomb_" + i;
+                    poseStack.pushPose();
+                    ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot(bomb), cargoSwayX, 0.0F, cargoSwayZ);
+                    ObjRenderHelper.renderGroup(mesh, bomb, poseStack, solid, packedLight, overlay);
+                    poseStack.popPose();
                 }
             }
 
+            boolean flash = ((entity.tickCount / 6) % 2) == 0;
+            float pulseBright = flash ? 1.0F : 0.60F;
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
-                    overlay, remaining > 0 ? 0.25F : 1.0F, remaining > 0 ? 1.0F : 0.65F, remaining > 0 ? 0.55F : 0.12F);
+                    overlay, (remaining > 0 ? 0.25F : 1.0F) * pulseBright,
+                    (remaining > 0 ? 1.0F : 0.65F) * pulseBright,
+                    (remaining > 0 ? 0.55F : 0.12F) * pulseBright);
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(roll));
+            ObjRenderHelper.applyAirframeDamageMotion(poseStack, damageFlags, ageInTicks, entity.getId(), false);
             poseStack.scale(-1.20F, -1.20F, 1.20F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);

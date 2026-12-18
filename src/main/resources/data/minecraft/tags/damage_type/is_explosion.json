@@ -1,8 +1,9 @@
 {
   "replace": false,
   "values": [
-    "modern_warfare_core:warhead_blast",
-    "modern_warfare_core:thermobaric",
-    "modern_warfare_core:shaped_charge"
+    "modern_warfare_core:missile_strike",
+    "modern_warfare_core:drone_strike",
+    "modern_warfare_core:flak_shrapnel",
+    "modern_warfare_core:thermobaric_blast"
   ]
 }

@@ -6,8 +6,11 @@ import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.InterceptorProjectileEntity;
 import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.IadsFireControlManager;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
@@ -38,7 +41,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-public class AirDefenseTurretBlockEntity extends BlockEntity {
+public class AirDefenseTurretBlockEntity extends BlockEntity implements RadiationDisruptable {
     public static int getMaxPodAmmo() {
         return ModConfig.COMMON.turretMaxAmmo.get();
     }
@@ -51,7 +54,8 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         IFF_ANTI_AIR("message.modern_warfare_core.turret_mode.iff"),
         ALL_AIR("message.modern_warfare_core.turret_mode.all_air"),
         TOTAL_DEFENSE("message.modern_warfare_core.turret_mode.total"),
-        STANDBY("message.modern_warfare_core.turret_mode.standby");
+        STANDBY("message.modern_warfare_core.turret_mode.standby"),
+        STRATEGIC_SAM("message.modern_warfare_core.turret_mode.strategic");
 
         public final String translationKey;
 
@@ -72,11 +76,18 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
     protected int fireCooldown = 0;
     protected int reloadTimer = 0;
     protected int interceptCount = 0;
+    protected int disableTicks = 0;
+    protected boolean autoEmcon = true;
+    protected boolean manualEmcon = false;
+    protected int emconCooldownTicks = 0;
     protected boolean hasActiveTarget = false;
+    protected int lastComparatorSignal = -1;
     protected final Map<UUID, Long> engagedTargets = new HashMap<>();
 
     protected float targetYaw = 0.0F;
     protected float targetPitch = -15.0F;
+    protected float serverSlewYaw = 0.0F;
+    protected float serverSlewPitch = -15.0F;
 
     public float clientYaw = 0.0F;
     public float prevClientYaw = 0.0F;
@@ -84,6 +95,11 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
     public float prevClientPitch = -15.0F;
     public float radarAngle = 0.0F;
     public float prevRadarAngle = 0.0F;
+    public float radarSpinVel = 0.0F;
+    public float baseRecoil = 0.0F;
+    public float prevBaseRecoil = 0.0F;
+    private int baseShotCounter = 0;
+    private int lastBaseClientShotCounter = 0;
 
     public AirDefenseTurretBlockEntity(BlockPos pos, BlockState state) {
         this(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), pos, state);
@@ -126,6 +142,7 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         ensureAmmoInitialized();
         if (this.level != null && !this.level.isClientSide) {
             TacticalNetworkManager.register(this.level, this.worldPosition, getNetworkNodeType());
+            notifyComparator();
         }
     }
 
@@ -155,6 +172,25 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         return this.ownerUUID;
     }
 
+    @Override
+    public void applyRadiationDisruption(int ticks) {
+        this.disableTicks = Math.max(this.disableTicks, ticks);
+        this.hasActiveTarget = false;
+        setChanged();
+        syncToClients();
+    }
+
+    @Override
+    public int getRadiationDisableTicks() {
+        return this.disableTicks;
+    }
+
+    @Override
+    @Nullable
+    public UUID getRadiationOwnerUUID() {
+        return this.ownerUUID;
+    }
+
     public TurretMode getMode() {
         return mode;
     }
@@ -180,6 +216,23 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         return ammoInPod;
     }
 
+    public int getComparatorSignal() {
+        ensureAmmoInitialized();
+        if (this.ammoInPod <= 0) return 0;
+        int max = Math.max(1, getMaxAmmoCapacity());
+        return Mth.clamp((int) Math.ceil(this.ammoInPod * 15.0D / max), 1, 15);
+    }
+
+    protected void notifyComparator() {
+        if (this.level != null && !this.level.isClientSide) {
+            int sig = getComparatorSignal();
+            if (sig != this.lastComparatorSignal) {
+                this.lastComparatorSignal = sig;
+                this.level.updateNeighbourForOutputSignal(this.worldPosition, getBlockState().getBlock());
+            }
+        }
+    }
+
     public int getInterceptCount() {
         return interceptCount;
     }
@@ -188,20 +241,65 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         return hasActiveTarget;
     }
 
+    public boolean isAutoEmcon() {
+        return this.autoEmcon;
+    }
+
+    public boolean isManualEmcon() {
+        return this.manualEmcon;
+    }
+
+    public boolean isInEmcon() {
+        return this.manualEmcon || this.emconCooldownTicks > 0;
+    }
+
+    public void setManualEmcon(boolean silence) {
+        this.manualEmcon = silence;
+        if (!silence) {
+            this.emconCooldownTicks = 0;
+        } else {
+            this.hasActiveTarget = false;
+        }
+        setChanged();
+        syncToClients();
+    }
+
+    public boolean toggleManualEmcon() {
+        setManualEmcon(!this.manualEmcon);
+        return this.manualEmcon;
+    }
+
     public boolean isActive() {
         return this.mode != TurretMode.STANDBY
+                && !isRadiationDisabled()
+                && !this.manualEmcon
+                && this.emconCooldownTicks <= 0
                 && (this.level == null || !this.level.hasNeighborSignal(this.worldPosition));
     }
 
     public void recordIntercept(UUID targetId) {
         this.interceptCount++;
         this.engagedTargets.remove(targetId);
+        if (this.level != null && !this.level.isClientSide) {
+            IadsFireControlManager.releaseClaim(this.level, targetId, this.worldPosition);
+        }
         this.setChanged();
         syncToClients();
     }
 
+    protected void stepServerSlew(float maxYawDegPerTick, float pitchLerp) {
+        float diffYaw = Mth.wrapDegrees(this.targetYaw - this.serverSlewYaw);
+        this.serverSlewYaw = Mth.wrapDegrees(this.serverSlewYaw + Mth.clamp(diffYaw, -maxYawDegPerTick, maxYawDegPerTick));
+        this.serverSlewPitch = Mth.lerp(pitchLerp, this.serverSlewPitch, this.targetPitch);
+    }
+
     public void handleInteract(Player player) {
         ensureAmmoInitialized();
+        if (isRadiationDisabled()) {
+            player.displayClientMessage(Component.translatable("message.modern_warfare_core.sead_suppressed",
+                    Math.max(1, (this.disableTicks + 19) / 20)).withStyle(ChatFormatting.RED), true);
+            return;
+        }
         boolean canModify = this.ownerUUID == null
                 || (this.level != null && TargetClassifier.isOwnerFriendly(this.level, this.ownerUUID, player.getUUID()));
         if (!player.isShiftKeyDown() && canModify) {
@@ -215,25 +313,38 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         be.prevClientYaw = be.clientYaw;
         be.prevClientPitch = be.clientPitch;
         be.prevRadarAngle = be.radarAngle;
+        be.prevBaseRecoil = be.baseRecoil;
+        be.baseRecoil = Math.max(0.0F, be.baseRecoil - 0.16F);
 
-        boolean poweredOff = level.hasNeighborSignal(pos) || be.mode == TurretMode.STANDBY;
-        if (!poweredOff) {
-            be.radarAngle = (be.radarAngle + 7.5F) % 360.0F;
+        boolean active = be.isActive();
+        float desiredSpin = active ? 7.8F : 0.0F;
+        be.radarSpinVel = Mth.lerp(active ? 0.12F : 0.05F, be.radarSpinVel, desiredSpin);
+        if (be.radarSpinVel > 0.02F) {
+            be.radarAngle = (be.radarAngle + be.radarSpinVel) % 360.0F;
         }
 
-        if (be.hasActiveTarget && !poweredOff) {
+        if (be.hasActiveTarget && active) {
             float diffYaw = Mth.wrapDegrees(be.targetYaw - be.clientYaw);
             be.clientYaw = Mth.wrapDegrees(be.clientYaw + Mth.clamp(diffYaw, -18.0F, 18.0F));
             be.clientPitch = Mth.lerp(0.25F, be.clientPitch, be.targetPitch);
-        } else if (!poweredOff) {
+        } else if (active) {
             be.clientYaw = Mth.wrapDegrees(be.clientYaw + 1.2F);
             be.clientPitch = Mth.lerp(0.08F, be.clientPitch, -18.0F);
+        } else if (be.isRadiationDisabled() && level.getGameTime() % 12L == 0L) {
+            level.addParticle(ParticleTypes.SMOKE, pos.getX() + 0.5D, pos.getY() + 1.1D, pos.getZ() + 0.5D, 0.0D, 0.03D, 0.0D);
         }
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, AirDefenseTurretBlockEntity be) {
         be.ensureAmmoInitialized();
         if (be.fireCooldown > 0) be.fireCooldown--;
+        if (be.disableTicks > 0) {
+            be.disableTicks--;
+            if (be.disableTicks == 0) {
+                be.setChanged();
+                be.syncToClients();
+            }
+        }
 
         long now = level.getGameTime();
         Iterator<Map.Entry<UUID, Long>> it = be.engagedTargets.entrySet().iterator();
@@ -252,13 +363,14 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
                 be.reloadTimer = 0;
                 be.ammoInPod++;
                 be.setChanged();
+                be.notifyComparator();
                 be.syncToClients();
             }
         } else {
             be.reloadTimer = 0;
         }
 
-        if (level.hasNeighborSignal(pos) || be.mode == TurretMode.STANDBY) {
+        if (!be.isActive()) {
             if (be.hasActiveTarget) {
                 be.hasActiveTarget = false;
                 be.syncToClients();
@@ -281,12 +393,16 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             return;
         }
 
-        // Prioritize unengaged missiles/glide bombs first, then drones/loitering munitions, then hostile flying mobs
+        for (Entity e : candidates) {
+            IadsFireControlManager.publishTrack(level, e, be.ownerUUID);
+        }
+
+        // Prioritize un-saturated, unengaged threats ranked by threat tier
         Entity target = candidates.stream()
                 .min(Comparator
-                        .<Entity>comparingInt(e -> be.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
-                        .thenComparingInt(e -> TargetClassifier.isMissile(e)
-                                ? 0 : (TargetClassifier.getContactType(e) == TargetClassifier.ContactType.DRONE ? 1 : 2))
+                        .<Entity>comparingInt(e -> IadsFireControlManager.isSaturated(level, e, now) ? 1 : 0)
+                        .thenComparingInt(e -> be.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
+                        .thenComparingInt(TargetClassifier::getThreatPriority)
                         .thenComparingDouble(e -> e.distanceToSqr(turretEye)))
                 .orElse(null);
 
@@ -297,14 +413,19 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         double horiz = Math.sqrt(dir.x * dir.x + dir.z * dir.z);
         be.targetYaw = (float) (Mth.atan2(-dir.x, dir.z) * (180.0D / Math.PI));
         be.targetPitch = Mth.clamp((float) (Mth.atan2(-dir.y, horiz) * (180.0D / Math.PI)), -80.0F, 15.0F);
+        be.stepServerSlew(16.0F, 0.28F);
         be.hasActiveTarget = true;
 
+        boolean aligned = IadsFireControlManager.isAlignedForLaunch(
+                be.serverSlewYaw, be.targetYaw, be.serverSlewPitch, be.targetPitch, 18.0F, 18.0F);
         boolean alreadyTracked = be.engagedTargets.containsKey(target.getUUID());
-        if (!alreadyTracked && be.fireCooldown <= 0 && be.ammoInPod > 0) {
+        if (aligned && !alreadyTracked && be.fireCooldown <= 0 && be.ammoInPod > 0) {
             int baseCd = ModConfig.COMMON.turretFireCooldown.get();
             be.fireCooldown = radarBoosted ? Math.max(4, (int) Math.round(baseCd * 0.80D)) : baseCd;
             be.ammoInPod--;
+            be.baseShotCounter++;
             be.engagedTargets.put(target.getUUID(), now + 24L);
+            IadsFireControlManager.claimTarget(level, target.getUUID(), pos, now + 40L);
 
             Vec3 launchDir = dir.lengthSqr() > 1.0E-6D ? dir.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
             Vec3 spawnPos = turretEye.add(launchDir.scale(0.65D)).add(0.0D, 0.3D, 0.0D);
@@ -319,9 +440,9 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
 
             level.playSound(null, pos, ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.35F, 1.18F);
             be.setChanged();
-        }
-
-        if (now % 3 == 0) {
+            be.notifyComparator();
+            be.syncToClients();
+        } else if (now % 3 == 0) {
             be.syncToClients();
         }
     }
@@ -333,6 +454,15 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         if (TargetClassifier.isAirThreat(entity)) {
             if (this.mode == TurretMode.ALL_AIR) {
                 validType = true;
+            } else if (this.mode == TurretMode.STRATEGIC_SAM) {
+                TargetClassifier.ThreatTier tier = TargetClassifier.getThreatTier(entity);
+                boolean strategic = tier == TargetClassifier.ThreatTier.HYPERSONIC_ABM
+                        || tier == TargetClassifier.ThreatTier.BALLISTIC_ABM
+                        || tier == TargetClassifier.ThreatTier.CRUISE_SEAD;
+                if (strategic) {
+                    UUID targetOwner = TargetClassifier.getOwnerUUID(entity);
+                    validType = !TargetClassifier.isOwnerFriendly(level, this.ownerUUID, targetOwner);
+                }
             } else {
                 UUID targetOwner = TargetClassifier.getOwnerUUID(entity);
                 validType = !TargetClassifier.isOwnerFriendly(level, this.ownerUUID, targetOwner);
@@ -365,9 +495,16 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
         tag.putInt("Mode", this.mode.ordinal());
         tag.putInt("Ammo", this.ammoInPod);
         tag.putInt("Intercepts", this.interceptCount);
+        tag.putInt("DisableTicks", this.disableTicks);
+        tag.putBoolean("AutoEmcon", this.autoEmcon);
+        tag.putBoolean("ManualEmcon", this.manualEmcon);
+        tag.putInt("EmconCooldown", this.emconCooldownTicks);
         tag.putFloat("TargetYaw", this.targetYaw);
         tag.putFloat("TargetPitch", this.targetPitch);
+        tag.putFloat("SlewYaw", this.serverSlewYaw);
+        tag.putFloat("SlewPitch", this.serverSlewPitch);
         tag.putBoolean("HasTarget", this.hasActiveTarget);
+        tag.putInt("BaseShots", this.baseShotCounter);
     }
 
     @Override
@@ -384,9 +521,23 @@ public class AirDefenseTurretBlockEntity extends BlockEntity {
             this.ammoInPod = -1;
         }
         if (tag.contains("Intercepts")) this.interceptCount = tag.getInt("Intercepts");
+        this.disableTicks = Math.max(0, tag.getInt("DisableTicks"));
+        this.autoEmcon = !tag.contains("AutoEmcon") || tag.getBoolean("AutoEmcon");
+        this.manualEmcon = tag.getBoolean("ManualEmcon");
+        this.emconCooldownTicks = Math.max(0, tag.getInt("EmconCooldown"));
         if (tag.contains("TargetYaw")) this.targetYaw = tag.getFloat("TargetYaw");
         if (tag.contains("TargetPitch")) this.targetPitch = tag.getFloat("TargetPitch");
+        if (tag.contains("SlewYaw")) this.serverSlewYaw = tag.getFloat("SlewYaw");
+        if (tag.contains("SlewPitch")) this.serverSlewPitch = tag.getFloat("SlewPitch");
         this.hasActiveTarget = tag.getBoolean("HasTarget");
+        if (tag.contains("BaseShots")) {
+            int synced = tag.getInt("BaseShots");
+            if (this.level != null && this.level.isClientSide && synced != this.lastBaseClientShotCounter) {
+                this.baseRecoil = 1.0F;
+            }
+            this.baseShotCounter = synced;
+            this.lastBaseClientShotCounter = synced;
+        }
     }
 
     @Override

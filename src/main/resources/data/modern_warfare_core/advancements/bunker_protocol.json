@@ -1,0 +1,34 @@
+{
+  "parent": "modern_warfare_core:layered_air_defense",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:bunker_door"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.bunker_protocol.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.bunker_protocol.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_bunker_gear": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:bunker_door",
+              "modern_warfare_core:reinforced_concrete",
+              "modern_warfare_core:air_raid_siren"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

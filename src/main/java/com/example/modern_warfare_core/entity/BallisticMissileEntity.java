@@ -2,6 +2,8 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
@@ -9,6 +11,7 @@ import com.example.modern_warfare_core.physics.AtmosphereModel;
 import com.example.modern_warfare_core.physics.BallisticsOverpressure;
 import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
+import com.example.modern_warfare_core.world.LaserDesignationManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -67,6 +70,8 @@ public class BallisticMissileEntity extends Projectile {
             SynchedEntityData.defineId(BallisticMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Integer> DATA_ETA_TICKS =
             SynchedEntityData.defineId(BallisticMissileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(BallisticMissileEntity.class, EntityDataSerializers.INT);
 
     @Nullable
     private Vec3 targetPosition;
@@ -77,6 +82,7 @@ public class BallisticMissileEntity extends Projectile {
     private float health;
     private WarheadType warheadType;
     private boolean warheadExplicitlySet = false;
+    private boolean motorCutoff = false;
     private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
@@ -107,7 +113,7 @@ public class BallisticMissileEntity extends Projectile {
         this.launchPosition = spawnPos;
         this.targetPosition = targetPosition;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
-        this.setDeltaMovement(0.0D, 1.5D, 0.0D);
+        this.setDeltaMovement(0.0D, 0.28D, 0.0D);
 
         double dx = targetPosition.x - spawnPos.x;
         double dz = targetPosition.z - spawnPos.z;
@@ -119,6 +125,10 @@ public class BallisticMissileEntity extends Projectile {
 
     protected BallisticSpec getSpec() {
         return ATACMS_SPEC;
+    }
+
+    protected boolean supportsBuddyLasing() {
+        return false;
     }
 
     public void setSyncedOwnerUUID(@Nullable UUID ownerId) {
@@ -135,7 +145,6 @@ public class BallisticMissileEntity extends Projectile {
 
     public void setWarheadType(WarheadType warheadType) {
         if (warheadType == null) return;
-        // Preserve specialized default warheads (e.g. GMLRS tungsten FRAG) if launcher is on generic HE
         if (!this.warheadExplicitlySet && warheadType == WarheadType.HIGH_EXPLOSIVE
                 && getSpec().defaultWarhead() != WarheadType.HIGH_EXPLOSIVE) {
             this.warheadType = getSpec().defaultWarhead();
@@ -150,6 +159,7 @@ public class BallisticMissileEntity extends Projectile {
         this.entityData.define(DATA_PHASE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
         this.entityData.define(DATA_ETA_TICKS, -1);
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
     }
 
     public int getSyncedEtaTicks() {
@@ -158,6 +168,18 @@ public class BallisticMissileEntity extends Projectile {
 
     public int getPhase() {
         return this.entityData.get(DATA_PHASE);
+    }
+
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
+    public void addDamageFlag(int flag) {
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | flag);
+    }
+
+    public boolean hasDamageFlag(int flag) {
+        return (getDamageFlags() & flag) != 0;
     }
 
     @Override
@@ -177,12 +199,26 @@ public class BallisticMissileEntity extends Projectile {
             return false;
         }
         this.health -= amount;
-        if (this.health <= 0.0F) {
+        Vec3 impactPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, impactPos, this.getDeltaMovement());
+        addDamageFlag(eval.newFlags());
+
+        if (eval.immediateAirburst() || this.health <= 0.0F) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (this.level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY(), this.getZ(), 1, 0.0D, 0.0D, 0.0D, 0.0D);
+                if (eval.immediateAirburst()) {
+                    explode();
+                } else {
+                    CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ());
+                    this.discard();
+                }
+            } else {
+                this.discard();
             }
-            this.discard();
+            return true;
         }
+
+        BallisticHitEngine.notifyAttacker(source, eval, this, false);
         return true;
     }
 
@@ -228,34 +264,37 @@ public class BallisticMissileEntity extends Projectile {
             int phase = getPhase();
 
             double triggerDistSq = (this.warheadType == WarheadType.CLUSTER) ? 625.0D : 6.25D;
-            if (current.distanceToSqr(this.targetPosition) < triggerDistSq && (this.warheadType != WarheadType.CLUSTER || current.y >= this.targetPosition.y + 12.0D)) {
+            if (current.distanceToSqr(this.targetPosition) < triggerDistSq
+                    && (this.warheadType != WarheadType.CLUSTER || current.y >= this.targetPosition.y + 12.0D)) {
                 explode();
                 return;
             }
 
             if (phase == 0) {
-                // Phase 0: Stage-1 solid booster vertical liftoff with progressive acceleration
-                double liftSpeed = Mth.clamp(0.85D + this.tickCount * 0.12D, 0.85D, spec.boostMaxSpeed());
+                // Phase 0: Vertical cold-eject liftoff & progressive solid booster acceleration with gravity-turn pitch-over
+                double ramp = Mth.clamp((double) this.tickCount / 22.0D, 0.0D, 1.0D);
+                double easedRamp = ramp * ramp * (3.0D - 2.0D * ramp);
+                double liftSpeed = Mth.lerp(easedRamp, 0.28D, spec.boostMaxSpeed());
                 double dx = this.targetPosition.x - current.x;
                 double dz = this.targetPosition.z - current.z;
                 double hLen = Math.hypot(dx, dz);
-                double pitchTilt = this.tickCount > 9 && hLen > 1.0D ? Math.min(0.32D, (this.tickCount - 9) * 0.04D) : 0.0D;
+                double pitchTilt = this.tickCount > 6 && hLen > 1.0D ? Math.min(0.45D, (this.tickCount - 6) * 0.042D) : 0.0D;
                 Vec3 dir = hLen > 1.0D
                         ? new Vec3((dx / hLen) * pitchTilt, 1.0D, (dz / hLen) * pitchTilt).normalize()
                         : new Vec3(0.0D, 1.0D, 0.0D);
                 this.setDeltaMovement(dir.scale(liftSpeed));
-                double handoffY = Math.min(this.apexAltitude - 8.0D, this.launchPosition.y + (spec.quasiBallistic() ? 26.0D : 34.0D));
-                if (current.y >= handoffY || this.tickCount >= 18) {
+                double handoffY = Math.min(this.apexAltitude - 8.0D, this.launchPosition.y + (spec.quasiBallistic() ? 24.0D : 34.0D));
+                if (current.y >= handoffY || this.tickCount >= 24) {
                     this.entityData.set(DATA_PHASE, 1);
                     if (this.level() instanceof ServerLevel sl) {
-                        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.EXPLOSION, current.x, current.y - 1.2D, current.z, 2, 0.4D, 0.4D, 0.4D, 0.0D);
-                        com.example.modern_warfare_core.combat.CombatVfx.spawnStageSeparation(sl, current.x, current.y - 1.2D, current.z);
+                        CombatVfx.sendLongRange(sl, ParticleTypes.EXPLOSION, current.x, current.y - 1.2D, current.z, 2, 0.4D, 0.4D, 0.4D, 0.0D);
+                        CombatVfx.spawnStageSeparation(sl, current.x, current.y - 1.2D, current.z);
                         sl.playSound(null, current.x, current.y, current.z,
                                 ModSounds.STAGE_SEPARATION.get(), SoundSource.HOSTILE, 2.0F, 1.0F);
                     }
                 }
             } else if (phase == 1) {
-                // Phase 1: Stage-2 parabolic / depressed quasi-ballistic arc
+                // Phase 1: Powered climb -> MECO exo/endoatmospheric ballistic gravity coast -> quasi-ballistic weave
                 double dx = this.targetPosition.x - current.x;
                 double dz = this.targetPosition.z - current.z;
                 double remHoriz = Math.sqrt(dx * dx + dz * dz);
@@ -271,24 +310,40 @@ public class BallisticMissileEntity extends Projectile {
                 } else {
                     double hX = dx / Math.max(0.01D, remHoriz);
                     double hZ = dz / Math.max(0.01D, remHoriz);
-                    // Quasi-ballistic lateral aero-maneuvering (e.g. 9M723 Iskander-M) complicates interception
-                    double lateral = spec.quasiBallistic() ? Math.sin(this.tickCount * 0.24D) * 5.5D : 0.0D;
+                    double lateral = spec.quasiBallistic() ? Math.sin(this.tickCount * 0.25D) * 6.5D : 0.0D;
+                    double pullUp = spec.quasiBallistic() ? Math.cos(this.tickCount * 0.19D) * 4.5D : 0.0D;
                     Vec3 aimPoint = new Vec3(
                             current.x + hX * 28.0D - hZ * lateral,
-                            desiredY,
+                            Math.min(maxAlt, desiredY + pullUp),
                             current.z + hZ * 28.0D + hX * lateral
                     );
-                    double rho = AtmosphereModel.airDensity(current.y);
-                    double thinAirBoost = spec.arcSpeed() + (1.0D - rho) * 0.68D;
-                    Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
-                            this.turnState, this.level(), current, this.getDeltaMovement(), aimPoint,
-                            thinAirBoost, 0.18D, 0.0085D, 0.88D, 0.048D, spec.quasiBallistic() ? 0.17D : 0.13D, 0.12D, 0.18D);
-                    this.setDeltaMovement(nextVel);
+                    this.motorCutoff = progress >= 0.42D;
+                    Vec3 nextVel;
+                    if (this.motorCutoff && !spec.quasiBallistic() && Math.abs(current.y - desiredY) < 16.0D) {
+                        // True ballistic coast under gravity and high-altitude Mach wave drag
+                        Vec3 coast = AeroFlightSolver.stepBallisticCoast(
+                                this.level(), current, this.getDeltaMovement(), 0.044D, 0.0022D, 0.06D);
+                        // Gentle fin guidance toward the entry corridor point
+                        Vec3 corrDir = aimPoint.subtract(current).normalize();
+                        double spd = Math.max(0.75D, coast.length());
+                        Vec3 steeredDir = AeroFlightSolver.rotateTowardsSoft(coast.normalize(), corrDir, 0.048D);
+                        nextVel = steeredDir.scale(spd);
+                    } else {
+                        double rho = AtmosphereModel.airDensity(current.y);
+                        double thinAirBoost = spec.arcSpeed() + (1.0D - rho) * 0.72D;
+                        double boosterScale = AeroFlightSolver.computeBoosterThrottle(this.tickCount, 0, 26);
+                        double thrust = this.motorCutoff ? 0.05D : 0.20D * boosterScale;
+                        nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                                this.turnState, this.level(), current, this.getDeltaMovement(), aimPoint,
+                                thinAirBoost, thrust, 0.0075D, 0.82D, 0.052D,
+                                spec.quasiBallistic() ? 0.18D : 0.12D, 0.09D, 0.18D, 0.28D);
+                    }
+                    this.setDeltaMovement(BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount));
                 }
             } else {
                 if (this.level() instanceof ServerLevel sl) {
                     if (this.tickCount % 6 == 0) {
-                        com.example.modern_warfare_core.combat.CombatVfx.spawnSonicBoomRing(sl, current, this.getDeltaMovement(), 1.9D);
+                        CombatVfx.spawnSonicBoomRing(sl, current, this.getDeltaMovement(), 1.9D);
                     }
                     if (this.tickCount % 22 == 0) {
                         sl.playSound(null, current.x, current.y, current.z,
@@ -302,15 +357,28 @@ public class BallisticMissileEntity extends Projectile {
                         }
                     }
                 }
-                // Phase 2: Supersonic kinetic terminal re-entry
                 if (!this.gpsDriftApplied && this.level() instanceof ServerLevel sl) {
                     Vec3 drifted = ElectronicWarfareManager.applyGpsJamming(sl, this.targetPosition, getSyncedOwnerUUID());
                     this.targetPosition = this.targetPosition.lerp(drifted, Mth.clamp(spec.ewDriftFactor(), 0.0D, 1.0D));
                     this.gpsDriftApplied = true;
                 }
+                if (supportsBuddyLasing() && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
+                        && this.level() instanceof ServerLevel sl
+                        && current.distanceToSqr(this.targetPosition) <= 90.0D * 90.0D) {
+                    Vec3 lased = LaserDesignationManager.resolveLiveLaserTarget(sl, getSyncedOwnerUUID(), this.targetPosition, 45.0D);
+                    if (lased != null) {
+                        this.targetPosition = this.targetPosition.lerp(lased, 0.60D);
+                    }
+                }
+                Vec3 aimTarget = this.targetPosition;
+                if (hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)) {
+                    aimTarget = aimTarget.add(Math.sin(this.getId() * 1.7D) * 5.0D, 0.0D, Math.cos(this.getId() * 2.1D) * 5.0D);
+                }
                 Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
-                        this.turnState, this.level(), current, this.getDeltaMovement(), this.targetPosition,
-                        spec.reentrySpeed(), 0.24D, 0.0075D, 0.75D, 0.072D, spec.quasiBallistic() ? 0.26D : 0.22D, 0.06D, 0.28D);
+                        this.turnState, this.level(), current, this.getDeltaMovement(), aimTarget,
+                        spec.reentrySpeed(), 0.22D, 0.0068D, 0.72D, 0.084D,
+                        spec.quasiBallistic() ? 0.26D : 0.20D, 0.05D, 0.26D);
+                nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
                 this.setDeltaMovement(nextVel);
 
                 if (this.tickCount % 18 == 0 && this.level() instanceof ServerLevel sl
@@ -348,10 +416,10 @@ public class BallisticMissileEntity extends Projectile {
 
         int phase = getPhase();
         boolean burning = (phase == 0 || phase == 2);
-        com.example.modern_warfare_core.combat.CombatVfx.clientMissileTrail(
+        CombatVfx.clientMissileTrail(
                 nozzle.x, nozzle.y, nozzle.z,
                 vel.x, vel.y, vel.z,
-                1.22F, spec.reentrySpeed() >= 3.4D && phase == 2, true, false);
+                1.22F, spec.reentrySpeed() >= 3.4D && phase == 2, burning, false);
 
         if (burning && (!lowPower || this.tickCount % 2 == 0)) {
             this.level().addAlwaysVisibleParticle(
@@ -366,6 +434,7 @@ public class BallisticMissileEntity extends Projectile {
                 this.level().addAlwaysVisibleParticle(ParticleTypes.FLASH, true, nozzle.x, nozzle.y, nozzle.z, 0.0D, 0.0D, 0.0D);
             }
         }
+        BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 1.15D, dir);
     }
 
     @Override
@@ -395,7 +464,7 @@ public class BallisticMissileEntity extends Projectile {
     private void explode() {
         if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
             BallisticSpec spec = getSpec();
-            com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY(), this.getZ(),
+            CombatVfx.sendLongRange(sl, ParticleTypes.EXPLOSION_EMITTER, this.getX(), this.getY(), this.getZ(),
                     ModConfig.COMMON.lowPowerMode.get() ? 1 : 2, 0.8D, 0.5D, 0.8D, 0.0D);
             float baseRadius = spec.defaultBlast() > 0.0F
                     ? spec.defaultBlast()
@@ -413,6 +482,7 @@ public class BallisticMissileEntity extends Projectile {
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putInt("Phase", getPhase());
+        tag.putInt("DamageFlags", getDamageFlags());
         tag.putFloat("Health", this.health);
         tag.putInt("Flares", this.flaresRemaining);
         tag.putDouble("TotalHoriz", this.totalHorizDist);
@@ -438,6 +508,7 @@ public class BallisticMissileEntity extends Projectile {
     protected void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
+        if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         if (tag.contains("TotalHoriz")) this.totalHorizDist = Math.max(1.0D, tag.getDouble("TotalHoriz"));

@@ -92,6 +92,37 @@ public final class AtmosphereModel {
         return Math.max(0.0D, speedBlocksPerTick / MACH_ONE_BPT);
     }
 
+    /**
+     * Transonic/supersonic wave-drag multiplier (Prandtl-Glauert transonic drag rise).
+     * Peaks around Mach 1.05..1.18 (~2.35x base Cd) then settles in the supersonic/hypersonic regime.
+     */
+    public static double waveDragMultiplier(double mach) {
+        if (mach <= 0.72D) {
+            return 1.0D;
+        }
+        if (mach < 1.08D) {
+            double t = (mach - 0.72D) / 0.36D;
+            return 1.0D + 1.38D * (t * t * (3.0D - 2.0D * t));
+        }
+        if (mach < 1.85D) {
+            double t = (mach - 1.08D) / 0.77D;
+            return 2.38D - 0.86D * (t * (2.0D - t));
+        }
+        double excess = Math.min(4.5D, mach - 1.85D);
+        return Math.max(1.18D, 1.52D - excess * 0.075D);
+    }
+
+    /**
+     * Normalized dynamic pressure factor q / q_ref = (rho * v^2) / (v_ref^2), clamped for control surface authority.
+     */
+    public static double dynamicPressureFactor(double y, double speedBpt, double refSpeedBpt) {
+        double rho = airDensity(y);
+        double ref = Math.max(0.35D, refSpeedBpt);
+        double ratio = speedBpt / ref;
+        double q = rho * ratio * ratio;
+        return Mth.clamp(Math.sqrt(Math.max(0.04D, q)), 0.25D, 1.38D);
+    }
+
     public static boolean isSupersonic(double speedBlocksPerTick) {
         return speedBlocksPerTick >= MACH_ONE_BPT;
     }

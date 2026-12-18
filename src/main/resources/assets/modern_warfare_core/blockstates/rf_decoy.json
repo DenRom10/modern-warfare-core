@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "active=false": {
+      "model": "modern_warfare_core:block/rf_decoy"
+    },
+    "active=true": {
+      "model": "modern_warfare_core:block/rf_decoy_active"
+    }
+  }
+}

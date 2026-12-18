@@ -66,6 +66,12 @@ public class BallisticLauncherRenderer implements BlockEntityRenderer<BallisticM
             br = 0.25F; bg = 0.78F; bb = 1.0F;
         }
 
+        float dampedRecoil = ObjRenderHelper.springDampRecoil(recoil);
+        float easedHatch = ObjRenderHelper.easeOutBack(hatch);
+        float armingTremor = (be.isArming() || be.isSalvoFiring())
+                ? Mth.sin(((gameTime % 2400L) + partialTick) * 1.85F) * 0.45F
+                : 0.0F;
+
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
@@ -81,17 +87,17 @@ public class BallisticLauncherRenderer implements BlockEntityRenderer<BallisticM
             float t = Mth.clamp((elev - 20.0F) / 66.0F, 0.0F, 1.0F);
             poseStack.pushPose();
             ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("blast_deflector"),
-                    Mth.lerp(t, 56.0F, 0.0F), 0.0F, 0.0F);
+                    Mth.lerp(t, 56.0F, 0.0F) + dampedRecoil * 2.4F, 0.0F, 0.0F);
             ObjRenderHelper.renderGroup(mesh, "blast_deflector", poseStack, solid, packedLight, packedOverlay);
             poseStack.popPose();
 
-            float rackPitch = -elev + recoil * 3.0F;
+            float rackPitch = -elev + dampedRecoil * 3.4F + armingTremor;
             ObjRenderHelper.renderTelescopingRam(mesh, poseStack, solid, packedLight, packedOverlay,
-                    0.48F, 0.24F, 0.68F, -0.46F - recoil * 0.095F, 0.20F, 0.70F, rackPitch, 0.30F);
+                    0.48F, 0.24F, 0.68F, -0.46F - dampedRecoil * 0.11F, 0.20F, 0.70F, rackPitch, 0.30F);
 
             poseStack.pushPose();
             ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), rackPitch, 0.0F, 0.0F);
-            poseStack.translate(0.0F, 0.0F, -recoil * 0.095F);
+            poseStack.translate(0.0F, 0.0F, -dampedRecoil * 0.11F);
             ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
 
             for (int i = 0; i < 2; i++) {
@@ -99,7 +105,7 @@ public class BallisticLauncherRenderer implements BlockEntityRenderer<BallisticM
                 boolean loaded = s != AbstractStrategicLauncherBlockEntity.SLOT_EMPTY;
                 boolean isSleek = (s == AbstractStrategicLauncherBlockEntity.SLOT_SECONDARY
                         || s == AbstractStrategicLauncherBlockEntity.SLOT_PRSM);
-                float capOpen = (loaded ? hatch : hatch * 0.2F) * 112.0F;
+                float capOpen = (loaded ? easedHatch : easedHatch * 0.2F) * 112.0F;
 
                 poseStack.pushPose();
                 ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("cap_" + i), -capOpen, 0.0F, 0.0F);

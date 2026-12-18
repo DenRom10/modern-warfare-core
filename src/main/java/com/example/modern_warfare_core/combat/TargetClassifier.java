@@ -33,6 +33,8 @@ import com.example.modern_warfare_core.entity.TomahawkMissileEntity;
 import com.example.modern_warfare_core.entity.TrembitaMissileEntity;
 import com.example.modern_warfare_core.entity.UgvRobotEntity;
 import com.example.modern_warfare_core.entity.VampireBomberEntity;
+import com.example.modern_warfare_core.world.TeamAllianceSavedData;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -120,11 +122,15 @@ public final class TargetClassifier {
 
         Player refPlayer = level.getPlayerByUUID(referenceOwnerId);
         Player otherPlayer = level.getPlayerByUUID(entityOwnerId);
-        if (refPlayer == null || otherPlayer == null) return false;
-
-        Team refTeam = refPlayer.getTeam();
-        Team otherTeam = otherPlayer.getTeam();
-        return refTeam != null && otherTeam != null && refTeam.isAlliedTo(otherTeam);
+        if (refPlayer != null && otherPlayer != null) {
+            Team refTeam = refPlayer.getTeam();
+            Team otherTeam = otherPlayer.getTeam();
+            return refTeam != null && otherTeam != null && refTeam.isAlliedTo(otherTeam);
+        }
+        if (level instanceof ServerLevel sl) {
+            return TeamAllianceSavedData.isAlliedOffline(sl, referenceOwnerId, entityOwnerId);
+        }
+        return false;
     }
 
     public static boolean isFriendlyToPlayer(Level level, @Nullable Player viewer, Entity entity) {
@@ -137,6 +143,54 @@ public final class TargetClassifier {
         MISSILE,
         DRONE,
         OTHER
+    }
+
+    public enum ThreatTier {
+        HYPERSONIC_ABM(0),
+        BALLISTIC_ABM(1),
+        CRUISE_SEAD(2),
+        ARTILLERY_CRAM(3),
+        DRONE_MUNITION(4),
+        MOB(5);
+
+        public final int priority;
+
+        ThreatTier(int priority) {
+            this.priority = priority;
+        }
+    }
+
+    public static ThreatTier getThreatTier(Entity entity) {
+        if (entity instanceof HypersonicMissileEntity) return ThreatTier.HYPERSONIC_ABM;
+        if (entity instanceof BallisticMissileEntity) return ThreatTier.BALLISTIC_ABM;
+        if (entity instanceof CruiseMissileEntity
+                || entity instanceof HarmMissileEntity
+                || entity instanceof GuidedMissileEntity
+                || entity instanceof GlideBombEntity
+                || entity instanceof ManpadsMissileEntity) {
+            return ThreatTier.CRUISE_SEAD;
+        }
+        if (entity instanceof ArtilleryShellEntity) return ThreatTier.ARTILLERY_CRAM;
+        if (entity instanceof AbstractOwaDroneEntity
+                || entity instanceof ReconDroneEntity
+                || entity instanceof LancetDroneEntity
+                || entity instanceof FpvDroneEntity
+                || entity instanceof VampireBomberEntity) {
+            return ThreatTier.DRONE_MUNITION;
+        }
+        return ThreatTier.MOB;
+    }
+
+    public static int getThreatPriority(Entity entity) {
+        return getThreatTier(entity).priority;
+    }
+
+    public static boolean isArtilleryOrCramTarget(Entity entity) {
+        return entity instanceof ArtilleryShellEntity
+                || isCheapDroneThreat(entity)
+                || entity instanceof CruiseMissileEntity
+                || entity instanceof HarmMissileEntity
+                || entity instanceof GlideBombEntity;
     }
 
     public static ContactType getContactType(Entity entity) {

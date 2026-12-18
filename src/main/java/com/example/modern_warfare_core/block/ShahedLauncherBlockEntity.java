@@ -259,18 +259,18 @@ public class ShahedLauncherBlockEntity extends AbstractStrategicLauncherBlockEnt
         }
         return switch (slotType) {
             case SLOT_SECONDARY -> new LancetDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.84D).add(0.0D, 0.54D, 0.0D));
-            case SLOT_JET_SHAHED -> new JetShahedDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(1.1D).add(0.0D, 0.62D, 0.0D));
-            case SLOT_BOBER -> new BoberDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.72D).add(0.0D, 0.45D, 0.0D));
-            case SLOT_GERBERA -> new GerberaDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.8D).add(0.0D, 0.5D, 0.0D));
-            case SLOT_LYUTYI -> new LyutyiDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.76D).add(0.0D, 0.56D, 0.0D));
-            case SLOT_SHAHED_131 -> new Shahed131DroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.80D).add(0.0D, 0.46D, 0.0D));
-            case SLOT_HAROP -> new HaropDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.86D).add(0.0D, 0.54D, 0.0D));
-            case SLOT_RECON -> new ReconDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.7D).add(0.0D, 0.52D, 0.0D));
-            case SLOT_SWITCHBLADE -> new SwitchbladeDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.92D).add(0.0D, 0.54D, 0.0D));
-            case SLOT_BAYRAKTAR -> new BayraktarDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.74D).add(0.0D, 0.58D, 0.0D));
-            case SLOT_PALIANYTSIA -> new PalianytsiaMissileEntity(level, shooter, launchPos, targetPos, fwd.scale(1.12D).add(0.0D, 0.62D, 0.0D));
-            case SLOT_TREMBITA -> new TrembitaMissileEntity(level, shooter, launchPos, targetPos, fwd.scale(0.95D).add(0.0D, 0.56D, 0.0D));
-            default -> new ShahedDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.68D).add(0.0D, 0.48D, 0.0D));
+            case SLOT_JET_SHAHED -> new JetShahedDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.46D).add(0.0D, 0.34D, 0.0D));
+            case SLOT_BOBER -> new BoberDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.48D).add(0.0D, 0.32D, 0.0D));
+            case SLOT_GERBERA -> new GerberaDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.50D).add(0.0D, 0.32D, 0.0D));
+            case SLOT_LYUTYI -> new LyutyiDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.48D).add(0.0D, 0.34D, 0.0D));
+            case SLOT_SHAHED_131 -> new Shahed131DroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.48D).add(0.0D, 0.32D, 0.0D));
+            case SLOT_HAROP -> new HaropDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.52D).add(0.0D, 0.34D, 0.0D));
+            case SLOT_RECON -> new ReconDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.48D).add(0.0D, 0.34D, 0.0D));
+            case SLOT_SWITCHBLADE -> new SwitchbladeDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.54D).add(0.0D, 0.36D, 0.0D));
+            case SLOT_BAYRAKTAR -> new BayraktarDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.48D).add(0.0D, 0.36D, 0.0D));
+            case SLOT_PALIANYTSIA -> new PalianytsiaMissileEntity(level, shooter, launchPos, targetPos, fwd.scale(0.45D).add(0.0D, 0.36D, 0.0D));
+            case SLOT_TREMBITA -> new TrembitaMissileEntity(level, shooter, launchPos, targetPos, fwd.scale(0.42D).add(0.0D, 0.32D, 0.0D));
+            default -> new ShahedDroneEntity(level, shooter, launchPos, targetPos, fwd.scale(0.46D).add(0.0D, 0.32D, 0.0D));
         };
     }
 }

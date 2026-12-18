@@ -2,7 +2,9 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.FlakTurretBlockEntity;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.CombatVfx;
+import com.example.modern_warfare_core.combat.ModDamageTypes;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.world.CombatStatsManager;
@@ -126,17 +128,20 @@ public class FlakTracerEntity extends Projectile {
             }
         }
 
+        Vec3 nextVel = AeroFlightSolver.stepBallisticCoast(this.level(), this.position(), vel, 0.016D, 0.0020D, 0.14D);
         this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
-        this.setDeltaMovement(vel.scale(0.992D).add(0.0D, -0.016D, 0.0D));
-        AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
+        this.setDeltaMovement(nextVel);
+        AeroFlightSolver.updateAeroRotationImmediate(this, nextVel);
     }
 
     private void airburst() {
         if (this.level().isClientSide || this.isRemoved()) return;
+        if (!(this.level() instanceof ServerLevel sl)) return;
         AABB area = this.getBoundingBox().inflate(AIRBURST_RADIUS);
-        List<Entity> hits = this.level().getEntitiesOfClass(Entity.class, area,
+        List<Entity> hits = sl.getEntitiesOfClass(Entity.class, area,
                 e -> e.isAlive() && e != this && !(e instanceof FlakTracerEntity) && !isFriendly(e));
 
+        Entity shooter = this.ownerUUID != null ? sl.getPlayerByUUID(this.ownerUUID) : null;
         boolean killed = false;
         String killedLabel = "AIR";
         for (Entity e : hits) {
@@ -144,18 +149,20 @@ public class FlakTracerEntity extends Projectile {
                 fpv.destroyByIntercept();
                 killed = true;
                 killedLabel = TargetClassifier.getContactLabel(fpv);
-            } else if (e instanceof VampireBomberEntity bomber) {
-                bomber.hurt(this.damageSources().explosion(this, null), 10.0F);
-                if (bomber.isRemoved()) { killed = true; killedLabel = "VMP"; }
             } else if (e instanceof ReconDroneEntity recon) {
                 recon.destroyByIntercept();
                 killed = true;
                 killedLabel = "RCN";
             } else if (TargetClassifier.isAirThreat(e)) {
-                e.hurt(this.damageSources().explosion(this, null), 9.5F);
-                if (e.isRemoved()) { killed = true; killedLabel = TargetClassifier.getContactLabel(e); }
+                String lbl = TargetClassifier.getContactLabel(e);
+                if (BallisticHitEngine.applyInterceptDamage(
+                        sl, e, this, shooter,
+                        BallisticHitEngine.InterceptMethod.AHEAD_AIRBURST, 13.5F, this.position())) {
+                    killed = true;
+                    killedLabel = lbl;
+                }
             } else if (e instanceof LivingEntity living) {
-                living.hurt(this.damageSources().explosion(this, null), 7.5F);
+                living.hurt(ModDamageTypes.create(sl, ModDamageTypes.FLAK_SHRAPNEL, this, shooter), 7.5F);
                 if (!living.isAlive()) { killed = true; killedLabel = "MOB"; }
             }
         }
@@ -169,12 +176,10 @@ public class FlakTracerEntity extends Projectile {
             }
         }
 
-        if (this.level() instanceof ServerLevel sl) {
-            if (killed) {
-                CombatStatsManager.recordFlakIntercept(sl, killedLabel);
-            }
-            CombatVfx.spawnFlakAirburst(sl, this.getX(), this.getY(), this.getZ());
+        if (killed) {
+            CombatStatsManager.recordFlakIntercept(sl, killedLabel);
         }
+        CombatVfx.spawnFlakAirburst(sl, this.getX(), this.getY(), this.getZ());
         this.discard();
     }
 

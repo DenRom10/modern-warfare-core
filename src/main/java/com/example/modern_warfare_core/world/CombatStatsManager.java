@@ -16,7 +16,9 @@ public class CombatStatsManager extends SavedData {
     private int manpadsIntercepts;
     private int netCatches;
     private int flaresSpoofed;
+    private int chaffSpoofed;
     private int ewNeutralizations;
+    private int emconActivations;
     private String lastEvent = "";
 
     public static CombatStatsManager get(ServerLevel level) {
@@ -31,7 +33,9 @@ public class CombatStatsManager extends SavedData {
         mgr.manpadsIntercepts = tag.getInt("ManpadsIntercepts");
         mgr.netCatches = tag.getInt("NetCatches");
         mgr.flaresSpoofed = tag.getInt("FlaresSpoofed");
+        mgr.chaffSpoofed = tag.getInt("ChaffSpoofed");
         mgr.ewNeutralizations = tag.getInt("EwNeutralizations");
+        mgr.emconActivations = tag.getInt("EmconActivations");
         mgr.lastEvent = tag.getString("LastEvent");
         return mgr;
     }
@@ -44,7 +48,9 @@ public class CombatStatsManager extends SavedData {
         tag.putInt("ManpadsIntercepts", manpadsIntercepts);
         tag.putInt("NetCatches", netCatches);
         tag.putInt("FlaresSpoofed", flaresSpoofed);
+        tag.putInt("ChaffSpoofed", chaffSpoofed);
         tag.putInt("EwNeutralizations", ewNeutralizations);
+        tag.putInt("EmconActivations", emconActivations);
         tag.putString("LastEvent", lastEvent);
         return tag;
     }
@@ -94,10 +100,22 @@ public class CombatStatsManager extends SavedData {
         mgr.setEvent("FLARE SPOOFED SEEKER");
     }
 
+    public static void recordChaffSpoof(ServerLevel level) {
+        CombatStatsManager mgr = get(level);
+        mgr.chaffSpoofed++;
+        mgr.setEvent("CHAFF SPOOFED SEEKER");
+    }
+
     public static void recordEwNeutralization(ServerLevel level, String target) {
         CombatStatsManager mgr = get(level);
         mgr.ewNeutralizations++;
         mgr.setEvent("EW DOWN: " + target);
+    }
+
+    public static void recordEmconActivation(ServerLevel level, String source) {
+        CombatStatsManager mgr = get(level);
+        mgr.emconActivations++;
+        mgr.setEvent("EMCON: " + source);
     }
 
     public int getTotalLaunches() { return totalLaunches; }
@@ -106,6 +124,8 @@ public class CombatStatsManager extends SavedData {
     public int getManpadsIntercepts() { return manpadsIntercepts; }
     public int getNetCatches() { return netCatches; }
     public int getFlaresSpoofed() { return flaresSpoofed; }
+    public int getChaffSpoofed() { return chaffSpoofed; }
     public int getEwNeutralizations() { return ewNeutralizations; }
+    public int getEmconActivations() { return emconActivations; }
     public String getLastEvent() { return lastEvent; }
 }

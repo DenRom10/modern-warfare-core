@@ -40,9 +40,12 @@ public class AirDefenseTurretRenderer implements BlockEntityRenderer<AirDefenseT
         float radarDiff = Mth.wrapDegrees(be.radarAngle - be.prevRadarAngle);
         float radar = be.prevRadarAngle + radarDiff * partialTick;
 
+        float rawRecoil = Mth.lerp(partialTick, be.prevBaseRecoil, be.baseRecoil);
+        float podRecoil = ObjRenderHelper.springDampRecoil(rawRecoil);
+
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
         boolean standby = be.getMode() == AirDefenseTurretBlockEntity.TurretMode.STANDBY;
-        float[] bc = ObjRenderHelper.turretBeaconColor(!standby, be.hasActiveTarget(),
+        float[] bc = ObjRenderHelper.turretBeaconColor(!standby && be.isActive(), be.hasActiveTarget(),
                 be.getAmmoInPod() <= 0, gameTime, 3L);
 
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
@@ -63,7 +66,8 @@ public class AirDefenseTurretRenderer implements BlockEntityRenderer<AirDefenseT
             poseStack.popPose();
 
             poseStack.pushPose();
-            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), pitch, 0.0F, 0.0F);
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), pitch - podRecoil * 3.4F, 0.0F, 0.0F);
+            poseStack.translate(0.0F, 0.0F, -podRecoil * 0.075F);
             ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
             int ammo = be.getAmmoInPod();
             for (int i = 0; i < 4; i++) {
@@ -71,13 +75,21 @@ public class AirDefenseTurretRenderer implements BlockEntityRenderer<AirDefenseT
                     ObjRenderHelper.renderGroup(mesh, "missile_" + i, poseStack, solid, packedLight, packedOverlay);
                 }
             }
+            if (rawRecoil > 0.35F && mesh.hasGroup("exhaust_flash")) {
+                float flashAlpha = Mth.clamp((rawRecoil - 0.35F) / 0.65F, 0.0F, 1.0F);
+                ObjRenderHelper.renderEmissive(mesh, "exhaust_flash", poseStack, emissive,
+                        packedOverlay, 1.0F, 0.72F, 0.24F, flashAlpha * 0.85F);
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", poseStack, buffer,
+                        packedOverlay, (gameTime % 24000L) + partialTick,
+                        1.0F, 0.72F, 0.24F, 1.15F, flashAlpha);
+            }
             poseStack.popPose();
             poseStack.popPose();
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.scale(-1.0F, -1.0F, 1.0F);
 
-            this.model.configurePose(pitch, radar, be.getAmmoInPod());
+            this.model.configurePose(pitch - podRecoil * 3.4F, radar, be.getAmmoInPod());
             this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),
                     packedLight, packedOverlay, 1.0F, 1.0F, 1.0F, 1.0F);
             this.model.renderBeacon(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),

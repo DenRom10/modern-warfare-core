@@ -2,7 +2,10 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.CombatVfx;
+import com.example.modern_warfare_core.combat.WarheadEffects;
+import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.particles.ParticleTypes;
@@ -23,9 +26,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.EnderDragonPart;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -43,11 +44,14 @@ public class GuidedMissileEntity extends Projectile {
             SynchedEntityData.defineId(GuidedMissileEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
             SynchedEntityData.defineId(GuidedMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(GuidedMissileEntity.class, EntityDataSerializers.INT);
 
     private UUID targetEntityUUID;
     private Vec3 targetPosition;
     private double launchY;
-    private float health = 6.0F;
+    private float health = 7.5F;
+    private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
 
     private int lerpSteps;
     private double lerpX;
@@ -76,6 +80,7 @@ public class GuidedMissileEntity extends Projectile {
         this.entityData.define(DATA_TOP_ATTACK, true);
         this.entityData.define(DATA_STAGE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
     }
 
     @Nullable
@@ -94,6 +99,18 @@ public class GuidedMissileEntity extends Projectile {
         return this.entityData.get(DATA_STAGE);
     }
 
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
+    public void addDamageFlag(int flag) {
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | flag);
+    }
+
+    public boolean hasDamageFlag(int flag) {
+        return (getDamageFlags() & flag) != 0;
+    }
+
     @Override
     public boolean isPickable() {
         return true;
@@ -105,15 +122,23 @@ public class GuidedMissileEntity extends Projectile {
             return false;
         }
         this.health -= amount;
-        if (this.health <= 0.0F) {
-            if (this.level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 1, 0.2D, 0.2D, 0.2D, 0.0D);
-                sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 8, 0.25D, 0.25D, 0.25D, 0.04D);
+        Vec3 impactPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, impactPos, this.getDeltaMovement());
+        addDamageFlag(eval.newFlags());
+
+        if (eval.immediateAirburst() || this.health <= 0.0F) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            if (eval.immediateAirburst()) {
+                explode(null);
+            } else {
+                if (this.level() instanceof ServerLevel sl) {
+                    CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ());
+                }
+                this.discard();
             }
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.NEUTRAL, 1.0F, 1.4F);
-            this.discard();
+            return true;
         }
+        BallisticHitEngine.notifyAttacker(source, eval, this, false);
         return true;
     }
 
@@ -126,21 +151,7 @@ public class GuidedMissileEntity extends Projectile {
     }
 
     public void updateRotationFromVelocity() {
-        Vec3 vel = this.getDeltaMovement();
-        double horiz = vel.horizontalDistance();
-        if (vel.lengthSqr() > 1.0E-6D) {
-            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
-            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
-            this.setYRot(yaw);
-            this.setXRot(pitch);
-            if (this.tickCount <= 1) {
-                this.yRotO = yaw;
-                this.xRotO = pitch;
-            } else {
-                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
-                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
-            }
-        }
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
     @Override
@@ -159,7 +170,7 @@ public class GuidedMissileEntity extends Projectile {
                 Vec3 next = this.position().add(this.getDeltaMovement());
                 this.setPos(next.x, next.y, next.z);
             }
-            updateRotationFromVelocity();
+            AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
             spawnClientTrail();
             return;
         }
@@ -172,13 +183,14 @@ public class GuidedMissileEntity extends Projectile {
         Vec3 trackedTargetVel = Vec3.ZERO;
         double adaptiveProxRadius = 1.9D;
         Entity trackedEntity = null;
-        if (this.targetEntityUUID != null && this.level() instanceof ServerLevel serverLevel) {
+        if (!hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
+                && this.targetEntityUUID != null
+                && this.level() instanceof ServerLevel serverLevel) {
             Entity target = serverLevel.getEntity(this.targetEntityUUID);
             if (target != null && target.isAlive()) {
                 Vec3 candidate = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
                 if (ThermalSmokeCloudEntity.isPointObscured(serverLevel, candidate)
                         || ThermalSmokeCloudEntity.isLineObscured(serverLevel, this.position(), candidate)) {
-                    // Aerosol screen breaks IR/laser homing lock; missile flies to last known spot
                     this.targetEntityUUID = null;
                 } else {
                     trackedEntity = target;
@@ -201,8 +213,8 @@ public class GuidedMissileEntity extends Projectile {
                 this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                         ModSounds.MISSILE_LAUNCH.get(), SoundSource.NEUTRAL, 1.25F, 1.35F);
                 if (this.level() instanceof ServerLevel sl) {
-                    com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.15D, this.getZ(), 10, 0.2D, 0.2D, 0.2D, 0.12D);
-                    com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, this.getX(), this.getY() + 0.15D, this.getZ(), 8, 0.3D, 0.2D, 0.3D, 0.08D);
+                    CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.15D, this.getZ(), 10, 0.2D, 0.2D, 0.2D, 0.12D);
+                    CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, this.getX(), this.getY() + 0.15D, this.getZ(), 8, 0.3D, 0.2D, 0.3D, 0.08D);
                 }
             }
 
@@ -233,20 +245,22 @@ public class GuidedMissileEntity extends Projectile {
                     return;
                 }
 
+                double boosterScale = AeroFlightSolver.computeBoosterThrottle(this.tickCount, 4, 14);
+                Vec3 nextVel;
                 if (lofting) {
-                    Vec3 nextVel = AeroFlightSolver.stepFixedWing(
-                            this.level(), currentPos, this.getDeltaMovement(), aimPoint,
-                            1.56D, 0.26D, 0.016D, 0.88D, 0.032D, 0.22D, 0.22D);
-                    this.setDeltaMovement(nextVel);
+                    nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                            this.turnState, this.level(), currentPos, this.getDeltaMovement(), aimPoint,
+                            1.58D, 0.26D * boosterScale, 0.015D, 0.88D, 0.032D, 0.22D, 0.20D, 0.24D, 0.30D);
                 } else {
-                    // True Proportional Navigation lead on moving armored targets
-                    double navGain = Math.max(3.4D, ModConfig.COMMON.interceptorProNavGain.get() * 0.95D);
-                    Vec3 nextVel = AeroFlightSolver.stepProportionalNavigation(
-                            this.level(), currentPos, this.getDeltaMovement(), this.targetPosition, trackedTargetVel,
-                            navGain, motorBurning ? 0.56D : 0.34D, 2.02D, 0.30D,
-                            0.016D, motorBurning, 0.022D);
-                    this.setDeltaMovement(nextVel);
+                    double navGain = Math.max(3.6D, ModConfig.COMMON.interceptorProNavGain.get() * 0.96D);
+                    nextVel = AeroFlightSolver.stepAugmentedProportionalNavigation(
+                            this.turnState, this.level(), currentPos, this.getDeltaMovement(),
+                            this.targetPosition, trackedTargetVel, null,
+                            navGain, motorBurning ? 0.60D : 0.36D, 2.08D, 0.32D * boosterScale,
+                            0.015D, motorBurning, 0.022D, 0.44D);
                 }
+                nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
+                this.setDeltaMovement(nextVel);
             } else {
                 this.entityData.set(DATA_STAGE, 1);
                 Vec3 vel = this.getDeltaMovement();
@@ -254,7 +268,8 @@ public class GuidedMissileEntity extends Projectile {
                     double spd = motorBurning
                             ? Math.min(1.95D, Math.max(0.65D, vel.length() + 0.14D))
                             : Math.max(0.35D, vel.length() * 0.965D);
-                    this.setDeltaMovement(vel.normalize().scale(spd).add(0.0D, -0.024D, 0.0D));
+                    Vec3 nextVel = vel.normalize().scale(spd).add(0.0D, -0.024D, 0.0D);
+                    this.setDeltaMovement(BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount));
                 }
             }
         }
@@ -281,10 +296,10 @@ public class GuidedMissileEntity extends Projectile {
         Vec3 nozzle = this.position().subtract(dir.scale(0.7D)).add(0.0D, 0.25D, 0.0D);
 
         if (stage == 0) {
-            com.example.modern_warfare_core.combat.CombatVfx.clientMissileTrail(
+            CombatVfx.clientMissileTrail(
                     nozzle.x, nozzle.y, nozzle.z, vel.x, vel.y, vel.z, 0.65F, false, false, false);
         } else {
-            com.example.modern_warfare_core.combat.CombatVfx.clientMissileTrail(
+            CombatVfx.clientMissileTrail(
                     nozzle.x, nozzle.y, nozzle.z, vel.x, vel.y, vel.z, 0.88F, false, true, false);
             if (!lowPower || (this.tickCount & 1) == 0) {
                 this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, nozzle.x, nozzle.y, nozzle.z,
@@ -295,6 +310,7 @@ public class GuidedMissileEntity extends Projectile {
                         -dir.x * 0.04D, -dir.y * 0.04D, -dir.z * 0.04D);
             }
         }
+        BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 0.72D, dir);
     }
 
     @Override
@@ -318,33 +334,18 @@ public class GuidedMissileEntity extends Projectile {
     }
 
     private void explode(@Nullable Entity directHit) {
-        if (!this.level().isClientSide && !this.isRemoved()) {
+        if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
             DamageSource dmgSrc = this.damageSources().explosion(this, this.getOwner());
             if (directHit instanceof EnderDragon dragon) {
                 dragon.hurt(dragon.head, dmgSrc, 56.0F);
             } else if (directHit instanceof EnderDragonPart part) {
                 part.hurt(dmgSrc, 56.0F);
             } else if (directHit != null) {
-                directHit.hurt(dmgSrc, 38.0F);
+                directHit.hurt(dmgSrc, 24.0F);
+                directHit.invulnerableTime = 0;
             }
-            AABB splash = this.getBoundingBox().inflate(5.2D);
-            for (LivingEntity living : this.level().getEntitiesOfClass(LivingEntity.class, splash)) {
-                if (living != directHit && living.isAlive()) {
-                    double d = living.distanceTo(this);
-                    if (Double.isFinite(d) && d < 5.2D) {
-                        float dmg = Math.max(1.0F, (float) (22.0D * (1.0D - d / 5.6D)));
-                        if (living instanceof EnderDragon dragon) {
-                            dragon.hurt(dragon.head, dmgSrc, dmg);
-                        } else {
-                            living.hurt(dmgSrc, dmg);
-                        }
-                    }
-                }
-            }
-            if (this.level() instanceof ServerLevel sl) {
-                CombatVfx.spawnWarheadDetonation(sl, this.getX(), this.getY(), this.getZ(), 4.8F, false, this.isInWater());
-            }
-            this.level().explode(this, this.getX(), this.getY(), this.getZ(), 4.8F, Level.ExplosionInteraction.TNT);
+            WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                    WarheadType.SHAPED_CHARGE, 4.8F, 36.0F, this.getDeltaMovement());
             this.discard();
         }
     }
@@ -354,6 +355,7 @@ public class GuidedMissileEntity extends Projectile {
         super.addAdditionalSaveData(tag);
         tag.putBoolean("TopAttack", isTopAttack());
         tag.putInt("Stage", getStage());
+        tag.putInt("DamageFlags", getDamageFlags());
         tag.putFloat("Health", this.health);
         tag.putDouble("LaunchY", this.launchY);
         UUID ownerId = getSyncedOwnerUUID();
@@ -376,6 +378,9 @@ public class GuidedMissileEntity extends Projectile {
         this.entityData.set(DATA_TOP_ATTACK, tag.getBoolean("TopAttack"));
         if (tag.contains("Stage")) {
             this.entityData.set(DATA_STAGE, Mth.clamp(tag.getInt("Stage"), 0, 2));
+        }
+        if (tag.contains("DamageFlags")) {
+            this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         }
         if (tag.contains("Health")) {
             this.health = Math.max(0.5F, tag.getFloat("Health"));

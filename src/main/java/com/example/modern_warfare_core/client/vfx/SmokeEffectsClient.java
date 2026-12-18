@@ -143,6 +143,15 @@ public final class SmokeEffectsClient {
                     0.95F, 0.0068F, 0.45F, 6
             );
         }
+        if ((damageFlags & (16 | 32)) != 0 && (tickCount % 3 == 0)) { // FLAG_CONTROL_LOSS | FLAG_SEEKER_BLIND
+            VolumetricSmokeEngine.spawnPuff(
+                    bx, by + 0.08D, bz,
+                    -hx * 0.03D + (rng.nextDouble() - 0.5D) * 0.025D, 0.016D, -hz * 0.03D + (rng.nextDouble() - 0.5D) * 0.025D,
+                    0.20F, 0.92F, 24, 0.40F,
+                    0.55F, 0.62F, 0.70F,
+                    0.94F, 0.0030F, 0.36F, 2
+            );
+        }
     }
 
     /** Crisp vapor wake behind artillery shells. */

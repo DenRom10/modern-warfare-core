@@ -110,18 +110,15 @@ public class FlakTurretModel extends Model {
     }
 
     public void configurePose(float pitchDegrees, float radarYawDegrees, float recoilZ, boolean leftNext) {
-        // Pitch negative tilts barrels upward toward aerial threats
-        this.gunMount.xRot = (float) Math.toRadians(pitchDegrees);
-        this.radarDish.yRot = (float) Math.toRadians(radarYawDegrees);
+        configurePose(pitchDegrees, radarYawDegrees, leftNext ? recoilZ : 0.0F, leftNext ? 0.0F : recoilZ);
+    }
 
-        // Alternating barrel recoil animation
-        if (leftNext) {
-            this.leftBarrel.z = recoilZ * 1.5F;
-            this.rightBarrel.z = 0.0F;
-        } else {
-            this.rightBarrel.z = recoilZ * 1.5F;
-            this.leftBarrel.z = 0.0F;
-        }
+    public void configurePose(float pitchDegrees, float radarYawDegrees, float leftRec, float rightRec) {
+        // Pitch negative tilts barrels upward toward aerial threats
+        this.gunMount.xRot = (float) Math.toRadians(pitchDegrees - Math.max(leftRec, rightRec) * 1.4F);
+        this.radarDish.yRot = (float) Math.toRadians(radarYawDegrees);
+        this.leftBarrel.z = leftRec * 1.7F;
+        this.rightBarrel.z = rightRec * 1.7F;
     }
 
     @Override

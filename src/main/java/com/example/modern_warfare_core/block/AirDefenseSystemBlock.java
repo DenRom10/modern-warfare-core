@@ -78,11 +78,26 @@ public class AirDefenseSystemBlock extends BaseEntityBlock {
     @Override
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (!level.isClientSide && placer instanceof Player player) {
-            if (level.getBlockEntity(pos) instanceof AirDefenseSystemBlockEntity be) {
+        if (!level.isClientSide && placer instanceof Player player
+                && level.getBlockEntity(pos) instanceof AirDefenseSystemBlockEntity be) {
+            boolean packed = stack.hasTag() && stack.getTag().contains("BlockEntityTag");
+            if (!packed || be.getOwnerUUID() == null) {
                 be.setOwnerUUID(player.getUUID());
             }
         }
+    }
+
+    @Override
+    public boolean hasAnalogOutputSignal(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof AirDefenseSystemBlockEntity be) {
+            return be.getComparatorSignal();
+        }
+        return 0;
     }
 
     @Override

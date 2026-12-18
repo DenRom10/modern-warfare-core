@@ -29,6 +29,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -79,7 +80,11 @@ public class CruiseMissileEntity extends Projectile {
 
     @Nullable
     private Vec3 finalTargetPosition;
+    @Nullable
+    private Vec3 rawTargetPosition;
     private boolean gpsDriftApplied = false;
+    private boolean dsmacApplied = false;
+    private boolean terrainMasked = false;
     private double launchY;
     private float health;
     private boolean airLaunched = false;
@@ -109,7 +114,7 @@ public class CruiseMissileEntity extends Projectile {
     protected CruiseMissileEntity(EntityType<? extends CruiseMissileEntity> type, Level level,
                                   @Nullable Entity shooter, Vec3 spawnPos, Vec3 targetPosition) {
         this(type, level);
-        initMissile(shooter, spawnPos, targetPosition, new Vec3(0.0D, 0.85D, 0.0D));
+        initMissile(shooter, spawnPos, targetPosition, new Vec3(0.0D, 0.34D, 0.0D));
     }
 
     protected void initMissile(@Nullable Entity shooter, Vec3 spawnPos, Vec3 targetPosition, Vec3 initialBoost) {
@@ -118,9 +123,10 @@ public class CruiseMissileEntity extends Projectile {
             this.entityData.set(DATA_OWNER_UUID, Optional.of(shooter.getUUID()));
         }
         this.finalTargetPosition = targetPosition;
+        this.rawTargetPosition = targetPosition;
         this.launchY = spawnPos.y;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
-        this.setDeltaMovement(initialBoost.lengthSqr() > 1.0E-4D ? initialBoost : new Vec3(0.0D, 0.85D, 0.0D));
+        this.setDeltaMovement(initialBoost.lengthSqr() > 1.0E-4D ? initialBoost : new Vec3(0.0D, 0.34D, 0.0D));
         AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
     }
 
@@ -185,6 +191,10 @@ public class CruiseMissileEntity extends Projectile {
         return getSpec().pulsejet();
     }
 
+    public boolean isTerrainMasked() {
+        return this.terrainMasked;
+    }
+
     @Override
     public boolean isPickable() {
         return true;
@@ -198,7 +208,8 @@ public class CruiseMissileEntity extends Projectile {
         this.health -= amount;
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.75F, 1.35F);
-        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, null, this.getDeltaMovement());
+        Vec3 impactPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, impactPos, this.getDeltaMovement());
         addDamageFlag(eval.newFlags());
 
         if (eval.immediateAirburst()) {
@@ -210,7 +221,7 @@ public class CruiseMissileEntity extends Projectile {
         if (this.health <= 0.0F) {
             BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (this.level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 3, 0.3D, 0.3D, 0.3D, 0.0D);
+                com.example.modern_warfare_core.combat.CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ());
             }
             this.discard();
         } else {
@@ -326,6 +337,12 @@ public class CruiseMissileEntity extends Projectile {
             double dz = activeTarget.z - current.z;
             double horizDist = Math.sqrt(dx * dx + dz * dz);
 
+            // Track sea-skimming / nap-of-the-earth terrain masking state
+            if (this.level() instanceof ServerLevel sl) {
+                int surfY = sl.getHeight(Heightmap.Types.MOTION_BLOCKING, this.blockPosition().getX(), this.blockPosition().getZ());
+                this.terrainMasked = (current.y - surfY) <= 14.5D;
+            }
+
             // Apply enemy EW GPS drift scaled by the missile's INS/TERCOM resistance
             if (!followingWaypoint && !this.gpsDriftApplied && horizDist < 80.0D && this.level() instanceof ServerLevel sl) {
                 Vec3 rawDrifted = ElectronicWarfareManager.applyGpsJamming(sl, activeTarget, getSyncedOwnerUUID());
@@ -335,6 +352,22 @@ public class CruiseMissileEntity extends Projectile {
                 dz = activeTarget.z - current.z;
                 horizDist = Math.sqrt(dx * dx + dz * dz);
                 this.gpsDriftApplied = true;
+            }
+
+            // Optical DSMAC terminal correction overrides GPS EW drift when camera is intact & air is clear
+            if (!followingWaypoint && !this.dsmacApplied && !spec.pulsejet()
+                    && horizDist <= 70.0D && this.rawTargetPosition != null
+                    && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
+                    && this.level() instanceof ServerLevel sl && !sl.isThundering()) {
+                if (!ThermalSmokeCloudEntity.isPointObscured(sl, this.rawTargetPosition)
+                        && !ThermalSmokeCloudEntity.isLineObscured(sl, current, this.rawTargetPosition)) {
+                    this.finalTargetPosition = this.rawTargetPosition;
+                    activeTarget = this.finalTargetPosition;
+                    dx = activeTarget.x - current.x;
+                    dz = activeTarget.z - current.z;
+                    horizDist = Math.sqrt(dx * dx + dz * dz);
+                    this.dsmacApplied = true;
+                }
             }
 
             double triggerDistSq = (this.warheadType == WarheadType.CLUSTER) ? 576.0D : 4.8D;
@@ -349,11 +382,11 @@ public class CruiseMissileEntity extends Projectile {
             double maxAlt = this.level().getMaxBuildHeight() - 10.0D;
             Vec3 hDir = horizDist > 0.1D ? new Vec3(dx / horizDist, 0.0D, dz / horizDist) : new Vec3(0.0D, 0.0D, 1.0D);
 
-            if (!this.airLaunched && this.tickCount < 13 && (followingWaypoint || horizDist > 26.0D)) {
+            if (!this.airLaunched && this.tickCount < 16 && (followingWaypoint || horizDist > 26.0D)) {
                 // Phase 0: Smooth booster ejection & gradual pitch-over
                 this.entityData.set(DATA_PHASE, 0);
                 aimPoint = current.add(hDir.scale(14.0D)).add(0.0D, 16.0D, 0.0D);
-                desiredSpeed = Math.max(1.08D, spec.cruiseSpeed() * 0.84D);
+                desiredSpeed = spec.cruiseSpeed();
                 maxTurnRad = 0.16D;
             } else if (followingWaypoint || horizDist > 42.0D) {
                 // Phase 1: 3-point TERCOM terrain-following nap-of-the-earth cruise
@@ -376,16 +409,19 @@ public class CruiseMissileEntity extends Projectile {
             } else {
                 // Phase 2: Steep terminal kinetic dive onto final target
                 this.entityData.set(DATA_PHASE, 2);
-                aimPoint = activeTarget;
+                aimPoint = hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
+                        ? activeTarget.add(Math.sin(this.getId() * 1.5D) * 4.0D, 0.0D, Math.cos(this.getId() * 1.8D) * 4.0D)
+                        : activeTarget;
                 desiredSpeed = spec.diveSpeed();
                 maxTurnRad = 0.28D;
             }
 
+            double throttleScale = AeroFlightSolver.computeBoosterThrottle(this.tickCount, this.airLaunched ? 3 : 0, 22);
             Vec3 nextVel = AeroFlightSolver.stepFixedWingSmooth(
                     this.turnState, this.level(), current, this.getDeltaMovement(), aimPoint,
-                    desiredSpeed, spec.supersonic() ? 0.20D : 0.165D,
+                    desiredSpeed, (spec.supersonic() ? 0.19D : 0.155D) * throttleScale,
                     spec.supersonic() ? 0.011D : 0.015D, 0.94D, 0.036D, maxTurnRad, spec.windFactor(),
-                    getPhase() == 2 ? 0.30D : 0.19D);
+                    getPhase() == 2 ? 0.30D : 0.19D, 0.24D);
             nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
             this.setDeltaMovement(nextVel);
 
@@ -510,6 +546,7 @@ public class CruiseMissileEntity extends Projectile {
         tag.putInt("Phase", getPhase());
         tag.putInt("DamageFlags", getDamageFlags());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
+        tag.putBoolean("DsmacApplied", this.dsmacApplied);
         tag.putBoolean("WarheadExplicit", this.warheadExplicitlySet);
         UUID ownerId = getSyncedOwnerUUID();
         if (ownerId != null) {
@@ -519,6 +556,11 @@ public class CruiseMissileEntity extends Projectile {
             tag.putDouble("TargetX", this.finalTargetPosition.x);
             tag.putDouble("TargetY", this.finalTargetPosition.y);
             tag.putDouble("TargetZ", this.finalTargetPosition.z);
+        }
+        if (this.rawTargetPosition != null) {
+            tag.putDouble("RawTargetX", this.rawTargetPosition.x);
+            tag.putDouble("RawTargetY", this.rawTargetPosition.y);
+            tag.putDouble("RawTargetZ", this.rawTargetPosition.z);
         }
         tag.putInt("RouteIndex", this.routeIndex);
         tag.putString("WarheadType", this.warheadType.name());
@@ -543,12 +585,18 @@ public class CruiseMissileEntity extends Projectile {
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
+        this.dsmacApplied = tag.getBoolean("DsmacApplied");
         this.warheadExplicitlySet = tag.getBoolean("WarheadExplicit");
         if (tag.hasUUID("SyncedOwnerUUID")) {
             this.entityData.set(DATA_OWNER_UUID, Optional.of(tag.getUUID("SyncedOwnerUUID")));
         }
         if (tag.contains("TargetX")) {
             this.finalTargetPosition = new Vec3(tag.getDouble("TargetX"), tag.getDouble("TargetY"), tag.getDouble("TargetZ"));
+        }
+        if (tag.contains("RawTargetX")) {
+            this.rawTargetPosition = new Vec3(tag.getDouble("RawTargetX"), tag.getDouble("RawTargetY"), tag.getDouble("RawTargetZ"));
+        } else {
+            this.rawTargetPosition = this.finalTargetPosition;
         }
         this.routeIndex = tag.getInt("RouteIndex");
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), getSpec().defaultWarhead());

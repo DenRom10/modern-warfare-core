@@ -6,6 +6,7 @@ import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.example.modern_warfare_core.entity.RelayDroneEntity;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -34,18 +35,26 @@ public class RelayDroneRenderer extends EntityRenderer<RelayDroneEntity> {
     public void render(RelayDroneEntity entity, float entityYaw, float partialTicks,
                        PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
         poseStack.pushPose();
-        poseStack.translate(0.0D, 0.28D, 0.0D);
-        float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float ageInTicks = entity.tickCount + partialTicks;
+        double hoverBob = Math.sin(ageInTicks * 0.14D) * 0.045D;
+        poseStack.translate(0.0D, 0.28D + hoverBob, 0.0D);
+
+        float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
+        float speedNorm = (float) Mth.clamp(entity.getDeltaMovement().horizontalDistance() / 0.45D, 0.0D, 1.2D);
+        float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
+        float bankRoll = AeroFlightSolver.getSmoothedBankRoll(entity.getId(), Mth.clamp(-yawDelta * 3.0F, -22.0F, 22.0F), 0.12F);
+        float fwdTilt = AeroFlightSolver.getSmoothedPitchAngle(entity.getId(), speedNorm * 11.0F + Mth.cos(ageInTicks * 0.11F) * 1.8F, 0.12F);
 
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            poseStack.mulPose(Axis.XP.rotationDegrees(-fwdTilt));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(-bankRoll));
             int overlay = OverlayTexture.NO_OVERLAY;
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
             ObjRenderHelper.renderGroup(mesh, "body", poseStack, solid, packedLight, overlay);
 
-            float spin = ageInTicks * 95.0F;
+            float spin = ageInTicks * (90.0F + speedNorm * 42.0F);
             String[] rotors = {"rotor_fl", "rotor_fr", "rotor_bl", "rotor_br"};
             float[] dirs = {1.0F, -1.0F, -1.0F, 1.0F};
             for (int i = 0; i < 4; i++) {
@@ -60,6 +69,8 @@ public class RelayDroneRenderer extends EntityRenderer<RelayDroneEntity> {
                     overlay, 0.20F, flash ? 0.92F : 0.45F, 1.0F);
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
+            poseStack.mulPose(Axis.XP.rotationDegrees(fwdTilt));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(bankRoll));
             poseStack.scale(1.15F, -1.15F, 1.15F);
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
             this.model.renderToBuffer(poseStack, buffer.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)),

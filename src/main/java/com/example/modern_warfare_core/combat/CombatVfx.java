@@ -173,7 +173,7 @@ public final class CombatVfx {
                 double dSq = player.distanceToSqr(x, y, z);
                 if (dSq >= minSq && dSq <= maxSq) {
                     double dist = Math.sqrt(dSq);
-                    float vol = (float) Mth.clamp((1.0D - dist / maxDist) * 1.35D, 0.12D, 1.1F);
+                    float vol = (float) Mth.clamp((1.0D - dist / maxDist) * 1.35D, 0.12D, 1.1D);
                     Vec3 toBlast = new Vec3(x - player.getX(), y - player.getY(), z - player.getZ()).normalize();
                     double sx = player.getX() + toBlast.x * 12.0D;
                     double sy = player.getY() + toBlast.y * 6.0D;
@@ -337,15 +337,22 @@ public final class CombatVfx {
 
     /** Mid-air intercept fireball when SAM / MANPADS destroys an inbound threat. */
     public static void spawnAirIntercept(ServerLevel level, double x, double y, double z) {
+        spawnAirIntercept(level, x, y, z, 1.0D);
+    }
+
+    /** Scaled mid-air intercept fireball when SAM / MANPADS / kinetic HTK destroys an inbound threat. */
+    public static void spawnAirIntercept(ServerLevel level, double x, double y, double z, double scale) {
         boolean low = ModConfig.COMMON.lowPowerMode.get();
-        sendLongRange(level, ParticleTypes.FLASH, x, y, z, 2, 0.15D, 0.15D, 0.15D, 0.0D);
-        sendLongRange(level, ParticleTypes.EXPLOSION_EMITTER, x, y, z, 1, 0.2D, 0.2D, 0.2D, 0.0D);
-        sendLongRange(level, FIREBALL_CORE, x, y, z, low ? 6 : 14, 0.45D, 0.45D, 0.45D, 0.08D);
-        sendLongRange(level, FIREBALL_ORANGE, x, y, z, low ? 12 : 28, 1.2D, 1.2D, 1.2D, 0.12D);
-        sendLongRange(level, PLASMA_CYAN, x, y, z, low ? 5 : 12, 0.85D, 0.85D, 0.85D, 0.10D);
-        sendLongRange(level, ParticleTypes.LAVA, x, y, z, low ? 6 : 16, 0.9D, 0.9D, 0.9D, 0.25D);
-        sendSmokeBurst(level, BurstType.AIR_INTERCEPT, x, y, z, 0.0D, 1.0D, 0.0D, 1.15F);
-        level.playSound(null, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, 3.4F, 1.15F);
+        double s = Mth.clamp(scale, 0.5D, 2.5D);
+        float sf = (float) s;
+        sendLongRange(level, ParticleTypes.FLASH, x, y, z, Math.max(1, (int) Math.round(2 * s)), 0.15D * s, 0.15D * s, 0.15D * s, 0.0D);
+        sendLongRange(level, ParticleTypes.EXPLOSION_EMITTER, x, y, z, 1, 0.2D * s, 0.2D * s, 0.2D * s, 0.0D);
+        sendLongRange(level, FIREBALL_CORE, x, y, z, Math.max(4, (int) Math.round((low ? 6 : 14) * s)), 0.45D * s, 0.45D * s, 0.45D * s, 0.08D * s);
+        sendLongRange(level, FIREBALL_ORANGE, x, y, z, Math.max(8, (int) Math.round((low ? 12 : 28) * s)), 1.2D * s, 1.2D * s, 1.2D * s, 0.12D * s);
+        sendLongRange(level, PLASMA_CYAN, x, y, z, Math.max(4, (int) Math.round((low ? 5 : 12) * s)), 0.85D * s, 0.85D * s, 0.85D * s, 0.10D * s);
+        sendLongRange(level, ParticleTypes.LAVA, x, y, z, Math.max(4, (int) Math.round((low ? 6 : 16) * s)), 0.9D * s, 0.9D * s, 0.9D * s, 0.25D);
+        sendSmokeBurst(level, BurstType.AIR_INTERCEPT, x, y, z, 0.0D, 1.0D, 0.0D, Mth.clamp(1.15F * sf, 0.7F, 2.6F));
+        level.playSound(null, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, Mth.clamp(3.4F * (0.75F + 0.25F * sf), 2.4F, 4.8F), 1.15F);
         spawnFallingAirframeDebris(level, new Vec3(x, y, z), Vec3.ZERO);
     }
 

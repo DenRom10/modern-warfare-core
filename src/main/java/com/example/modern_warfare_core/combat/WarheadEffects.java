@@ -2,10 +2,13 @@ package com.example.modern_warfare_core.combat;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.entity.ClusterBombletEntity;
+import com.example.modern_warfare_core.entity.HarmMissileEntity;
+import com.example.modern_warfare_core.entity.HaropDroneEntity;
 import com.example.modern_warfare_core.entity.ThermalSmokeCloudEntity;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.physics.BallisticsOverpressure;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
@@ -14,6 +17,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -105,6 +109,7 @@ public final class WarheadEffects {
                 x + damageRadius, y + damageRadius, z + damageRadius);
 
         boolean wrapsCorners = (type == WarheadType.THERMOBARIC);
+        DamageSource strikeSource = ModDamageTypes.resolveForDetonation(level, source, owner, type);
 
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, area)) {
             if (!target.isAlive()) continue;
@@ -118,7 +123,7 @@ public final class WarheadEffects {
             float damage = Math.max(1.5F, (float) (maxDamage * falloff * coverFactor));
 
             if (type == WarheadType.SMOKE_SCREEN) {
-                target.hurt(level.damageSources().explosion(source, owner), Math.min(3.0F, damage));
+                target.hurt(strikeSource, Math.min(3.0F, damage));
                 target.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 220, 0, false, false));
                 target.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 240, 1, false, false));
                 target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 180, 1, false, false));
@@ -129,14 +134,14 @@ public final class WarheadEffects {
                 // Shaped charge jet partially bypasses heavy armor & cover along core
                 float jetFactor = (float) Math.max(0.55D, coverFactor);
                 float apDamage = Math.max(2.0F, (float) (maxDamage * falloff * jetFactor));
-                target.hurt(level.damageSources().explosion(source, owner), apDamage * 0.65F);
+                target.hurt(strikeSource, apDamage * 0.65F);
                 if (target.isAlive()) {
                     target.invulnerableTime = 0;
                     target.hurt(level.damageSources().magic(), apDamage * 0.45F);
                 }
                 BallisticsOverpressure.applyBlastImpulse(target, origin, damageRadius, 0.95D * kineticMult, jetFactor);
             } else {
-                target.hurt(level.damageSources().explosion(source, owner), damage);
+                target.hurt(strikeSource, damage);
                 if (type == WarheadType.THERMOBARIC) {
                     double impulseStrength = (enclosedSpace ? 2.25D : 1.45D) * Math.min(1.4D, kineticMult);
                     BallisticsOverpressure.applyBlastImpulse(target, origin, damageRadius, impulseStrength, coverFactor);
@@ -324,8 +329,21 @@ public final class WarheadEffects {
         if (type != WarheadType.SMOKE_SCREEN) {
             CombatVfx.spawnWarheadDetonation(level, x, y, z, finalBlast, type == WarheadType.THERMOBARIC, underwater);
             BallisticsOverpressure.shatterFragileBlocks(level, owner, origin, finalBlast);
+
+            UUID attackerOwner = owner != null ? owner.getUUID()
+                    : (source != null ? TargetClassifier.getOwnerUUID(source) : null);
+            if (source instanceof HarmMissileEntity) {
+                BallisticHitEngine.applyRadiationDisruption(level, origin, 18.0D, attackerOwner, 340);
+            } else if (source instanceof HaropDroneEntity) {
+                BallisticHitEngine.applyRadiationDisruption(level, origin, 15.0D, attackerOwner, 280);
+            } else if (type == WarheadType.THERMOBARIC || type.armorPiercing) {
+                BallisticHitEngine.applyRadiationDisruption(level, origin, 8.5D, attackerOwner, 100);
+            }
         }
 
-        level.explode(source, x, y, z, finalBlast, interaction);
+        level.explode(source, strikeSource, null, x, y, z, finalBlast, false, interaction);
+        if (type != WarheadType.SMOKE_SCREEN) {
+            BallisticsOverpressure.fractureReinforcedConcrete(level, owner, origin, finalBlast, type.armorPiercing);
+        }
     }
 }

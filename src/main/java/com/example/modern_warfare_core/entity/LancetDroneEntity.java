@@ -3,6 +3,8 @@ package com.example.modern_warfare_core.entity;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AntiDroneNetBlock;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
@@ -61,6 +63,8 @@ public class LancetDroneEntity extends Projectile {
             SynchedEntityData.defineId(LancetDroneEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Optional<UUID>> DATA_OWNER_UUID =
             SynchedEntityData.defineId(LancetDroneEntity.class, EntityDataSerializers.OPTIONAL_UUID);
+    private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(LancetDroneEntity.class, EntityDataSerializers.INT);
 
     @Nullable
     private Vec3 finalTargetPos;
@@ -131,10 +135,23 @@ public class LancetDroneEntity extends Projectile {
         this.lockedTargetId = null;
     }
 
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
+    public void addDamageFlag(int flag) {
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | flag);
+    }
+
+    public boolean hasDamageFlag(int flag) {
+        return (getDamageFlags() & flag) != 0;
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_PHASE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
     }
 
     @Override
@@ -156,12 +173,28 @@ public class LancetDroneEntity extends Projectile {
         this.health -= amount;
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.55F, 1.45F);
+
+        Vec3 hitPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, hitPos, this.getDeltaMovement());
+        addDamageFlag(eval.newFlags());
+        if ((eval.newFlags() & BallisticHitEngine.FLAG_SEEKER_BLIND) != 0) {
+            this.lockedTargetId = null;
+        }
+
+        if (eval.immediateAirburst()) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            explode();
+            return true;
+        }
+
         if (this.health <= 0.0F) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (this.level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 1, 0.2D, 0.2D, 0.2D, 0.0D);
-                sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 8, 0.25D, 0.25D, 0.25D, 0.04D);
+                CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), 1.15D);
             }
             this.discard();
+        } else {
+            BallisticHitEngine.notifyAttacker(source, eval, this, false);
         }
         return true;
     }
@@ -246,9 +279,10 @@ public class LancetDroneEntity extends Projectile {
                 this.gpsDriftApplied = true;
             }
 
-            // Autonomous optical hunter-killer lock inside target sector
+            // Autonomous optical hunter-killer lock inside target sector (disabled if electro-optical seeker was blinded)
             LivingEntity lockedEntity = null;
-            if (!followingWaypoint && this.tickCount >= 14 && horizDist < SEEKER_ACTIVATION_RANGE) {
+            if (!followingWaypoint && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
+                    && this.tickCount >= 14 && horizDist < SEEKER_ACTIVATION_RANGE) {
                 lockedEntity = resolveLockedTarget(sl, activeTarget);
                 if (lockedEntity != null) {
                     activeTarget = lockedEntity.position().add(0.0D, lockedEntity.getBbHeight() * 0.45D, 0.0D);
@@ -298,6 +332,7 @@ public class LancetDroneEntity extends Projectile {
             if (this.externalJamTicks > 0) {
                 nextVel = nextVel.scale(0.88D).add(0.0D, -0.015D, 0.0D);
             }
+            nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
             this.setDeltaMovement(nextVel);
         }
 
@@ -358,10 +393,12 @@ public class LancetDroneEntity extends Projectile {
 
     private void spawnClientEffects() {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
+        Vec3 heading = this.getDeltaMovement().lengthSqr() > 1.0E-5D
+                ? this.getDeltaMovement().normalize()
+                : new Vec3(0.0D, 0.0D, 1.0D);
+        BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 0.55D, heading);
         if (this.tickCount % (lowPower ? 6 : 3) != 0) return;
-        Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-5D
-                ? this.getDeltaMovement().normalize().scale(-0.65D)
-                : Vec3.ZERO;
+        Vec3 back = heading.scale(-0.65D);
         this.level().addParticle(getPhase() == 2 ? ParticleTypes.CRIT : ParticleTypes.SMOKE,
                 this.getX() + back.x, this.getY() + 0.18D + back.y, this.getZ() + back.z,
                 0.0D, 0.0D, 0.0D);
@@ -399,7 +436,7 @@ public class LancetDroneEntity extends Projectile {
         if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
             float baseRadius = ModConfig.COMMON.lancetBlastRadius.get().floatValue();
             WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
-                    this.warheadType, baseRadius, 36.0F);
+                    this.warheadType, baseRadius, 36.0F, this.getDeltaMovement());
             this.discard();
         }
     }
@@ -410,6 +447,7 @@ public class LancetDroneEntity extends Projectile {
         tag.putDouble("LaunchY", this.launchY);
         tag.putFloat("Health", this.health);
         tag.putInt("Phase", getPhase());
+        tag.putInt("DamageFlags", getDamageFlags());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
         tag.putInt("RouteIndex", this.routeIndex);
         tag.putString("WarheadType", this.warheadType.name());
@@ -438,6 +476,7 @@ public class LancetDroneEntity extends Projectile {
         this.launchY = tag.getDouble("LaunchY");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
+        if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
         this.routeIndex = tag.getInt("RouteIndex");
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), WarheadType.SHAPED_CHARGE);

@@ -3,6 +3,7 @@ package com.example.modern_warfare_core.entity;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadItem;
@@ -77,6 +78,8 @@ public class VampireBomberEntity extends Entity {
             SynchedEntityData.defineId(VampireBomberEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<String> DATA_WARHEAD =
             SynchedEntityData.defineId(VampireBomberEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(VampireBomberEntity.class, EntityDataSerializers.INT);
 
     public transient boolean clientControlled = false;
 
@@ -124,6 +127,7 @@ public class VampireBomberEntity extends Entity {
         this.entityData.define(DATA_BANK_ROLL, 0.0F);
         this.entityData.define(DATA_BANK_PITCH, 0.0F);
         this.entityData.define(DATA_WARHEAD, WarheadType.HIGH_EXPLOSIVE.name());
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
     }
 
     @Override
@@ -305,12 +309,15 @@ public class VampireBomberEntity extends Entity {
         }
     }
 
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
     public void destroyByIntercept() {
         if (this.level().isClientSide || this.isRemoved()) return;
         disconnectPilot("message.modern_warfare_core.drone_destroyed");
         if (this.level() instanceof ServerLevel sl) {
-            sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 3, 0.4D, 0.4D, 0.4D, 0.0D);
-            sl.sendParticles(ParticleTypes.LARGE_SMOKE, this.getX(), this.getY(), this.getZ(), 12, 0.4D, 0.4D, 0.4D, 0.06D);
+            CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), 1.4D);
         }
         this.discard();
     }
@@ -369,7 +376,9 @@ public class VampireBomberEntity extends Entity {
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.5F, 1.25F);
 
-        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, null, this.getDeltaMovement());
+        Vec3 hitPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, hitPos, this.getDeltaMovement());
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | eval.newFlags());
         if (eval.immediateAirburst()) {
             BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (this.level() instanceof ServerLevel sl) {
@@ -428,6 +437,10 @@ public class VampireBomberEntity extends Entity {
                 }
                 this.lerpSteps--;
             }
+            Vec3 heading = this.getDeltaMovement().lengthSqr() > 1.0E-4D
+                    ? this.getDeltaMovement().normalize()
+                    : new Vec3(0.0D, 0.0D, 1.0D);
+            BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 0.45D, heading);
             if (isPiloted() && this.tickCount % (ModConfig.COMMON.lowPowerMode.get() ? 8 : 4) == 0) {
                 this.level().addParticle(ParticleTypes.POOF, this.getX(), this.getY() - 0.1D, this.getZ(), 0.0D, -0.05D, 0.0D);
             }

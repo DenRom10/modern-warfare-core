@@ -4,12 +4,15 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
 import com.example.modern_warfare_core.block.HowitzerBlockEntity;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.item.TargetDesignatorItem;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.StartFpvControlPacket;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.world.DroneCameraChunkLoader;
+import com.example.modern_warfare_core.world.LaserDesignationManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.ChatFormatting;
@@ -109,6 +112,8 @@ public class ReconDroneEntity extends Projectile {
             SynchedEntityData.defineId(ReconDroneEntity.class, EntityDataSerializers.FLOAT);
     private static final EntityDataAccessor<Float> DATA_AIRSPEED_MPS =
             SynchedEntityData.defineId(ReconDroneEntity.class, EntityDataSerializers.FLOAT);
+    private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(ReconDroneEntity.class, EntityDataSerializers.INT);
 
     private float health = 14.0F;
     private double orbitAngle = 0.0D;
@@ -286,6 +291,18 @@ public class ReconDroneEntity extends Projectile {
 
     public boolean isManualPilotMode() {
         return this.entityData.get(DATA_MANUAL_MODE);
+    }
+
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
+    public void addDamageFlag(int flag) {
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | flag);
+    }
+
+    public boolean hasDamageFlag(int flag) {
+        return (getDamageFlags() & flag) != 0;
     }
 
     private void syncFlightHeadingFromVelocity() {
@@ -517,6 +534,7 @@ public class ReconDroneEntity extends Projectile {
         this.entityData.set(DATA_LOCKED_SPEED, speedMps);
 
         int syncedLaunchers = broadcastTarget(sl, lockedPos, player);
+        LaserDesignationManager.publishLaserSpot(sl, this, getSyncedOwnerUUID(), lockedEnt, hitPoint, 24);
 
         sl.sendParticles(new DustParticleOptions(new Vector3f(1.0F, 0.15F, 0.15F), 2.0F),
                 hitPoint.x, hitPoint.y + 0.4D, hitPoint.z,
@@ -581,6 +599,7 @@ public class ReconDroneEntity extends Projectile {
         this.entityData.define(DATA_CLIMB_TARGET_Y, 100.0F);
         this.entityData.define(DATA_FLIGHT_YAW, 0.0F);
         this.entityData.define(DATA_AIRSPEED_MPS, 0.0F);
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
     }
 
     @Override
@@ -602,6 +621,7 @@ public class ReconDroneEntity extends Projectile {
                 }
             }
             DroneCameraChunkLoader.releaseByEntity(sl, this.getId());
+            LaserDesignationManager.removeSpotBySource(sl, this.getId());
         }
         this.chunkLoader.release(this);
         super.remove(reason);
@@ -615,8 +635,22 @@ public class ReconDroneEntity extends Projectile {
         this.health -= amount;
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.45F, 1.6F);
-        if (this.health <= 0.0F) {
+        Vec3 hitPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, hitPos, this.getDeltaMovement());
+        addDamageFlag(eval.newFlags());
+        if ((eval.newFlags() & BallisticHitEngine.FLAG_SEEKER_BLIND) != 0) {
+            this.trackedEntityId = null;
+            this.manualGroundLock = null;
+            this.entityData.set(DATA_HAS_LOCK, false);
+            if (this.level() instanceof ServerLevel sl) {
+                LaserDesignationManager.removeSpotBySource(sl, this.getId());
+            }
+        }
+        if (this.health <= 0.0F || eval.immediateAirburst()) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
             this.destroyByIntercept();
+        } else {
+            BallisticHitEngine.notifyAttacker(source, eval, this, false);
         }
         return true;
     }
@@ -629,7 +663,7 @@ public class ReconDroneEntity extends Projectile {
                 sp.displayClientMessage(Component.translatable("message.modern_warfare_core.drone_intercepted")
                         .withStyle(ChatFormatting.RED), true);
             }
-            sl.explode(this, this.getX(), this.getY(), this.getZ(), 1.5F, Level.ExplosionInteraction.NONE);
+            CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), 1.3D);
         }
         this.discard();
     }
@@ -700,6 +734,9 @@ public class ReconDroneEntity extends Projectile {
         int battery = getBattery() - 1;
         this.entityData.set(DATA_BATTERY, Math.max(0, battery));
         if (battery <= 0) {
+            if (this.level() instanceof ServerLevel sl) {
+                LaserDesignationManager.removeSpotBySource(sl, this.getId());
+            }
             // Release pilot camera cleanly when battery runs out
             if (isViewed()) {
                 setViewing(false);
@@ -944,9 +981,23 @@ public class ReconDroneEntity extends Projectile {
             syncFlightHeadingFromVelocity();
         }
 
+        if (getDamageFlags() != BallisticHitEngine.FLAG_NONE) {
+            this.setDeltaMovement(BallisticHitEngine.stepDamagedFlightPhysics(this, this.getDeltaMovement(), getDamageFlags(), this.tickCount));
+        }
+
         if (this.level() instanceof ServerLevel sl) {
-            if (this.tickCount % 15 == 0) {
-                scanMovingTargets(sl);
+            if (hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)) {
+                LaserDesignationManager.removeSpotBySource(sl, this.getId());
+            } else {
+                if (this.tickCount % 15 == 0) {
+                    scanMovingTargets(sl);
+                } else if (this.tickCount % 5 == 0 && this.trackedEntityId != null) {
+                    Entity tracked = sl.getEntity(this.trackedEntityId);
+                    if (tracked instanceof LivingEntity living && living.isAlive()) {
+                        Vec3 spotPos = living.position().add(0.0D, living.getBbHeight() * 0.45D, 0.0D);
+                        LaserDesignationManager.publishLaserSpot(sl, this, getSyncedOwnerUUID(), living, spotPos, 24);
+                    }
+                }
             }
             if (this.tickCount % 30 == 0 && isAutoBroadcast() && hasLockedTarget()) {
                 UUID ownerId = getSyncedOwnerUUID();
@@ -996,6 +1047,8 @@ public class ReconDroneEntity extends Projectile {
                     this.entityData.set(DATA_LOCKED_POS, lp);
                     this.entityData.set(DATA_LOCKED_NAME, name.length() > 24 ? name.substring(0, 24) : name);
                     this.entityData.set(DATA_LOCKED_SPEED, spd);
+                    LaserDesignationManager.publishLaserSpot(sl, this, ownerId, living,
+                            living.position().add(0.0D, living.getBbHeight() * 0.45D, 0.0D), 24);
                     return;
                 }
             }
@@ -1012,6 +1065,7 @@ public class ReconDroneEntity extends Projectile {
                 this.entityData.set(DATA_LOCKED_POS, this.manualGroundLock);
                 this.entityData.set(DATA_LOCKED_NAME, "LASER PT");
                 this.entityData.set(DATA_LOCKED_SPEED, 0.0F);
+                LaserDesignationManager.publishLaserSpot(sl, this, ownerId, null, pt, 24);
                 return;
             }
             // Smoke screen broke the manual laser lock!
@@ -1029,6 +1083,7 @@ public class ReconDroneEntity extends Projectile {
             this.entityData.set(DATA_HAS_LOCK, false);
             this.entityData.set(DATA_LOCKED_NAME, "");
             this.entityData.set(DATA_LOCKED_SPEED, 0.0F);
+            LaserDesignationManager.removeSpotBySource(sl, this.getId());
             return;
         }
 
@@ -1049,6 +1104,8 @@ public class ReconDroneEntity extends Projectile {
             this.entityData.set(DATA_LOCKED_POS, best.blockPosition().immutable());
             this.entityData.set(DATA_LOCKED_NAME, name.length() > 24 ? name.substring(0, 24) : name);
             this.entityData.set(DATA_LOCKED_SPEED, (float) (best.getDeltaMovement().horizontalDistance() * 20.0D));
+            LaserDesignationManager.publishLaserSpot(sl, this, ownerId, best,
+                    best.position().add(0.0D, best.getBbHeight() * 0.45D, 0.0D), 24);
         }
     }
 
@@ -1132,11 +1189,13 @@ public class ReconDroneEntity extends Projectile {
 
     private void spawnClientEffects() {
         if (this.clientViewed) return;
+        Vec3 heading = this.getDeltaMovement().lengthSqr() > 1.0E-4D
+                ? this.getDeltaMovement().normalize()
+                : new Vec3(0.0D, 0.0D, 1.0D);
+        BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 0.7D, heading);
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         if (this.tickCount % (lowPower ? 12 : 6) == 0) {
-            Vec3 back = this.getDeltaMovement().lengthSqr() > 1.0E-4D
-                    ? this.getDeltaMovement().normalize().scale(-0.8D)
-                    : Vec3.ZERO;
+            Vec3 back = heading.scale(-0.8D);
             this.level().addParticle(ParticleTypes.ELECTRIC_SPARK,
                     this.getX() + back.x, this.getY() + 0.15D + back.y, this.getZ() + back.z,
                     0.0D, 0.01D, 0.0D);
@@ -1157,6 +1216,7 @@ public class ReconDroneEntity extends Projectile {
         tag.putFloat("ClimbTargetY", getClimbTargetY());
         tag.putInt("ClimbTicks", this.climbTicks);
         tag.putFloat("FlightYaw", this.flightYaw);
+        tag.putInt("DamageFlags", getDamageFlags());
         tag.putBoolean("GroundedDepleted", this.groundedDepleted);
         BlockPos c = getOrbitCenter();
         tag.putInt("CenterX", c.getX());
@@ -1177,6 +1237,7 @@ public class ReconDroneEntity extends Projectile {
         if (tag.contains("Climbing")) this.entityData.set(DATA_CLIMBING, tag.getBoolean("Climbing"));
         if (tag.contains("ClimbTargetY")) this.entityData.set(DATA_CLIMB_TARGET_Y, tag.getFloat("ClimbTargetY"));
         if (tag.contains("ClimbTicks")) this.climbTicks = tag.getInt("ClimbTicks");
+        if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         if (tag.contains("FlightYaw")) {
             this.flightYaw = tag.getFloat("FlightYaw");
             this.entityData.set(DATA_FLIGHT_YAW, this.flightYaw);

@@ -1,8 +1,10 @@
 package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.LaserDesignationManager;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -49,6 +51,15 @@ public class BayraktarDroneEntity extends AbstractOwaDroneEntity {
 
     @Override
     protected void onServerTickExtra(ServerLevel level) {
+        if (this.finalTargetPos != null && this.routeIndex >= this.routePoints.size()
+                && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND) && this.tickCount % 5 == 0) {
+            double hDist = Math.hypot(this.finalTargetPos.x - this.getX(), this.finalTargetPos.z - this.getZ());
+            if (hDist <= 95.0D) {
+                LaserDesignationManager.publishLaserSpot(level, this, getSyncedOwnerUUID(), null, this.finalTargetPos, 18);
+            }
+        } else if (hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)) {
+            LaserDesignationManager.removeSpotBySource(level, this.getId());
+        }
         if (this.dropCooldown > 0) {
             this.dropCooldown--;
             return;
@@ -91,6 +102,14 @@ public class BayraktarDroneEntity extends AbstractOwaDroneEntity {
             this.mamRemaining--;
             this.dropCooldown = 14;
         }
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel sl) {
+            LaserDesignationManager.removeSpotBySource(sl, this.getId());
+        }
+        super.remove(reason);
     }
 
     @Override

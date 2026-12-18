@@ -221,6 +221,8 @@ public class ModernWarfareCore {
             () -> new RelayDroneItem(new Item.Properties().stacksTo(4)));
     public static final RegistryObject<Item> REPAIR_KIT_ITEM = ITEMS.register("repair_kit",
             () -> new RepairKitItem(new Item.Properties().durability(64)));
+    public static final RegistryObject<Item> PACKAGING_WRENCH_ITEM = ITEMS.register("packaging_wrench",
+            () -> new PackagingWrenchItem(new Item.Properties().durability(64)));
 
     private static Item tooltipItem(int maxStack, String descKey, ChatFormatting color) {
         return new Item(new Item.Properties().stacksTo(maxStack)) {
@@ -359,6 +361,12 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> REINFORCED_CONCRETE_ITEM = ITEMS.register("reinforced_concrete",
             () -> new BlockItem(REINFORCED_CONCRETE_BLOCK.get(), new Item.Properties()));
 
+    public static final RegistryObject<Block> DAMAGED_REINFORCED_CONCRETE_BLOCK = BLOCKS.register("damaged_reinforced_concrete",
+            () -> new Block(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.STONE).strength(8.0F, 18.0F).requiresCorrectToolForDrops().sound(SoundType.STONE)));
+    public static final RegistryObject<Item> DAMAGED_REINFORCED_CONCRETE_ITEM = ITEMS.register("damaged_reinforced_concrete",
+            () -> new BlockItem(DAMAGED_REINFORCED_CONCRETE_BLOCK.get(), new Item.Properties()));
+
     public static final RegistryObject<Block> BUNKER_DOOR_BLOCK = BLOCKS.register("bunker_door",
             () -> new BunkerDoorBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.METAL).strength(14.0F, 42.0F).requiresCorrectToolForDrops().sound(SoundType.METAL).noOcclusion()));
@@ -376,6 +384,12 @@ public class ModernWarfareCore {
                     .mapColor(MapColor.METAL).strength(3.0F, 10.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
     public static final RegistryObject<Item> ACOUSTIC_SENSOR_ITEM = ITEMS.register("acoustic_sensor",
             () -> new BlockItem(ACOUSTIC_SENSOR_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> RF_DECOY_BLOCK = BLOCKS.register("rf_decoy",
+            () -> new RfDecoyBlock(BlockBehaviour.Properties.of()
+                    .mapColor(MapColor.METAL).strength(3.5F, 12.0F).sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> RF_DECOY_ITEM = ITEMS.register("rf_decoy",
+            () -> new BlockItem(RF_DECOY_BLOCK.get(), new Item.Properties()));
 
     // Real-World Layered Air Defense Systems (Patriot PAC-3, IRIS-T SLM, Phalanx CIWS, NASAMS-3)
     public static final RegistryObject<Block> PATRIOT_LAUNCHER_BLOCK = BLOCKS.register("patriot_launcher",
@@ -474,6 +488,10 @@ public class ModernWarfareCore {
     public static final RegistryObject<BlockEntityType<AcousticSensorBlockEntity>> ACOUSTIC_SENSOR_BE =
             BLOCK_ENTITIES.register("acoustic_sensor", () ->
                     BlockEntityType.Builder.of(AcousticSensorBlockEntity::new, ACOUSTIC_SENSOR_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<RfDecoyBlockEntity>> RF_DECOY_BE =
+            BLOCK_ENTITIES.register("rf_decoy", () ->
+                    BlockEntityType.Builder.of(RfDecoyBlockEntity::new, RF_DECOY_BLOCK.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity>> PATRIOT_LAUNCHER_BE =
             BLOCK_ENTITIES.register("patriot_launcher", () ->
@@ -779,6 +797,14 @@ public class ModernWarfareCore {
                     .updateInterval(2)
                     .build("relay_drone"));
 
+    public static final RegistryObject<EntityType<ChaffCountermeasureEntity>> CHAFF_COUNTERMEASURE_ENTITY = ENTITIES.register("chaff_countermeasure", () ->
+            EntityType.Builder.<ChaffCountermeasureEntity>of(ChaffCountermeasureEntity::new, MobCategory.MISC)
+                    .sized(0.45F, 0.45F)
+                    .fireImmune()
+                    .clientTrackingRange(24)
+                    .updateInterval(1)
+                    .build("chaff_countermeasure"));
+
     // Creative Mode Tab
     public static final RegistryObject<CreativeModeTab> MODERN_WARFARE_TAB = CREATIVE_MODE_TABS.register("modern_warfare_tab",
             () -> CreativeModeTab.builder()
@@ -854,12 +880,15 @@ public class ModernWarfareCore {
                         output.accept(AIR_RAID_SIREN_ITEM.get());
                         output.accept(ANTI_DRONE_NET_ITEM.get());
                         output.accept(REINFORCED_CONCRETE_ITEM.get());
+                        output.accept(DAMAGED_REINFORCED_CONCRETE_ITEM.get());
                         output.accept(BUNKER_DOOR_ITEM.get());
                         // v7.0.0 additions
                         output.accept(ACOUSTIC_SENSOR_ITEM.get());
+                        output.accept(RF_DECOY_ITEM.get());
                         output.accept(EW_BACKPACK_ITEM.get());
                         output.accept(RELAY_DRONE_ITEM.get());
                         output.accept(REPAIR_KIT_ITEM.get());
+                        output.accept(PACKAGING_WRENCH_ITEM.get());
                         // Real-World Layered Air Defense Systems
                         output.accept(PATRIOT_LAUNCHER_ITEM.get());
                         output.accept(IRIS_T_LAUNCHER_ITEM.get());
@@ -967,9 +996,11 @@ public class ModernWarfareCore {
                 event.accept(REINFORCED_CONCRETE_ITEM.get());
                 event.accept(BUNKER_DOOR_ITEM.get());
                 event.accept(ACOUSTIC_SENSOR_ITEM.get());
+                event.accept(RF_DECOY_ITEM.get());
                 event.accept(EW_BACKPACK_ITEM.get());
                 event.accept(RELAY_DRONE_ITEM.get());
                 event.accept(REPAIR_KIT_ITEM.get());
+                event.accept(PACKAGING_WRENCH_ITEM.get());
                 event.accept(PATRIOT_LAUNCHER_ITEM.get());
                 event.accept(IRIS_T_LAUNCHER_ITEM.get());
                 event.accept(PHALANX_CIWS_ITEM.get());

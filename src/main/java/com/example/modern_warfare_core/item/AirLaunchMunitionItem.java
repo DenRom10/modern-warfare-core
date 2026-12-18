@@ -137,7 +137,7 @@ public class AirLaunchMunitionItem extends Item {
                     if (mission != null) missile.setRoute(mission.route());
                     if (customWarhead != null) missile.setWarheadType(customWarhead);
                     missile.setSyncedOwnerUUID(player.getUUID());
-                    missile.setAirLaunched(approachDir.scale(1.38D).add(0.0D, -0.08D, 0.0D));
+                    missile.setAirLaunched(approachDir.scale(0.54D).add(0.0D, -0.06D, 0.0D));
                     level.addFreshEntity(missile);
                 }
                 case TAURUS -> {
@@ -145,7 +145,7 @@ public class AirLaunchMunitionItem extends Item {
                     if (mission != null) missile.setRoute(mission.route());
                     if (customWarhead != null) missile.setWarheadType(customWarhead);
                     missile.setSyncedOwnerUUID(player.getUUID());
-                    missile.setAirLaunched(approachDir.scale(1.44D).add(0.0D, -0.08D, 0.0D));
+                    missile.setAirLaunched(approachDir.scale(0.56D).add(0.0D, -0.06D, 0.0D));
                     level.addFreshEntity(missile);
                 }
                 case KINZHAL -> {
@@ -158,7 +158,7 @@ public class AirLaunchMunitionItem extends Item {
                     HarmMissileEntity missile = new HarmMissileEntity(level, player, spawnPos, targetPos);
                     if (customWarhead != null) missile.setWarheadType(customWarhead);
                     missile.setSyncedOwnerUUID(player.getUUID());
-                    missile.setAirLaunched(approachDir.scale(2.15D).add(0.0D, -0.10D, 0.0D));
+                    missile.setAirLaunched(approachDir.scale(0.62D).add(0.0D, -0.08D, 0.0D));
                     level.addFreshEntity(missile);
                 }
             }

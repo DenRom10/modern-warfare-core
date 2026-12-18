@@ -65,7 +65,10 @@ public class HowitzerBlockEntity extends BlockEntity {
     private int cooldown = 0;
     private int pendingFireTicks = 0;
     private int recoilTimer = 0;
+    private int shotCounter = 0;
     private boolean wasPowered = false;
+    private boolean suppressDropOnRemove = false;
+    private int lastComparatorSignal = -1;
 
     // Client-side animation state
     public float clientYaw = 0.0F;
@@ -73,6 +76,11 @@ public class HowitzerBlockEntity extends BlockEntity {
     public float clientPitch = 38.0F;
     public float prevClientPitch = 38.0F;
     public float recoil = 0.0F;
+    public float prevRecoil = 0.0F;
+    public float carriageRock = 0.0F;
+    public float prevCarriageRock = 0.0F;
+    private int lastClientShotCounter = 0;
+    private boolean clientShotInit = false;
     private boolean animInit = false;
 
     public HowitzerBlockEntity(BlockPos pos, BlockState state) {
@@ -89,6 +97,7 @@ public class HowitzerBlockEntity extends BlockEntity {
         super.onLoad();
         if (this.level != null && !this.level.isClientSide) {
             TacticalNetworkManager.register(this.level, this.worldPosition, TacticalNetworkManager.NodeType.HOWITZER);
+            notifyComparator();
         }
     }
 
@@ -153,6 +162,24 @@ public class HowitzerBlockEntity extends BlockEntity {
                 || stack.getItem() == ModernWarfareCore.MINE_ARTILLERY_SHELL_ITEM.get();
     }
 
+    public void setSuppressDropOnRemove(boolean suppress) {
+        this.suppressDropOnRemove = suppress;
+    }
+
+    public int getComparatorSignal() {
+        if (this.shellCount <= 0) return 0;
+        return Mth.clamp((int) Math.ceil(this.shellCount * 15.0D / MAX_SHELLS), 1, 15);
+    }
+
+    public void notifyComparator() {
+        if (this.level == null || this.level.isClientSide) return;
+        int signal = getComparatorSignal();
+        if (signal != this.lastComparatorSignal) {
+            this.lastComparatorSignal = signal;
+            this.level.updateNeighbourForOutputSignal(this.worldPosition, getBlockState().getBlock());
+        }
+    }
+
     public boolean tryLoadShell(ItemStack stack) {
         if (this.level == null || this.level.isClientSide || !canAcceptShell(stack)) return false;
         byte code = stack.getItem() == ModernWarfareCore.MINE_ARTILLERY_SHELL_ITEM.get() ? SHELL_MINE : SHELL_STANDARD;
@@ -161,6 +188,7 @@ public class HowitzerBlockEntity extends BlockEntity {
                 this.shellQueue[i] = code;
                 recount();
                 setChanged();
+                notifyComparator();
                 syncToClients();
                 return true;
             }
@@ -265,8 +293,10 @@ public class HowitzerBlockEntity extends BlockEntity {
         com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 20, 0.28D, 0.28D, 0.28D, 0.14D);
 
         this.cooldown = RELOAD_COOLDOWN;
-        this.recoilTimer = 14;
+        this.recoilTimer = 16;
+        this.shotCounter++;
         setChanged();
+        notifyComparator();
         syncToClients();
 
         if (shooter != null) {
@@ -353,7 +383,7 @@ public class HowitzerBlockEntity extends BlockEntity {
     }
 
     public void dropStoredShells() {
-        if (this.level == null || this.level.isClientSide) return;
+        if (this.suppressDropOnRemove || this.level == null || this.level.isClientSide) return;
         for (int i = 0; i < MAX_SHELLS; i++) {
             byte b = this.shellQueue[i];
             if (b != SHELL_EMPTY) {
@@ -366,6 +396,7 @@ public class HowitzerBlockEntity extends BlockEntity {
             }
         }
         this.shellCount = 0;
+        notifyComparator();
     }
 
     public String getHudAmmoSummary() {
@@ -422,11 +453,14 @@ public class HowitzerBlockEntity extends BlockEntity {
         }
         be.prevClientYaw = be.clientYaw;
         be.prevClientPitch = be.clientPitch;
+        be.prevRecoil = be.recoil;
+        be.prevCarriageRock = be.carriageRock;
         float diff = Mth.wrapDegrees(desiredYaw - be.clientYaw);
         be.clientYaw = Mth.wrapDegrees(be.clientYaw + Mth.clamp(diff, -3.5F, 3.5F));
         be.clientPitch = Mth.approach(be.clientPitch, desiredPitch, 1.8F);
         if (be.recoilTimer > 0) be.recoilTimer--;
-        be.recoil = Mth.lerp(0.32F, be.recoil, be.recoilTimer > 0 ? Math.min(1.0F, be.recoilTimer / 8.0F) : 0.0F);
+        be.recoil = Math.max(0.0F, be.recoil - 0.095F);
+        be.carriageRock = Mth.lerp(0.24F, be.carriageRock, be.recoil * 0.85F);
     }
 
     private void syncToClients() {
@@ -469,6 +503,7 @@ public class HowitzerBlockEntity extends BlockEntity {
         tag.putInt("Cooldown", this.cooldown);
         tag.putInt("PendingFire", this.pendingFireTicks);
         tag.putInt("Recoil", this.recoilTimer);
+        tag.putInt("ShotCounter", this.shotCounter);
         tag.putBoolean("WasPowered", this.wasPowered);
     }
 
@@ -492,6 +527,18 @@ public class HowitzerBlockEntity extends BlockEntity {
         this.cooldown = Math.max(0, tag.getInt("Cooldown"));
         this.pendingFireTicks = Math.max(0, tag.getInt("PendingFire"));
         this.recoilTimer = Math.max(0, tag.getInt("Recoil"));
+        int incomingShot = Math.max(0, tag.getInt("ShotCounter"));
+        if (this.level != null && this.level.isClientSide) {
+            if (!this.clientShotInit) {
+                this.lastClientShotCounter = incomingShot;
+                this.clientShotInit = true;
+            } else if (incomingShot != this.lastClientShotCounter) {
+                this.lastClientShotCounter = incomingShot;
+                this.recoil = 1.0F;
+                this.carriageRock = 1.0F;
+            }
+        }
+        this.shotCounter = incomingShot;
         this.wasPowered = tag.getBoolean("WasPowered");
     }
 }

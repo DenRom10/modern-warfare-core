@@ -37,7 +37,8 @@ public final class TacticalNetworkManager {
         PHALANX_CIWS,
         NASAMS_LAUNCHER,
         HIMARS_LAUNCHER,
-        TACTICAL_UAV_LAUNCHER
+        TACTICAL_UAV_LAUNCHER,
+        RF_DECOY
     }
 
     private static final Map<ResourceKey<Level>, Map<BlockPos, NodeType>> NODES = new ConcurrentHashMap<>();

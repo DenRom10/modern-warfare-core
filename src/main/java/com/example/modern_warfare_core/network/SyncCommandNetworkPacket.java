@@ -46,6 +46,7 @@ public class SyncCommandNetworkPacket {
     private final int netCatches;
     private final int flaresSpoofed;
     private final int ewNeutralizations;
+    private final int emconActivations;
     private final String lastEvent;
 
     public SyncCommandNetworkPacket(BlockPos centerPos, boolean openScreen,
@@ -60,7 +61,7 @@ public class SyncCommandNetworkPacket {
                                     List<TurretEntry> turrets,
                                     List<SupportEntry> supportNodes,
                                     List<ReconEntry> reconDrones) {
-        this(centerPos, openScreen, launchers, turrets, supportNodes, reconDrones, 0, 0, 0, 0, 0, 0, 0, "");
+        this(centerPos, openScreen, launchers, turrets, supportNodes, reconDrones, 0, 0, 0, 0, 0, 0, 0, 0, "");
     }
 
     public SyncCommandNetworkPacket(BlockPos centerPos, boolean openScreen,
@@ -71,6 +72,19 @@ public class SyncCommandNetworkPacket {
                                     int totalLaunches, int samIntercepts, int flakIntercepts,
                                     int manpadsIntercepts, int netCatches, int flaresSpoofed,
                                     int ewNeutralizations, String lastEvent) {
+        this(centerPos, openScreen, launchers, turrets, supportNodes, reconDrones,
+                totalLaunches, samIntercepts, flakIntercepts, manpadsIntercepts,
+                netCatches, flaresSpoofed, ewNeutralizations, 0, lastEvent);
+    }
+
+    public SyncCommandNetworkPacket(BlockPos centerPos, boolean openScreen,
+                                    List<LauncherEntry> launchers,
+                                    List<TurretEntry> turrets,
+                                    List<SupportEntry> supportNodes,
+                                    List<ReconEntry> reconDrones,
+                                    int totalLaunches, int samIntercepts, int flakIntercepts,
+                                    int manpadsIntercepts, int netCatches, int flaresSpoofed,
+                                    int ewNeutralizations, int emconActivations, String lastEvent) {
         this.centerPos = centerPos.immutable();
         this.openScreen = openScreen;
         this.launchers = List.copyOf(launchers);
@@ -84,6 +98,7 @@ public class SyncCommandNetworkPacket {
         this.netCatches = netCatches;
         this.flaresSpoofed = flaresSpoofed;
         this.ewNeutralizations = ewNeutralizations;
+        this.emconActivations = emconActivations;
         this.lastEvent = lastEvent == null ? "" : (lastEvent.length() > MAX_EVENT_LEN ? lastEvent.substring(0, MAX_EVENT_LEN) : lastEvent);
     }
 
@@ -118,6 +133,7 @@ public class SyncCommandNetworkPacket {
     public int getNetCatches() { return netCatches; }
     public int getFlaresSpoofed() { return flaresSpoofed; }
     public int getEwNeutralizations() { return ewNeutralizations; }
+    public int getEmconActivations() { return emconActivations; }
     public String getLastEvent() { return lastEvent; }
 
     public static void encode(SyncCommandNetworkPacket msg, FriendlyByteBuf buf) {
@@ -186,6 +202,7 @@ public class SyncCommandNetworkPacket {
         buf.writeVarInt(msg.netCatches);
         buf.writeVarInt(msg.flaresSpoofed);
         buf.writeVarInt(msg.ewNeutralizations);
+        buf.writeVarInt(msg.emconActivations);
         buf.writeUtf(msg.lastEvent, MAX_EVENT_LEN);
     }
 
@@ -244,11 +261,12 @@ public class SyncCommandNetworkPacket {
         int netCatches = buf.readVarInt();
         int flaresSpoofed = buf.readVarInt();
         int ewNeutralizations = buf.readVarInt();
+        int emconActivations = buf.readVarInt();
         String lastEvent = buf.readUtf(MAX_EVENT_LEN);
 
         return new SyncCommandNetworkPacket(center, open, launchers, turrets, support, recon,
                 totalLaunches, samIntercepts, flakIntercepts, manpadsIntercepts,
-                netCatches, flaresSpoofed, ewNeutralizations, lastEvent);
+                netCatches, flaresSpoofed, ewNeutralizations, emconActivations, lastEvent);
     }
 
     public static void handle(SyncCommandNetworkPacket msg, Supplier<NetworkEvent.Context> contextSupplier) {

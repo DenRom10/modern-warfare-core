@@ -5,8 +5,8 @@ import com.example.modern_warfare_core.entity.AbstractOwaDroneEntity;
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
 import com.example.modern_warfare_core.entity.CruiseMissileEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
-import com.example.modern_warfare_core.entity.HarmMissileEntity;
 import com.example.modern_warfare_core.entity.GmlrsMissileEntity;
+import com.example.modern_warfare_core.entity.HarmMissileEntity;
 import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
@@ -97,6 +97,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     protected int recoilTimer = 0;
     protected boolean salvoMode = false;
     protected boolean wasPowered = false;
+    protected boolean suppressDropOnRemove = false;
     @Nullable
     protected UUID pendingShooterUUID;
     @Nullable
@@ -400,8 +401,12 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         return -1;
     }
 
+    public void setSuppressDropOnRemove(boolean suppress) {
+        this.suppressDropOnRemove = suppress;
+    }
+
     public void dropStoredAmmo() {
-        if (this.level == null || this.level.isClientSide) return;
+        if (this.suppressDropOnRemove || this.level == null || this.level.isClientSide) return;
         for (int i = 0; i < this.slotTypes.length; i++) {
             byte t = this.slotTypes[i];
             if (t != SLOT_EMPTY) {
@@ -637,7 +642,14 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         be.clientHatch = Mth.lerp(0.22F, be.clientHatch, desiredHatch);
 
         float targetRecoil = be.recoilTimer > 0 ? Math.min(1.0F, be.recoilTimer / 8.0F) : 0.0F;
-        be.clientRecoil = Mth.lerp(0.35F, be.clientRecoil, targetRecoil);
+        if (be.recoilTimer > 0) {
+            be.clientRecoil = Mth.lerp(0.45F, be.clientRecoil, targetRecoil);
+        } else {
+            be.clientRecoil = Mth.lerp(0.24F, be.clientRecoil, 0.0F);
+        }
+        if (be.armingTicks > 0 && be.armingTicks <= 14) {
+            be.clientElevation += Mth.sin((level.getGameTime() & 255L) * 2.4F) * 0.25F;
+        }
 
         if (be.recoilTimer > 0) {
             be.recoilTimer--;

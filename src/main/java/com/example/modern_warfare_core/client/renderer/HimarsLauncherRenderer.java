@@ -66,6 +66,11 @@ public class HimarsLauncherRenderer implements BlockEntityRenderer<HimarsLaunche
             br = 0.25F; bg = 0.78F; bb = 1.0F;
         }
 
+        float dampedRecoil = ObjRenderHelper.springDampRecoil(recoil);
+        float armingTremor = (be.isArming() || be.isSalvoFiring())
+                ? Mth.sin(((gameTime % 2400L) + partialTick) * 2.1F) * 0.35F
+                : 0.0F;
+
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
@@ -78,13 +83,14 @@ public class HimarsLauncherRenderer implements BlockEntityRenderer<HimarsLaunche
             ObjRenderHelper.renderGroup(mesh, "turret", poseStack, solid, packedLight, packedOverlay);
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, br, bg, bb);
 
-            float rackPitch = -elev + recoil * 2.5F;
+            float rackPitch = -elev + dampedRecoil * 2.9F + armingTremor;
             ObjRenderHelper.renderTelescopingRam(mesh, poseStack, solid, packedLight, packedOverlay,
-                    0.42F, 0.24F, 0.62F, -0.32F - recoil * 0.085F, -0.06F, 0.56F, rackPitch, 0.34F);
+                    0.42F, 0.24F, 0.62F, -0.32F - dampedRecoil * 0.095F, -0.06F, 0.56F, rackPitch, 0.34F);
 
             poseStack.pushPose();
-            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), rackPitch, 0.0F, 0.0F);
-            poseStack.translate(0.0F, 0.0F, -recoil * 0.085F);
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), rackPitch, 0.0F,
+                    dampedRecoil * 0.65F * Mth.sin(((gameTime % 2400L) + partialTick) * 1.4F));
+            poseStack.translate(0.0F, 0.0F, -dampedRecoil * 0.095F);
             ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
 
             for (int i = 0; i < 6; i++) {
@@ -92,7 +98,8 @@ public class HimarsLauncherRenderer implements BlockEntityRenderer<HimarsLaunche
                 boolean loaded = s != AbstractStrategicLauncherBlockEntity.SLOT_EMPTY;
                 boolean isSleek = (s == AbstractStrategicLauncherBlockEntity.SLOT_PRSM
                         || s == AbstractStrategicLauncherBlockEntity.SLOT_PRIMARY);
-                float capOpen = (loaded ? hatch : hatch * 0.2F) * 105.0F;
+                float stagedHatch = ObjRenderHelper.easeOutBack(Mth.clamp((hatch - i * 0.04F) / 0.80F, 0.0F, 1.0F));
+                float capOpen = (loaded ? stagedHatch : stagedHatch * 0.2F) * 105.0F;
 
                 poseStack.pushPose();
                 ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("cap_" + i), -capOpen, 0.0F, 0.0F);

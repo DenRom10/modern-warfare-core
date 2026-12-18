@@ -55,6 +55,7 @@ import com.example.modern_warfare_core.client.renderer.BallisticLauncherRenderer
 import com.example.modern_warfare_core.client.renderer.BallisticMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.BayraktarRenderer;
 import com.example.modern_warfare_core.client.renderer.BoberRenderer;
+import com.example.modern_warfare_core.client.renderer.ChaffCountermeasureRenderer;
 import com.example.modern_warfare_core.client.renderer.CruiseLauncherRenderer;
 import com.example.modern_warfare_core.client.renderer.CruiseMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.EmptyEntityRenderer;
@@ -157,6 +158,7 @@ public class ClientSetup {
 
             // v7.0.0 Countermeasures & Airborne Relay
             EntityRenderers.register(ModernWarfareCore.FLARE_COUNTERMEASURE_ENTITY.get(), FlareCountermeasureRenderer::new);
+            EntityRenderers.register(ModernWarfareCore.CHAFF_COUNTERMEASURE_ENTITY.get(), ChaffCountermeasureRenderer::new);
             EntityRenderers.register(ModernWarfareCore.RELAY_DRONE_ENTITY.get(), RelayDroneRenderer::new);
 
             BlockEntityRenderers.register(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), AirDefenseTurretRenderer::new);

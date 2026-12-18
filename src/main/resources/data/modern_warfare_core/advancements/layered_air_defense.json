@@ -5,22 +5,37 @@
       "item": "modern_warfare_core:patriot_launcher"
     },
     "title": {
-      "translate": "advancement.modern_warfare_core.layered_air_defense.title"
+      "translate": "advancements.modern_warfare_core.layered_air_defense.title"
     },
     "description": {
-      "translate": "advancement.modern_warfare_core.layered_air_defense.desc"
+      "translate": "advancements.modern_warfare_core.layered_air_defense.description"
     },
     "frame": "goal",
     "show_toast": true,
-    "announce_to_chat": true
+    "announce_to_chat": true,
+    "hidden": false
   },
   "criteria": {
-    "has_sam": {
+    "has_radar": {
       "trigger": "minecraft:inventory_changed",
       "conditions": {
         "items": [
           {
             "items": [
+              "modern_warfare_core:radar_station"
+            ]
+          }
+        ]
+      }
+    },
+    "has_air_defense": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:air_defense_turret",
+              "modern_warfare_core:flak_turret",
               "modern_warfare_core:patriot_launcher",
               "modern_warfare_core:iris_t_launcher",
               "modern_warfare_core:nasams_launcher",

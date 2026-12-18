@@ -6,7 +6,9 @@ import com.example.modern_warfare_core.client.model.ReconDroneModel;
 import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -40,34 +42,41 @@ public class ReconDroneRenderer extends EntityRenderer<ReconDroneEntity> {
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
         float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
-        float bankRoll = Mth.clamp(-yawDelta * 3.2F, -28.0F, 28.0F);
+        float bankRoll = AeroFlightSolver.getSmoothedBankRoll(entity.getId(), Mth.clamp(-yawDelta * 3.4F, -32.0F, 32.0F), 0.14F);
         float ageInTicks = entity.tickCount + partialTicks;
+        int damageFlags = ObjRenderHelper.extractDamageFlags(entity);
 
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(pitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(-bankRoll));
+            ObjRenderHelper.applyAirframeDamageMotion(poseStack, damageFlags, ageInTicks, entity.getId(), true);
 
             int overlay = OverlayTexture.NO_OVERLAY;
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
             ObjRenderHelper.renderGroup(mesh, "body", poseStack, solid, packedLight, overlay);
 
+            boolean blind = (damageFlags & BallisticHitEngine.FLAG_SEEKER_BLIND) != 0;
+            float gimbalYaw = blind ? Mth.sin(ageInTicks * 1.8F) * 44.0F : Mth.sin(ageInTicks * 0.055F) * 30.0F;
+            float gimbalPitch = blind ? (20.0F + Mth.cos(ageInTicks * 2.1F) * 18.0F) : -pitch * 0.45F;
             poseStack.pushPose();
             ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("gimbal"),
-                    0.0F, Mth.sin(ageInTicks * 0.045F) * 24.0F, 0.0F);
+                    gimbalPitch, gimbalYaw, -bankRoll * 0.35F);
             ObjRenderHelper.renderGroup(mesh, "gimbal", poseStack, solid, packedLight, overlay);
             poseStack.popPose();
 
+            float propAngle = ObjRenderHelper.computePropSpinAngle(ageInTicks, 96.0F, damageFlags, entity.getId());
             poseStack.pushPose();
             ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("propeller"),
-                    0.0F, 0.0F, ageInTicks * 90.0F);
+                    0.0F, 0.0F, propAngle);
             ObjRenderHelper.renderGroup(mesh, "propeller", poseStack, solid, packedLight, overlay);
             poseStack.popPose();
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(bankRoll));
+            ObjRenderHelper.applyAirframeDamageMotion(poseStack, damageFlags, ageInTicks, entity.getId(), false);
             poseStack.scale(-0.92F, -0.92F, 0.92F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);

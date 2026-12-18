@@ -11,10 +11,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import javax.annotation.Nullable;
 import java.util.UUID;
 
-public class FpvRepeaterBlockEntity extends BlockEntity {
+public class FpvRepeaterBlockEntity extends BlockEntity implements RadiationDisruptable {
     @Nullable
     private UUID ownerUUID;
     private boolean manualEnabled = true;
+    private int disableTicks = 0;
 
     public FpvRepeaterBlockEntity(BlockPos pos, BlockState state) {
         super(ModernWarfareCore.FPV_REPEATER_BE.get(), pos, state);
@@ -54,6 +55,24 @@ public class FpvRepeaterBlockEntity extends BlockEntity {
         return this.ownerUUID;
     }
 
+    @Override
+    public void applyRadiationDisruption(int ticks) {
+        this.disableTicks = Math.max(this.disableTicks, ticks);
+        setChanged();
+        syncBlockState();
+    }
+
+    @Override
+    public int getRadiationDisableTicks() {
+        return this.disableTicks;
+    }
+
+    @Override
+    @Nullable
+    public UUID getRadiationOwnerUUID() {
+        return this.ownerUUID;
+    }
+
     public boolean toggleEnabled() {
         this.manualEnabled = !this.manualEnabled;
         setChanged();
@@ -62,6 +81,7 @@ public class FpvRepeaterBlockEntity extends BlockEntity {
     }
 
     public boolean isActive() {
+        if (isRadiationDisabled()) return false;
         if (this.level == null) return this.manualEnabled;
         return this.manualEnabled && !this.level.hasNeighborSignal(this.worldPosition);
     }
@@ -78,6 +98,13 @@ public class FpvRepeaterBlockEntity extends BlockEntity {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, FpvRepeaterBlockEntity be) {
+        if (be.disableTicks > 0) {
+            be.disableTicks--;
+            if (be.disableTicks == 0) {
+                be.setChanged();
+                be.syncBlockState();
+            }
+        }
         if (level.getGameTime() % 10L == 0L) {
             be.syncBlockState();
         }
@@ -90,6 +117,7 @@ public class FpvRepeaterBlockEntity extends BlockEntity {
             tag.putUUID("OwnerUUID", this.ownerUUID);
         }
         tag.putBoolean("ManualEnabled", this.manualEnabled);
+        tag.putInt("DisableTicks", this.disableTicks);
     }
 
     @Override
@@ -101,5 +129,6 @@ public class FpvRepeaterBlockEntity extends BlockEntity {
         if (tag.contains("ManualEnabled")) {
             this.manualEnabled = tag.getBoolean("ManualEnabled");
         }
+        this.disableTicks = Math.max(0, tag.getInt("DisableTicks"));
     }
 }

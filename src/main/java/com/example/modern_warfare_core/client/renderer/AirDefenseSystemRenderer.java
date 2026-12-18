@@ -80,8 +80,9 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         float eoDiff = Mth.wrapDegrees(be.eoRadarAngle - be.prevEoRadarAngle);
         float eoYaw = be.prevEoRadarAngle + eoDiff * partialTick;
         float deploy = Mth.lerp(partialTick, be.prevDeployProgress, be.deployProgress);
-        float hatch = Mth.lerp(partialTick, be.prevHatchOpen, be.hatchOpen);
-        float recoil = Mth.lerp(partialTick, be.prevRecoil, be.recoil);
+        float hatch = ObjRenderHelper.easeOutBack(Mth.lerp(partialTick, be.prevHatchOpen, be.hatchOpen));
+        float rawRecoil = Mth.lerp(partialTick, be.prevRecoil, be.recoil);
+        float recoil = ObjRenderHelper.springDampRecoil(rawRecoil);
         float barrelDiff = Mth.wrapDegrees(be.barrelSpin - be.prevBarrelSpin);
         float barrelSpin = be.prevBarrelSpin + barrelDiff * partialTick;
 
@@ -92,7 +93,10 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
 
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
         float br, bg, bb;
-        if (!be.isActive()) {
+        if (be.isRadiationDisabled()) {
+            boolean spark = ((gameTime / 4L) % 3L) == 0L;
+            br = spark ? 0.96F : 0.30F; bg = spark ? 0.24F : 0.12F; bb = 0.06F;
+        } else if (!be.isActive()) {
             br = 0.30F; bg = 0.32F; bb = 0.38F;
         } else if (be.hasActiveTarget()) {
             boolean flash = ((gameTime / (type.isGunCiws ? 2L : 3L)) % 2L) == 0L;
@@ -154,11 +158,12 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         mesh.renderGroup("flir_pod", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         ps.popPose();
 
-        // Gun cradle + underside 20mm drum + spinning 6-barrel M61A1 Vulcan
+        // Gun cradle + underside 20mm drum + spinning 6-barrel M61A1 Vulcan with firing vibration
         ps.pushPose();
         float[] gunPiv = mesh.getPivot("gun_cradle");
-        rotateAroundPivot(ps, gunPiv, pitch - recoil * 1.4F, 0.0F, 0.0F);
-        ps.translate(0.0F, 0.0F, -recoil * 0.065F);
+        float fireVib = recoil > 0.1F ? Mth.sin(ageInTicks * 3.8F) * recoil * 0.012F : 0.0F;
+        rotateAroundPivot(ps, gunPiv, pitch - recoil * 1.8F, 0.0F, 0.0F);
+        ps.translate(fireVib, -fireVib * 0.6F, -recoil * 0.075F);
         mesh.renderGroup("gun_cradle", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         ps.pushPose();
@@ -252,7 +257,7 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         mesh.renderGroup("vls_frame", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         for (int i = 0; i < 8; i++) {
-            float stagger = Mth.clamp((hatch * 1.35F) - (i % 4) * 0.09F, 0.0F, 1.0F);
+            float stagger = ObjRenderHelper.easeOutBack(Mth.clamp((hatch * 1.35F) - (i % 4) * 0.09F, 0.0F, 1.0F));
             float openAngle = stagger * 102.0F * (i < 4 ? -1.0F : 1.0F);
             ps.pushPose();
             rotateAroundPivot(ps, mesh.getPivot("hatch_" + i), openAngle, 0.0F, 0.0F);
@@ -301,7 +306,7 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         mesh.renderGroup("rack", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         for (int i = 0; i < 6; i++) {
-            float stagger = Mth.clamp((hatch * 1.30F) - (i % 3) * 0.10F, 0.0F, 1.0F);
+            float stagger = ObjRenderHelper.easeOutBack(Mth.clamp((hatch * 1.30F) - (i % 3) * 0.10F, 0.0F, 1.0F));
             ps.pushPose();
             rotateAroundPivot(ps, mesh.getPivot("door_" + i), -stagger * 105.0F, 0.0F, 0.0F);
             mesh.renderGroup("door_" + i, ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);

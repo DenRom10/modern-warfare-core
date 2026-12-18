@@ -7,6 +7,7 @@ import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.example.modern_warfare_core.entity.SeaDroneEntity;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -37,18 +38,26 @@ public class SeaDroneRenderer extends EntityRenderer<SeaDroneEntity> {
             return;
         }
 
+        float ageInTicks = entity.tickCount + partialTicks;
+        double speed = entity.getDeltaMovement().horizontalDistance();
+        double waveHeave = Math.sin(ageInTicks * 0.22D + entity.getId()) * (0.025D + Math.min(0.03D, speed * 0.08D));
+
         poseStack.pushPose();
-        poseStack.translate(0.0D, 0.16D, 0.0D);
+        poseStack.translate(0.0D, 0.16D + waveHeave, 0.0D);
 
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
-        double speed = entity.getDeltaMovement().horizontalDistance();
-        float bowRise = (float) Mth.clamp(speed * 8.5D, 0.0D, 6.5D);
-        float ageInTicks = entity.tickCount + partialTicks;
+        float yawDelta = Mth.wrapDegrees(entity.getYRot() - entity.yRotO);
+        float wavePitch = Mth.sin(ageInTicks * 0.28F + entity.getId()) * (speed > 0.1D ? 3.2F : 1.4F);
+        float bowRise = AeroFlightSolver.getSmoothedPitchAngle(
+                entity.getId(), (float) Mth.clamp(speed * 11.5D, 0.0D, 8.5D) + wavePitch, 0.18F);
+        float turnHeel = AeroFlightSolver.getSmoothedBankRoll(
+                entity.getId(), Mth.clamp(-yawDelta * 2.8F, -20.0F, 20.0F) + Mth.cos(ageInTicks * 0.19F) * 2.0F, 0.16F);
 
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-bowRise));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(-turnHeel));
 
             int overlay = OverlayTexture.NO_OVERLAY;
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
@@ -59,9 +68,9 @@ public class SeaDroneRenderer extends EntityRenderer<SeaDroneEntity> {
                 float wakePulse = 0.78F + 0.28F * Mth.sin(ageInTicks * 1.9F);
                 poseStack.pushPose();
                 ObjRenderHelper.scaleAroundPivot(poseStack, mesh.getPivot("afterburner"),
-                        wakePulse, wakePulse, 0.85F + (float) Mth.clamp(speed * 1.8D, 0.0D, 0.8D));
+                        wakePulse, wakePulse, 0.85F + (float) Mth.clamp(speed * 2.2D, 0.0D, 0.95D));
                 ObjRenderHelper.renderEmissive(mesh, "afterburner", poseStack, emissive,
-                        overlay, 0.72F, 0.90F, 1.0F, 0.78F);
+                        overlay, 0.72F, 0.90F, 1.0F, 0.82F);
                 poseStack.popPose();
             }
 
@@ -70,6 +79,7 @@ public class SeaDroneRenderer extends EntityRenderer<SeaDroneEntity> {
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(bowRise));
+            poseStack.mulPose(Axis.ZP.rotationDegrees(turnHeel));
             poseStack.scale(-1.25F, -1.25F, 1.25F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);

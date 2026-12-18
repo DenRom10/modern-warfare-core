@@ -49,8 +49,33 @@ public class RadarStationBlock extends BaseEntityBlock {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide && placer instanceof Player player
                 && level.getBlockEntity(pos) instanceof RadarStationBlockEntity be) {
-            be.setOwnerUUID(player.getUUID());
+            boolean packed = stack.hasTag() && stack.getTag().contains("BlockEntityTag");
+            if (!packed || be.getOwnerUUID() == null) {
+                be.setOwnerUUID(player.getUUID());
+            }
+            be.notifyComparator();
         }
+    }
+
+    @Override
+    public boolean hasAnalogOutputSignal(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof RadarStationBlockEntity be) {
+            return be.getComparatorSignal();
+        }
+        return 0;
+    }
+
+    @Override
+    public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
+        if (!state.is(newState.getBlock())) {
+            level.updateNeighbourForOutputSignal(pos, this);
+        }
+        super.onRemove(state, level, pos, newState, isMoving);
     }
 
     @Override

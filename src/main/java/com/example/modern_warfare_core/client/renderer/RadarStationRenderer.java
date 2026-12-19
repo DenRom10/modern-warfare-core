@@ -67,6 +67,11 @@ public class RadarStationRenderer implements BlockEntityRenderer<RadarStationBlo
             ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("radar_dish"), scanNod, dishYaw, 0.0F);
             ObjRenderHelper.renderGroup(mesh, "radar_dish", poseStack, solid, packedLight, packedOverlay);
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, br, bg, bb);
+            if (be.isActive() && !be.isRadiationDisabled()) {
+                float flareIntensity = be.getTrackedContacts() > 0 ? 0.92F : 0.48F;
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "beacon", poseStack, buffer, packedOverlay,
+                        ageTicks, br, bg, bb, be.getTrackedContacts() > 0 ? 0.85F : 0.55F, flareIntensity);
+            }
             poseStack.popPose();
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));

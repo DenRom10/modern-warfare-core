@@ -1,8 +1,11 @@
 package com.example.modern_warfare_core.network;
 
+import com.example.modern_warfare_core.entity.AttackHelicopterEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.MobileAAVehicleEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.entity.SeaDroneEntity;
+import com.example.modern_warfare_core.entity.StrikeJetEntity;
 import com.example.modern_warfare_core.entity.UgvRobotEntity;
 import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
@@ -99,6 +102,21 @@ public class DroneControlPacket {
             } else if (entity instanceof UgvRobotEntity ugv && ugv.isOwnedBy(player)
                     && ugv.distanceToSqr(player) <= UgvRobotEntity.MAX_RANGE * UgvRobotEntity.MAX_RANGE) {
                 ugv.applyControlInputs(player, msg.forward, msg.backward, msg.left, msg.right, msg.boost, msg.yRot);
+            } else if (entity instanceof StrikeJetEntity jet && jet.isOwnedBy(player)
+                    && jet.distanceToSqr(player) <= StrikeJetEntity.MAX_RANGE * StrikeJetEntity.MAX_RANGE) {
+                jet.applyControlInputs(
+                        player, msg.forward, msg.backward, msg.left, msg.right,
+                        msg.up, msg.down, msg.boost, msg.yRot, Mth.clamp(msg.xRot, -68.0F, 68.0F)
+                );
+            } else if (entity instanceof AttackHelicopterEntity heli && heli.isOwnedBy(player)
+                    && heli.distanceToSqr(player) <= AttackHelicopterEntity.MAX_RANGE * AttackHelicopterEntity.MAX_RANGE) {
+                heli.applyControlInputs(
+                        player, msg.forward, msg.backward, msg.left, msg.right,
+                        msg.up, msg.down, msg.boost, msg.yRot, Mth.clamp(msg.xRot, -48.0F, 52.0F)
+                );
+            } else if (entity instanceof MobileAAVehicleEntity aa && aa.isOwnedBy(player)
+                    && aa.distanceToSqr(player) <= MobileAAVehicleEntity.MAX_RANGE * MobileAAVehicleEntity.MAX_RANGE) {
+                aa.applyControlInputs(player, msg.forward, msg.backward, msg.left, msg.right, msg.boost, msg.yRot);
             }
         });
         context.setPacketHandled(true);

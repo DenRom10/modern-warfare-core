@@ -38,6 +38,8 @@ import java.util.List;
  * - /mwc clear
  * - /mwc bda
  * - /mwc ally <add|remove|list> [name]
+ * - /mwc autoraid <on|off|status|now>
+ * - /mwc outpost
  */
 @Mod.EventBusSubscriber(modid = ModernWarfareCore.MOD_ID)
 public final class WarfareRaidCommand {
@@ -103,7 +105,44 @@ public final class WarfareRaidCommand {
                                         .executes(ctx -> addAlly(ctx.getSource(), StringArgumentType.getString(ctx, "target")))))
                         .then(Commands.literal("remove")
                                 .then(Commands.argument("target", StringArgumentType.word())
-                                        .executes(ctx -> removeAlly(ctx.getSource(), StringArgumentType.getString(ctx, "target")))))));
+                                        .executes(ctx -> removeAlly(ctx.getSource(), StringArgumentType.getString(ctx, "target"))))))
+                .then(Commands.literal("autoraid")
+                        .then(Commands.literal("on").executes(ctx -> setAutoRaid(ctx.getSource(), true)))
+                        .then(Commands.literal("off").executes(ctx -> setAutoRaid(ctx.getSource(), false)))
+                        .then(Commands.literal("status").executes(ctx -> statusAutoRaid(ctx.getSource())))
+                        .then(Commands.literal("now").executes(ctx -> triggerAutoRaid(ctx.getSource()))))
+                .then(Commands.literal("outpost")
+                        .executes(ctx -> spawnOutpost(ctx.getSource()))));
+    }
+
+    private static int setAutoRaid(CommandSourceStack src, boolean on) {
+        AutoRaidDirector.setEnabled(src.getLevel(), on);
+        src.sendSuccess(() -> Component.literal("[MWC AUTO-RAID] " + (on ? "ENABLED" : "DISABLED")
+                + " | " + AutoRaidDirector.getStatusLine(src.getLevel()))
+                .withStyle(on ? ChatFormatting.GREEN : ChatFormatting.YELLOW), true);
+        return 1;
+    }
+
+    private static int statusAutoRaid(CommandSourceStack src) {
+        src.sendSuccess(() -> Component.literal("[MWC] " + AutoRaidDirector.getStatusLine(src.getLevel()))
+                .withStyle(ChatFormatting.AQUA), false);
+        return 1;
+    }
+
+    private static int triggerAutoRaid(CommandSourceStack src) {
+        return AutoRaidDirector.triggerNow(src.getLevel(), src.getPosition());
+    }
+
+    private static int spawnOutpost(CommandSourceStack src) {
+        ServerLevel sl = src.getLevel();
+        ServerPlayer sp = src.getPlayer();
+        double angle = sp != null ? Math.toRadians(sp.getYRot() + 180.0F) : sl.random.nextDouble() * Math.PI * 2.0D;
+        int tx = (int) Math.round(src.getPosition().x - Math.sin(angle) * 140.0D);
+        int tz = (int) Math.round(src.getPosition().z + Math.cos(angle) * 140.0D);
+        net.minecraft.core.BlockPos built = EnemyOutpostManager.buildOutpostAt(sl, tx, tz);
+        src.sendSuccess(() -> Component.literal("[MWC] Hostile radar/SAM outpost constructed at X:"
+                + built.getX() + " Y:" + built.getY() + " Z:" + built.getZ()).withStyle(ChatFormatting.RED), true);
+        return 1;
     }
 
     private static int startOps(CommandSourceStack src, String diffRaw) {

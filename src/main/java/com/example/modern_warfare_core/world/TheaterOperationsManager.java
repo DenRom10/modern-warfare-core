@@ -155,11 +155,17 @@ public final class TheaterOperationsManager {
                         + ": SEAD Suppression + HARM Jet Pass (" + spawned + "+ contacts)").withStyle(ChatFormatting.RED));
             }
             case 4 -> {
-                // Wave 4: Combined-arms Cruise + Iskander saturation strike
+                // Wave 4: Coordinated decoy + SEAD + Cruise + Iskander saturation strike + standoff jet pass
                 spawned = WarfareRaidCommand.spawnWaveSwarm(level, tgt,
-                        scaled(2, s), scaled(3, s), scaled(2, s), scaled(2, s), scaled(1, s), scaled(1, s));
+                        scaled(3, s), scaled(3, s), scaled(2, s), scaled(2, s), scaled(1, s), scaled(2, s));
+                double passAngle = level.random.nextDouble() * Math.PI * 2.0D;
+                Vec3 runDir = new Vec3(Math.cos(passAngle), 0.0D, Math.sin(passAngle));
+                Vec3 releasePos = tgt.subtract(runDir.scale(210.0D)).add(0.0D, 72.0D, 0.0D);
+                StandoffJetFlybyManager.scheduleMissileDrop(
+                        level, null, AirLaunchMunitionItem.AirMunitionType.STORM_SHADOW,
+                        WarheadType.HIGH_EXPLOSIVE, releasePos, tgt, runDir, List.of(), false);
                 broadcast(level, Component.literal("[MWC OPS] Wave 4/" + TOTAL_WAVES
-                        + ": Combined Saturation Strike (" + spawned + " air contacts)!").withStyle(ChatFormatting.DARK_RED));
+                        + ": Coordinated Saturation Strike + Jet Pass (" + spawned + "+ air contacts)!").withStyle(ChatFormatting.DARK_RED));
             }
             default -> {
             }

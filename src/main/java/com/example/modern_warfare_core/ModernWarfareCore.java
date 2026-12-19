@@ -186,7 +186,7 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> MANPADS_LAUNCHER_ITEM = ITEMS.register("manpads_launcher",
             () -> new ManpadsLauncherItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> MANPADS_MISSILE_ITEM = ITEMS.register("manpads_missile",
-            () -> tooltipItem(8, "tooltip.modern_warfare_core.manpads_missile.desc", ChatFormatting.GRAY));
+            () -> model3dTooltipItem(8, "tooltip.modern_warfare_core.manpads_missile.desc", ChatFormatting.GRAY));
     public static final RegistryObject<Item> EW_RIFLE_ITEM = ITEMS.register("ew_rifle",
             () -> new EwRifleItem(new Item.Properties().durability(240)));
     public static final RegistryObject<Item> HARM_MISSILE_ITEM = ITEMS.register("harm_missile",
@@ -210,7 +210,7 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> TACTICAL_HELMET_ITEM = ITEMS.register("tactical_helmet",
             () -> new TacticalHelmetItem(new Item.Properties().stacksTo(1)));
     public static final RegistryObject<Item> ARTILLERY_SHELL_ITEM = ITEMS.register("artillery_shell",
-            () -> tooltipItem(16, "tooltip.modern_warfare_core.artillery_shell.desc", ChatFormatting.GRAY));
+            () -> model3dTooltipItem(16, "tooltip.modern_warfare_core.artillery_shell.desc", ChatFormatting.GRAY));
     public static final RegistryObject<Item> MINE_ARTILLERY_SHELL_ITEM = ITEMS.register("mine_artillery_shell",
             () -> tooltipItem(8, "tooltip.modern_warfare_core.mine_artillery_shell.desc", ChatFormatting.YELLOW));
 
@@ -224,11 +224,35 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> PACKAGING_WRENCH_ITEM = ITEMS.register("packaging_wrench",
             () -> new PackagingWrenchItem(new Item.Properties().durability(64)));
 
+    // v9.0.0 Pilotable Multi-Weapon Strike Jet
+    public static final RegistryObject<Item> STRIKE_JET_ITEM = ITEMS.register("strike_jet",
+            () -> new StrikeJetItem(new Item.Properties().stacksTo(1)));
+
+    // v10.0.0 Attack Helicopter & Mobile Anti-Drone AA Technical
+    public static final RegistryObject<Item> ATTACK_HELICOPTER_ITEM = ITEMS.register("attack_helicopter",
+            () -> new AttackHelicopterItem(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> MOBILE_AA_ITEM = ITEMS.register("mobile_aa",
+            () -> new MobileAAVehicleItem(new Item.Properties().stacksTo(1)));
+
     private static Item tooltipItem(int maxStack, String descKey, ChatFormatting color) {
         return new Item(new Item.Properties().stacksTo(maxStack)) {
             @Override
             public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
                 tooltip.add(Component.translatable(descKey).withStyle(color));
+            }
+        };
+    }
+
+    private static Item model3dTooltipItem(int maxStack, String descKey, ChatFormatting color) {
+        return new Item(new Item.Properties().stacksTo(maxStack)) {
+            @Override
+            public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
+                tooltip.add(Component.translatable(descKey).withStyle(color));
+            }
+
+            @Override
+            public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+                com.example.modern_warfare_core.client.renderer.WeaponItemRenderer.registerExtension(consumer);
             }
         };
     }
@@ -424,6 +448,21 @@ public class ModernWarfareCore {
     public static final RegistryObject<Item> NASAMS_LAUNCHER_ITEM = ITEMS.register("nasams_launcher",
             () -> new BlockItem(NASAMS_LAUNCHER_BLOCK.get(), new Item.Properties()));
 
+    // v10.0.0 Laser CIWS (Iron Beam) & Airfield/Helipad Service Pad
+    public static final RegistryObject<Block> LASER_CIWS_BLOCK = BLOCKS.register("laser_ciws",
+            () -> new com.example.modern_warfare_core.block.LaserCiwsBlock(
+                    BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_LIGHT_GRAY).strength(5.0F, 18.0F)
+                            .sound(SoundType.METAL).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> LASER_CIWS_ITEM = ITEMS.register("laser_ciws",
+            () -> new BlockItem(LASER_CIWS_BLOCK.get(), new Item.Properties()));
+
+    public static final RegistryObject<Block> AIRFIELD_PAD_BLOCK = BLOCKS.register("airfield_pad",
+            () -> new com.example.modern_warfare_core.block.AirfieldPadBlock(
+                    BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_GRAY).strength(4.0F, 16.0F)
+                            .sound(SoundType.STONE).requiresCorrectToolForDrops().noOcclusion()));
+    public static final RegistryObject<Item> AIRFIELD_PAD_ITEM = ITEMS.register("airfield_pad",
+            () -> new BlockItem(AIRFIELD_PAD_BLOCK.get(), new Item.Properties()));
+
     // Block Entities
     public static final RegistryObject<BlockEntityType<AirDefenseTurretBlockEntity>> AIR_DEFENSE_TURRET_BE =
             BLOCK_ENTITIES.register("air_defense_turret", () ->
@@ -499,6 +538,18 @@ public class ModernWarfareCore {
                             (pos, state) -> new com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity(
                                     com.example.modern_warfare_core.block.AirDefenseSystemType.PATRIOT, pos, state),
                             PATRIOT_LAUNCHER_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<com.example.modern_warfare_core.block.LaserCiwsBlockEntity>> LASER_CIWS_BE =
+            BLOCK_ENTITIES.register("laser_ciws", () ->
+                    BlockEntityType.Builder.of(
+                            com.example.modern_warfare_core.block.LaserCiwsBlockEntity::new,
+                            LASER_CIWS_BLOCK.get()).build(null));
+
+    public static final RegistryObject<BlockEntityType<com.example.modern_warfare_core.block.AirfieldPadBlockEntity>> AIRFIELD_PAD_BE =
+            BLOCK_ENTITIES.register("airfield_pad", () ->
+                    BlockEntityType.Builder.of(
+                            com.example.modern_warfare_core.block.AirfieldPadBlockEntity::new,
+                            AIRFIELD_PAD_BLOCK.get()).build(null));
 
     public static final RegistryObject<BlockEntityType<com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity>> IRIS_T_LAUNCHER_BE =
             BLOCK_ENTITIES.register("iris_t_launcher", () ->
@@ -805,6 +856,29 @@ public class ModernWarfareCore {
                     .updateInterval(1)
                     .build("chaff_countermeasure"));
 
+    // v9.0.0 Pilotable Multi-Weapon Strike Jet
+    public static final RegistryObject<EntityType<StrikeJetEntity>> STRIKE_JET_ENTITY = ENTITIES.register("strike_jet", () ->
+            EntityType.Builder.<StrikeJetEntity>of(StrikeJetEntity::new, MobCategory.MISC)
+                    .sized(3.2F, 1.4F)
+                    .clientTrackingRange(48)
+                    .updateInterval(1)
+                    .build("strike_jet"));
+
+    // v10.0.0 Pilotable Attack Helicopter & Mobile AA Technical
+    public static final RegistryObject<EntityType<AttackHelicopterEntity>> ATTACK_HELICOPTER_ENTITY = ENTITIES.register("attack_helicopter", () ->
+            EntityType.Builder.<AttackHelicopterEntity>of(AttackHelicopterEntity::new, MobCategory.MISC)
+                    .sized(3.0F, 1.8F)
+                    .clientTrackingRange(48)
+                    .updateInterval(1)
+                    .build("attack_helicopter"));
+
+    public static final RegistryObject<EntityType<MobileAAVehicleEntity>> MOBILE_AA_ENTITY = ENTITIES.register("mobile_aa", () ->
+            EntityType.Builder.<MobileAAVehicleEntity>of(MobileAAVehicleEntity::new, MobCategory.MISC)
+                    .sized(2.0F, 1.85F)
+                    .clientTrackingRange(40)
+                    .updateInterval(1)
+                    .build("mobile_aa"));
+
     // Creative Mode Tab
     public static final RegistryObject<CreativeModeTab> MODERN_WARFARE_TAB = CREATIVE_MODE_TABS.register("modern_warfare_tab",
             () -> CreativeModeTab.builder()
@@ -894,6 +968,13 @@ public class ModernWarfareCore {
                         output.accept(IRIS_T_LAUNCHER_ITEM.get());
                         output.accept(PHALANX_CIWS_ITEM.get());
                         output.accept(NASAMS_LAUNCHER_ITEM.get());
+                        // v9.0.0 Multi-Weapon Strike Jet
+                        output.accept(STRIKE_JET_ITEM.get());
+                        // v10.0.0 Expansion
+                        output.accept(ATTACK_HELICOPTER_ITEM.get());
+                        output.accept(MOBILE_AA_ITEM.get());
+                        output.accept(LASER_CIWS_ITEM.get());
+                        output.accept(AIRFIELD_PAD_ITEM.get());
                     })
                     .build());
 
@@ -1005,6 +1086,11 @@ public class ModernWarfareCore {
                 event.accept(IRIS_T_LAUNCHER_ITEM.get());
                 event.accept(PHALANX_CIWS_ITEM.get());
                 event.accept(NASAMS_LAUNCHER_ITEM.get());
+                event.accept(STRIKE_JET_ITEM.get());
+                event.accept(ATTACK_HELICOPTER_ITEM.get());
+                event.accept(MOBILE_AA_ITEM.get());
+                event.accept(LASER_CIWS_ITEM.get());
+                event.accept(AIRFIELD_PAD_ITEM.get());
             }
         }
     }

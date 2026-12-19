@@ -1,5 +1,8 @@
 package com.example.modern_warfare_core.world;
 
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
+
 import com.example.modern_warfare_core.ModernWarfareCore;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -30,6 +33,7 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 @Mod.EventBusSubscriber(modid = ModernWarfareCore.MOD_ID)
 public class TeamAllianceSavedData extends SavedData {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final String DATA_NAME = "modern_warfare_core_team_cache";
 
     private final Map<UUID, String> playerTeams = new ConcurrentHashMap<>();
@@ -50,7 +54,8 @@ public class TeamAllianceSavedData extends SavedData {
                 if (!team.isEmpty()) {
                     data.playerTeams.put(id, team);
                 }
-            } catch (IllegalArgumentException ignored) {
+            } catch (IllegalArgumentException e) {
+                LOGGER.warn("Skipping invalid player UUID in team alliance data: {}", e.getMessage());
             }
         }
         CompoundTag allies = tag.getCompound("TeamAllies");

@@ -396,9 +396,9 @@ public class BallisticMissileEntity extends Projectile {
                     if (this.tickCount % 6 == 0) {
                         CombatVfx.spawnSonicBoomRing(sl, current, this.getDeltaMovement(), 1.9D);
                     }
-                    if (this.tickCount % 22 == 0) {
-                        CombatVfx.playLongRangeSound(sl, current.x, current.y, current.z,
-                                ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.45F, 1.22F, 340.0D);
+                    if (this.tickCount % 32 == 0) {
+                        CombatVfx.playLongRangeFlybySound(sl, current.x, current.y, current.z, this.getDeltaMovement(),
+                                ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.45F, 1.20F, 360.0D);
                     }
                     if (this.flareCooldown > 0) this.flareCooldown--;
                     if (this.flaresRemaining > 0 && this.flareCooldown <= 0 && this.tickCount % 5 == 0) {

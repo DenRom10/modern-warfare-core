@@ -18,11 +18,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.projectile.Projectile;
 
-public class GuidedMissileRenderer<T extends Projectile> extends EntityRenderer<T> {
+public class GuidedMissileRenderer<T extends GuidedMissileEntity> extends EntityRenderer<T> {
     private static final ResourceLocation OBJ_LOC = ObjRenderHelper.objLoc("guided_missile");
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/guided_missile.png");
-    private final GuidedMissileModel<GuidedMissileEntity> model;
+    private final GuidedMissileModel<T> model;
 
     public GuidedMissileRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -72,9 +72,7 @@ public class GuidedMissileRenderer<T extends Projectile> extends EntityRenderer<
             ObjRenderHelper.applyAirframeDamageMotion(poseStack, damageFlags, ageInTicks, entity.getId(), false);
             poseStack.scale(-1.0F, -1.0F, 1.0F);
 
-            if (entity instanceof GuidedMissileEntity gm) {
-                this.model.setupAnim(gm, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
-            }
+            this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
             this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),
                     packedLight, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
         }

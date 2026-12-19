@@ -1,5 +1,8 @@
 package com.example.modern_warfare_core.client;
 
+import com.mojang.logging.LogUtils;
+import org.slf4j.Logger;
+
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
@@ -59,6 +62,7 @@ import java.util.zip.GZIPOutputStream;
 @OnlyIn(Dist.CLIENT)
 @Mod.EventBusSubscriber(modid = ModernWarfareCore.MOD_ID, value = Dist.CLIENT)
 public final class TacticalTerrainCache {
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final int MAGIC = 0x4D57434D; // "MWCM"
     private static final int FORMAT_VERSION = 1;
     private static final int MAX_CHUNKS_PER_DIM = 8192;
@@ -181,7 +185,8 @@ public final class TacticalTerrainCache {
                     if (rootName != null) {
                         return "sp_" + sanitizePathToken(rootName.toString());
                     }
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    LOGGER.debug("Failed to resolve terrain cache world dir: {}", e.getMessage());
                 }
                 return "sp_" + sanitizePathToken(server.getWorldData().getLevelName());
             }
@@ -343,7 +348,8 @@ public final class TacticalTerrainCache {
                         out.put((lz << 4) | lx, relief);
                     }
                 }
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                LOGGER.warn("Failed to read terrain cache region {}: {}", file.getFileName(), e.getMessage());
             }
         }
         return out;
@@ -392,7 +398,8 @@ public final class TacticalTerrainCache {
                 } catch (IOException atomicUnsupported) {
                     Files.move(tmp, snap.file, StandardCopyOption.REPLACE_EXISTING);
                 }
-            } catch (IOException ignored) {
+            } catch (IOException e) {
+                LOGGER.warn("Failed to write terrain cache region {}: {}", snap.file.getFileName(), e.getMessage());
             }
         }
     }
@@ -473,7 +480,8 @@ public final class TacticalTerrainCache {
         });
         try {
             future.get(4, TimeUnit.SECONDS);
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            LOGGER.debug("Terrain cache flush did not finish in time: {}", e.getMessage());
         }
     }
 

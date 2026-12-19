@@ -15,6 +15,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -209,14 +210,18 @@ public class TargetDesignatorItem extends Item {
      * and projecting sky-aim onto real surface elevation instead of exploding in empty air.
      */
     public static Vec3 resolveManualGroundTarget(Level level, Player player, double maxRange, double minDist) {
-        Vec3 eye = player.getEyePosition();
-        Vec3 look = player.getLookAngle();
+        return resolveEntityGroundTarget(level, player, maxRange, minDist);
+    }
+
+    public static Vec3 resolveEntityGroundTarget(Level level, Entity source, double maxRange, double minDist) {
+        Vec3 eye = source.getEyePosition();
+        Vec3 look = source.getLookAngle();
         Vec3 flatLook = new Vec3(look.x, 0.0D, look.z);
         Vec3 horizDir = flatLook.lengthSqr() > 1.0E-4D ? flatLook.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
 
         Vec3 end = eye.add(look.scale(maxRange));
         BlockHitResult hit = level.clip(new ClipContext(
-                eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+                eye, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, source));
 
         double tx;
         double tz;
@@ -224,21 +229,21 @@ public class TargetDesignatorItem extends Item {
 
         if (hit.getType() == HitResult.Type.BLOCK) {
             Vec3 loc = hit.getLocation();
-            double dx = loc.x - player.getX();
-            double dz = loc.z - player.getZ();
+            double dx = loc.x - source.getX();
+            double dz = loc.z - source.getZ();
             double hDist = Math.sqrt(dx * dx + dz * dz);
             if (hDist >= minDist) {
                 return loc;
             }
             Vec3 dir = hDist > 0.1D ? new Vec3(dx / hDist, 0.0D, dz / hDist) : horizDir;
-            tx = player.getX() + dir.x * minDist;
-            tz = player.getZ() + dir.z * minDist;
-            ty = resolveSurfaceY(level, tx, tz, player.getBlockY());
+            tx = source.getX() + dir.x * minDist;
+            tz = source.getZ() + dir.z * minDist;
+            ty = resolveSurfaceY(level, tx, tz, source.getBlockY());
         } else {
             double cruiseRange = Math.max(minDist, Math.min(maxRange * 0.72D, 160.0D));
-            tx = player.getX() + horizDir.x * cruiseRange;
-            tz = player.getZ() + horizDir.z * cruiseRange;
-            ty = resolveSurfaceY(level, tx, tz, player.getBlockY());
+            tx = source.getX() + horizDir.x * cruiseRange;
+            tz = source.getZ() + horizDir.z * cruiseRange;
+            ty = resolveSurfaceY(level, tx, tz, source.getBlockY());
         }
         return new Vec3(tx, ty, tz);
     }

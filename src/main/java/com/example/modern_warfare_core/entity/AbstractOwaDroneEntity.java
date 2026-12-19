@@ -409,19 +409,19 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
 
         // Characteristic engine audio pulse (sputters when damaged) — audible across long range!
         boolean damaged = isDamagedAirframe();
-        if (p.engineSoundInterval() > 0 && this.tickCount % p.engineSoundInterval() == 0) {
+        if (p.engineSoundInterval() > 0 && this.tickCount % Math.max(24, p.engineSoundInterval()) == 0) {
             if (!damaged || this.random.nextFloat() > 0.32F) {
                 float pitch = getPhase() == 2 ? p.divePitch() : p.enginePitch();
                 if (damaged) pitch *= (0.72F + this.random.nextFloat() * 0.25F);
-                CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), this.getDeltaMovement(),
                         p.isTurbojet() ? ModSounds.JET_TURBINE.get() : ModSounds.SHAHED_ENGINE.get(),
-                        SoundSource.HOSTILE, p.engineVolume(), pitch, p.isTurbojet() ? 240.0D : 190.0D);
+                        SoundSource.HOSTILE, p.engineVolume(), pitch, p.isTurbojet() ? 270.0D : 210.0D);
             }
         }
-        if (getPhase() == 2 && this.tickCount % 22 == 0) {
-            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+        if (getPhase() == 2 && this.tickCount % 32 == 16) {
+            CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), this.getDeltaMovement(),
                     ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE,
-                    p.isTurbojet() ? 1.25F : 0.90F, p.isTurbojet() ? 1.15F : 0.85F, 240.0D);
+                    p.isTurbojet() ? 1.22F : 0.90F, p.isTurbojet() ? 1.15F : 0.88F, 260.0D);
         }
         if (hasDamageFlag(BallisticHitEngine.FLAG_FUEL_LEAK | BallisticHitEngine.FLAG_ENGINE_FIRE) && this.tickCount % 20 == 0) {
             CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
@@ -539,7 +539,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                         ModConfig.COMMON.interceptorProNavGain.get() * 0.90D,
                         0.42D, p.diveSpeed(), p.thrustAccel() * 1.38D,
                         p.dragCoeff() * 0.85D, true, p.gravity() * 0.4D, 0.34D);
-            } else if (loiteringDynamic || (!usingDynamic && (followingWaypoint || horizDist > p.diveRange()))) {
+            } else if (loiteringDynamic || ((!usingDynamic || !shouldUseProNavDive(sl)) && (followingWaypoint || horizDist > p.diveRange()))) {
                 // Phase 1: 3-point TERCOM terrain-following cruise (+ smooth S-weave evasion)
                 this.entityData.set(DATA_PHASE, 1);
                 double groundAhead = AeroFlightSolver.sampleTerrainHeightAhead(

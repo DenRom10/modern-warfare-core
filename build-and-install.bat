@@ -9,7 +9,7 @@ echo ============================================================
 echo.
 
 REM --- Read version from gradle.properties ---
-set "MOD_VER=8.0.0"
+set "MOD_VER=10.0.0"
 if exist "gradle.properties" (
     for /f "tokens=2 delims==" %%V in ('findstr /B "mod_version=" gradle.properties') do set "MOD_VER=%%V"
 )

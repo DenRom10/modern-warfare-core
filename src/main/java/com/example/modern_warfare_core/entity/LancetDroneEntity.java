@@ -235,10 +235,10 @@ public class LancetDroneEntity extends Projectile {
             return;
         }
 
-        if (this.tickCount % 18 == 0) {
-            float pitch = getPhase() == 2 ? 1.55F : 1.15F;
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    ModSounds.FPV_MOTOR.get(), SoundSource.HOSTILE, 0.48F, pitch);
+        if (this.tickCount % 30 == 0 && this.level() instanceof ServerLevel sl) {
+            float pitch = getPhase() == 2 ? 1.48F : 1.12F;
+            CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), this.getDeltaMovement(),
+                    ModSounds.FPV_MOTOR.get(), SoundSource.HOSTILE, 0.65F, pitch, 180.0D);
         }
 
         Vec3 activeTarget = this.finalTargetPos;

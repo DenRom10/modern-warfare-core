@@ -86,6 +86,12 @@ import com.example.modern_warfare_core.client.renderer.ReconDroneRenderer;
 import com.example.modern_warfare_core.client.renderer.RelayDroneRenderer;
 import com.example.modern_warfare_core.client.renderer.SapsanMissileRenderer;
 import com.example.modern_warfare_core.client.renderer.SeaDroneRenderer;
+import com.example.modern_warfare_core.client.renderer.AirfieldPadRenderer;
+import com.example.modern_warfare_core.client.renderer.AttackHelicopterRenderer;
+import com.example.modern_warfare_core.client.renderer.LaserCiwsRenderer;
+import com.example.modern_warfare_core.client.renderer.MobileAAVehicleRenderer;
+import com.example.modern_warfare_core.client.renderer.StrikeJetRenderer;
+import com.example.modern_warfare_core.client.renderer.WeaponItemRenderer;
 import com.example.modern_warfare_core.client.renderer.Shahed131Renderer;
 import com.example.modern_warfare_core.client.renderer.ShahedLauncherRenderer;
 import com.example.modern_warfare_core.client.renderer.ShahedRenderer;
@@ -161,6 +167,13 @@ public class ClientSetup {
             EntityRenderers.register(ModernWarfareCore.CHAFF_COUNTERMEASURE_ENTITY.get(), ChaffCountermeasureRenderer::new);
             EntityRenderers.register(ModernWarfareCore.RELAY_DRONE_ENTITY.get(), RelayDroneRenderer::new);
 
+            // v9.0.0 Pilotable Multi-Weapon Strike Jet
+            EntityRenderers.register(ModernWarfareCore.STRIKE_JET_ENTITY.get(), StrikeJetRenderer::new);
+
+            // v10.0.0 Pilotable Attack Helicopter & Mobile AA Technical
+            EntityRenderers.register(ModernWarfareCore.ATTACK_HELICOPTER_ENTITY.get(), AttackHelicopterRenderer::new);
+            EntityRenderers.register(ModernWarfareCore.MOBILE_AA_ENTITY.get(), MobileAAVehicleRenderer::new);
+
             BlockEntityRenderers.register(ModernWarfareCore.AIR_DEFENSE_TURRET_BE.get(), AirDefenseTurretRenderer::new);
             BlockEntityRenderers.register(ModernWarfareCore.CRUISE_LAUNCHER_BE.get(), CruiseLauncherRenderer::new);
             BlockEntityRenderers.register(ModernWarfareCore.BALLISTIC_LAUNCHER_BE.get(), BallisticLauncherRenderer::new);
@@ -178,6 +191,10 @@ public class ClientSetup {
             BlockEntityRenderers.register(ModernWarfareCore.IRIS_T_LAUNCHER_BE.get(), AirDefenseSystemRenderer::new);
             BlockEntityRenderers.register(ModernWarfareCore.PHALANX_CIWS_BE.get(), AirDefenseSystemRenderer::new);
             BlockEntityRenderers.register(ModernWarfareCore.NASAMS_LAUNCHER_BE.get(), AirDefenseSystemRenderer::new);
+
+            // v10.0.0 Laser CIWS & Airfield Pad BlockEntity Renderers
+            BlockEntityRenderers.register(ModernWarfareCore.LASER_CIWS_BE.get(), LaserCiwsRenderer::new);
+            BlockEntityRenderers.register(ModernWarfareCore.AIRFIELD_PAD_BE.get(), AirfieldPadRenderer::new);
 
             // Render layer cutouts for transparent netting and reinforced bunker doors
             ItemBlockRenderTypes.setRenderLayer(ModernWarfareCore.ANTI_DRONE_NET_BLOCK.get(), RenderType.cutout());
@@ -253,10 +270,16 @@ public class ClientSetup {
         event.registerAboveAll("turret_hud", TurretHudOverlay.INSTANCE);
         event.registerAboveAll("tactical_radar", TacticalRadarOverlay.INSTANCE);
         event.registerAboveAll("missile_threat_hud", MissileThreatHudOverlay.INSTANCE);
+        event.registerAboveAll("strike_jet_hud", StrikeJetHudOverlay.INSTANCE);
+        event.registerAboveAll("attack_helicopter_hud", AttackHelicopterHudOverlay.INSTANCE);
+        event.registerAboveAll("shockwave_flash", CameraShakeManager.SHOCKWAVE_FLASH_OVERLAY);
     }
 
     @SubscribeEvent
     public static void registerReloadListeners(RegisterClientReloadListenersEvent event) {
-        event.registerReloadListener((ResourceManagerReloadListener) rm -> ObjMeshLoader.clearCache());
+        event.registerReloadListener((ResourceManagerReloadListener) rm -> {
+            ObjMeshLoader.clearCache();
+            WeaponItemRenderer.clearBoundsCache();
+        });
     }
 }

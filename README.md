@@ -1,17 +1,21 @@
-# Modern Warfare Core (v8.0.0)
+# Modern Warfare Core (v10.0.0)
 
 Minecraft Forge mod for **1.20.1** (Forge `47.2.0+`, Java 17, Official Mojang Mappings).
 
-## What's New in v8.0.0 — Theater Defense Ops, CEC Radar Bonus, EW Burn-Through & Dynamic Weather Pk
+## What's New in v10.0.0 — Attack Helicopter, Laser CIWS, Auto-Raids & Enemy Outposts
 
-- **Theater Defense Operations (`/mwc ops start <easy|normal|hard>`):** Escalating 4-wave combined-arms defense scenarios (Decoy Probe → Shahed Swarm → SEAD HARM Jet Pass → Cruise + Iskander Saturation Strike) with live countdowns and sirens.
-- **Tactical Strike & Weather Commands:** New `/mwc strike <cruise|harm|glidebomb|airstrike>`, `/mwc weather <clear|rain|storm>`, and `/mwc clear` commands for instant testing.
-- **Smart IADS Threat Scoring & CEC Bonus:** Patriot, IRIS-T, NASAMS, and Phalanx rank targets by threat tier, closing speed, and proximity; active radar tracks grant `+8%` intercept Pk.
-- **EW RF Burn-Through & Weather Turbulence:** High-power anti-radiation seekers punch through jamming curtains inside 24m; rain/storms degrade Pk and add realistic aerodynamic buffeting.
-- **Long-Range Acoustic Overpressure & Defense Rating (`S–D`):** Sonic booms, distant thunder, and glass shatter now propagate across 140–420m; Command Center shows live Defense Rating and cleared Ops count.
-- **2 New Advancements:** *Theater Commander* and *Electronic Supremacy* (both EN & UK localization).
+- **Pilotable Attack Helicopter (`attack_helicopter`):** AH-64/Mi-24 gunship with hover stabilization, spinning main/tail rotors, 30mm autocannon tracers, Hydra rockets, ATGM Hellfire, thermal flares, and custom HUD.
+- **Mobile Anti-Drone AA Technical (`mobile_aa`):** Driveable pickup armed with a sweeping searchlight cone and autonomous dual anti-drone AA turret.
+- **Iron Beam Laser CIWS (`laser_ciws`):** High-energy cyan-white laser turret intercepting drones and shells instantaneously with thermal heat/overheat cooldown.
+- **Airfield / Helipad Service Pad (`airfield_pad`):** Repairs and reloads nearby Strike Jets and Attack Helicopters (weapons + flares).
+- **Strike Jet RWR & Camera Shake:** Directional Radar Warning Receiver ring with lock warnings and distance-scaled camera trauma/shockwave flash for explosions, launches, and sonic booms.
+- **Automatic Singleplayer Raids & Procedural Enemy Outposts:** Autonomous periodic air raids in Survival (`/mwc autoraid <on|off|status|now>`) with early-warning sirens, plus fortified hostile radar/SAM/EW outposts (`/mwc outpost`) and coordinated Ops jet passes.
 
-## Previous Highlights (v6.0.0 – v7.3.0)
+## Previous Highlights (v6.0.0 – v9.0.0)
+
+- **v9.0.0 Strike Jet & AA Overhaul:** Pilotable multi-weapon Strike Jet, overhauled AA animations, crimson SAM flames, Phalanx/Gepard tracers, Doppler flyby audio, and 3D handheld OBJ models.
+
+- **v8.0.0 Theater Defense Ops & Weather Pk:** Escalating 4-wave `/mwc ops` scenarios, CEC radar bonus (+8% Pk), EW burn-through (<24m), dynamic weather Pk/turbulence, long-range acoustics (140–420m), and S–D Defense Ratings.
 
 - **v7.3.0 Probabilistic Air Defense & Jet Flybys:** Non-100% Pk with subsystem damage & spinning crash dives, carrier jet standoff launches, active SEAD S-weave/orbit hunting, `/mwc raid|bda|ally`, and concrete repair.
 - **v7.2.0 Real-World Proportions & VFX Parity:** Rescaled all 47 3D models to balanced proportions, heatmap overlays, and long-range particle parity.
@@ -32,4 +36,4 @@ Windows:
 gradlew.bat build
 ```
 
-The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-8.0.0.jar`.
+The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-10.0.0.jar`.

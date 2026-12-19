@@ -1,7 +1,10 @@
 package com.example.modern_warfare_core.network;
 
+import com.example.modern_warfare_core.entity.AttackHelicopterEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.MobileAAVehicleEntity;
 import com.example.modern_warfare_core.entity.SeaDroneEntity;
+import com.example.modern_warfare_core.entity.StrikeJetEntity;
 import com.example.modern_warfare_core.entity.UgvRobotEntity;
 import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import com.example.modern_warfare_core.world.DroneCameraChunkLoader;
@@ -87,6 +90,35 @@ public class DroneActionPacket {
                     }
                     case DETONATE -> ugv.triggerAction(player);
                     case TOGGLE_ARM, TOGGLE_HOVER -> ugv.cycleMode(player);
+                }
+            } else if (entity instanceof StrikeJetEntity jet && jet.isOwnedBy(player)) {
+                switch (msg.action) {
+                    case DISCONNECT -> {
+                        jet.setPiloted(false);
+                        DroneCameraChunkLoader.releasePlayer(player);
+                    }
+                    case DETONATE -> jet.fireSelectedWeapon(player);
+                    case TOGGLE_ARM -> jet.cycleWeapon(player);
+                    case TOGGLE_HOVER -> jet.deployFlares(player);
+                }
+            } else if (entity instanceof AttackHelicopterEntity heli && heli.isOwnedBy(player)) {
+                switch (msg.action) {
+                    case DISCONNECT -> {
+                        heli.setPiloted(false);
+                        DroneCameraChunkLoader.releasePlayer(player);
+                    }
+                    case DETONATE -> heli.fireSelectedWeapon(player);
+                    case TOGGLE_ARM -> heli.cycleWeapon(player);
+                    case TOGGLE_HOVER -> heli.toggleHoverOrFlares(player);
+                }
+            } else if (entity instanceof MobileAAVehicleEntity aa && aa.isOwnedBy(player)) {
+                switch (msg.action) {
+                    case DISCONNECT -> {
+                        aa.setPiloted(false);
+                        DroneCameraChunkLoader.releasePlayer(player);
+                    }
+                    case DETONATE -> aa.fireManual(player);
+                    case TOGGLE_ARM, TOGGLE_HOVER -> aa.toggleSearchlight();
                 }
             } else if (msg.action == Action.DISCONNECT) {
                 DroneCameraChunkLoader.releasePlayer(player);

@@ -9,11 +9,16 @@ import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.world.CombatStatsManager;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import org.joml.Vector3f;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
@@ -38,7 +43,16 @@ import java.util.UUID;
  * Detonates non-destructively in mid-air near hostile drones & missiles with tungsten shrapnel puff.
  */
 public class FlakTracerEntity extends Projectile {
+    public static final int STYLE_GEPARD_GOLD = 0;
+    public static final int STYLE_PHALANX_RED = 1;
+
     private static final double AIRBURST_RADIUS = 3.6D;
+    private static final EntityDataAccessor<Integer> DATA_TRACER_STYLE =
+            SynchedEntityData.defineId(FlakTracerEntity.class, EntityDataSerializers.INT);
+    private static final DustParticleOptions GEPARD_SPARK =
+            new DustParticleOptions(new Vector3f(1.0F, 0.78F, 0.16F), 0.75F);
+    private static final DustParticleOptions PHALANX_SPARK =
+            new DustParticleOptions(new Vector3f(1.0F, 0.16F, 0.10F), 0.68F);
 
     @Nullable
     private BlockPos turretPos;
@@ -63,8 +77,17 @@ public class FlakTracerEntity extends Projectile {
         AeroFlightSolver.updateAeroRotationImmediate(this, velocity);
     }
 
+    public void setTracerStyle(int style) {
+        this.entityData.set(DATA_TRACER_STYLE, style == STYLE_PHALANX_RED ? STYLE_PHALANX_RED : STYLE_GEPARD_GOLD);
+    }
+
+    public int getTracerStyle() {
+        return this.entityData.get(DATA_TRACER_STYLE);
+    }
+
     @Override
     protected void defineSynchedData() {
+        this.entityData.define(DATA_TRACER_STYLE, STYLE_GEPARD_GOLD);
     }
 
     @Override
@@ -89,9 +112,15 @@ public class FlakTracerEntity extends Projectile {
         Vec3 vel = this.getDeltaMovement();
 
         if (this.level().isClientSide) {
-            this.level().addParticle(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
+            boolean red = getTracerStyle() == STYLE_PHALANX_RED;
+            DustParticleOptions spark = red ? PHALANX_SPARK : GEPARD_SPARK;
+            this.level().addAlwaysVisibleParticle(spark, true, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
+            this.level().addAlwaysVisibleParticle(spark, true,
+                    this.getX() - vel.x * 0.45D, this.getY() - vel.y * 0.45D, this.getZ() - vel.z * 0.45D,
+                    0.0D, 0.0D, 0.0D);
             if ((this.tickCount & 1) == 0) {
-                this.level().addParticle(ParticleTypes.CRIT, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
+                this.level().addParticle(red ? ParticleTypes.SMOKE : ParticleTypes.FLAME,
+                        this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
             }
             this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
             this.setDeltaMovement(vel.add(0.0D, -0.016D, 0.0D));
@@ -212,6 +241,7 @@ public class FlakTracerEntity extends Projectile {
         }
         tag.putBoolean("AllAir", this.allAirMode);
         tag.putInt("Fuse", this.fuseTicks);
+        tag.putInt("TracerStyle", getTracerStyle());
     }
 
     @Override
@@ -221,6 +251,7 @@ public class FlakTracerEntity extends Projectile {
         if (tag.contains("TX")) this.turretPos = new BlockPos(tag.getInt("TX"), tag.getInt("TY"), tag.getInt("TZ"));
         this.allAirMode = tag.getBoolean("AllAir");
         if (tag.contains("Fuse")) this.fuseTicks = tag.getInt("Fuse");
+        if (tag.contains("TracerStyle")) setTracerStyle(tag.getInt("TracerStyle"));
     }
 
     @Override

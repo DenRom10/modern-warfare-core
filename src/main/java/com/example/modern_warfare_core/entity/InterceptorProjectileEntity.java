@@ -10,8 +10,10 @@ import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.world.CombatStatsManager;
 import com.example.modern_warfare_core.world.IadsFireControlManager;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import org.joml.Vector3f;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.server.level.ServerLevel;
@@ -42,6 +44,10 @@ import java.util.UUID;
  */
 public class InterceptorProjectileEntity extends Projectile {
     private static final double PROXIMITY_FUSE_RADIUS = 2.6D;
+    private static final DustParticleOptions SAM_CRIMSON_FLAME =
+            new DustParticleOptions(new Vector3f(1.0F, 0.14F, 0.08F), 1.55F);
+    private static final DustParticleOptions SAM_SCARLET_GLOW =
+            new DustParticleOptions(new Vector3f(1.0F, 0.34F, 0.10F), 1.15F);
 
     @Nullable
     private UUID targetUUID;
@@ -179,10 +185,17 @@ public class InterceptorProjectileEntity extends Projectile {
             CombatVfx.clientMissileTrail(nozzle.x, nozzle.y, nozzle.z, vel.x, vel.y, vel.z,
                     motorBurning ? 1.02F : 0.72F, false, motorBurning, false);
             if (motorBurning && (!lowPower || (this.tickCount & 1) == 0)) {
+                this.level().addAlwaysVisibleParticle(SAM_CRIMSON_FLAME, true, nozzle.x, nozzle.y, nozzle.z,
+                        -fwd.x * 0.10D, -fwd.y * 0.10D, -fwd.z * 0.10D);
+                this.level().addAlwaysVisibleParticle(SAM_SCARLET_GLOW, true,
+                        nozzle.x - fwd.x * 0.32D, nozzle.y - fwd.y * 0.32D, nozzle.z - fwd.z * 0.32D,
+                        -fwd.x * 0.06D, -fwd.y * 0.06D, -fwd.z * 0.06D);
                 this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, nozzle.x, nozzle.y, nozzle.z,
                         -fwd.x * 0.08D, -fwd.y * 0.08D, -fwd.z * 0.08D);
-                this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, nozzle.x, nozzle.y, nozzle.z,
-                        -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
+                if (!lowPower) {
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.LAVA, true, nozzle.x, nozzle.y, nozzle.z,
+                            -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
+                }
             }
             return;
         }
@@ -331,6 +344,10 @@ public class InterceptorProjectileEntity extends Projectile {
                 if (spd > 0.1D) {
                     Vec3 dir = vel.normalize();
                     Vec3 tail = this.position().subtract(dir.scale(0.55D)).add(0.0D, 0.15D, 0.0D);
+                    if (motorBurning) {
+                        CombatVfx.sendLongRange(sl, SAM_CRIMSON_FLAME, tail.x, tail.y, tail.z,
+                                lowPower ? 1 : 2, 0.08D, 0.08D, 0.08D, 0.02D);
+                    }
                     CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, tail.x, tail.y, tail.z,
                             1, 0.08D, 0.08D, 0.08D, 0.012D);
                     CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, tail.x, tail.y, tail.z,

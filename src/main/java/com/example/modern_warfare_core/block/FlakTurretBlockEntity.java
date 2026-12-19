@@ -402,14 +402,15 @@ public class FlakTurretBlockEntity extends BlockEntity implements RadiationDisru
                     level, muzzle, shotDir.scale(MUZZLE_SPEED), pos, be.ownerUUID,
                     be.mode == AirDefenseTurretBlockEntity.TurretMode.ALL_AIR,
                     Math.max(4, (int) Math.round(tFlight) + 1));
+            tracer.setTracerStyle(FlakTracerEntity.STYLE_GEPARD_GOLD);
             level.addFreshEntity(tracer);
 
             if (level instanceof ServerLevel sl) {
                 CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 3, 0.05D, 0.05D, 0.05D, 0.03D);
                 CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, muzzle.x, muzzle.y, muzzle.z, 2, 0.07D, 0.07D, 0.07D, 0.02D);
+                CombatVfx.playLongRangeSound(sl, muzzle.x, muzzle.y, muzzle.z, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
+                        1.35F, 0.94F + (level.random.nextFloat() - 0.5F) * 0.14F, 260.0D);
             }
-            level.playSound(null, pos, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
-                    1.35F, 0.94F + (level.random.nextFloat() - 0.5F) * 0.14F);
             be.shotCounter++;
             be.setChanged();
             be.notifyComparator();

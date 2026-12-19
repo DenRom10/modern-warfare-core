@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.combat;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.client.CameraShakeManager;
 import com.example.modern_warfare_core.client.vfx.SmokeEffectsClient;
 import com.example.modern_warfare_core.network.NetworkHandler;
 import com.example.modern_warfare_core.network.SmokeBurstS2CPacket;
@@ -98,6 +99,49 @@ public final class CombatVfx {
         }
     }
 
+    /**
+     * Plays a Doppler-shifted directional flyby sound for fast-moving missiles, jets, shells, and drones.
+     * Pitch shifts upward when approaching the listener and drops crisply after passing overhead.
+     */
+    public static void playLongRangeFlybySound(ServerLevel level, double x, double y, double z,
+                                               Vec3 velocity, SoundEvent sound, SoundSource source,
+                                               float baseVolume, float basePitch, double maxDistance) {
+        double maxDist = Math.max(32.0D, Math.min(520.0D, maxDistance));
+        double maxSq = maxDist * maxDist;
+        float closeRadius = 32.0F;
+
+        for (ServerPlayer player : level.players()) {
+            double dx = x - player.getX();
+            double dy = y - player.getY();
+            double dz = z - player.getZ();
+            double dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq > maxSq) continue;
+
+            double dist = Math.sqrt(dSq);
+            double inv = 1.0D / Math.max(0.001D, dist);
+            // Positive when moving toward player, negative when receding
+            double closingSpeed = -((velocity.x * dx + velocity.y * dy + velocity.z * dz) * inv);
+            float doppler = Mth.clamp((float) (closingSpeed * 0.14D), -0.34F, 0.34F);
+            float distPitch = Mth.clamp(basePitch * (1.0F + doppler) - (float) (dist / 1000.0D) * 0.08F, 0.50F, 1.95F);
+
+            if (dist <= closeRadius) {
+                float vol = Mth.clamp(baseVolume * (0.90F + 0.16F * Math.max(0.0F, doppler)), 0.1F, 2.0F);
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                        net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+                        source, x, y, z, vol, distPitch, level.random.nextLong()));
+            } else {
+                double t = Mth.clamp(1.0D - (dist - closeRadius) / Math.max(1.0D, maxDist - closeRadius), 0.0D, 1.0D);
+                float vol = (float) Mth.clamp(baseVolume * (0.10D + 0.90D * t * t), 0.06D, 1.32D);
+                double sx = player.getX() + dx * inv * 11.5D;
+                double sy = player.getY() + dy * inv * 5.5D;
+                double sz = player.getZ() + dz * inv * 11.5D;
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                        net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+                        source, sx, sy, sz, vol, distPitch, level.random.nextLong()));
+            }
+        }
+    }
+
     /** Sends a compact 3D volumetric smoke burst packet to all players within 512 blocks. */
     public static void sendSmokeBurst(ServerLevel level, BurstType type,
                                       double x, double y, double z,
@@ -142,6 +186,11 @@ public final class CombatVfx {
                                             double wx, double wz, int tickCount) {
         DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
                 SmokeEffectsClient.emitThermalAerosolPuffs(cx, cy, cz, effRadius, wx, wz, tickCount));
+    }
+
+    public static void clientCameraShake(double x, double y, double z, double maxRadius, float maxTrauma, float maxFlash) {
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
+                CameraShakeManager.addDistanceTrauma(x, y, z, maxRadius, maxTrauma, maxFlash));
     }
 
     /** Multi-layered fireball, dust plume, ember burst & distant thunder roll for warhead impacts. */
@@ -205,6 +254,9 @@ public final class CombatVfx {
         float pitch = Mth.clamp(1.12F - blastPower * 0.04F, 0.62F, 1.12F);
         double soundRange = Mth.clamp(180.0D + blastPower * 30.0D, 180.0D, 450.0D);
         playLongRangeSound(level, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, heavyVol, pitch, soundRange);
+        clientCameraShake(x, y, z, Mth.clamp(48.0D + blastPower * 9.0D, 48.0D, 170.0D),
+                Mth.clamp(0.28F + blastPower * 0.08F, 0.28F, 0.98F),
+                thermobaric ? 0.42F : Mth.clamp(0.08F + blastPower * 0.035F, 0.08F, 0.34F));
 
         // Extra distant thunder roll layer for heavy impacts 48..420 blocks away
         if (blastPower >= 3.5F) {
@@ -265,6 +317,9 @@ public final class CombatVfx {
                 2, 0.05D, 0.05D, 0.05D, 0.0D);
         sendLongRange(level, FIREBALL_CORE, origin.x + dir.x * 0.15D, origin.y + dir.y * 0.15D, origin.z + dir.z * 0.15D,
                 low ? 5 : (int) (14 * scale), 0.18D * scale, 0.18D * scale, 0.18D * scale, 0.04D);
+        DustParticleOptions crimsonPlume = new DustParticleOptions(new Vector3f(1.0F, 0.14F, 0.08F), 2.15F * scale);
+        sendLongRange(level, crimsonPlume, origin.x + back.x * 0.25D, origin.y + back.y * 0.25D, origin.z + back.z * 0.25D,
+                low ? 10 : (int) (24 * scale), 0.28D * scale, 0.22D * scale, 0.28D * scale, 0.08D);
 
         int flameCount = low ? 10 : (int) (22 * scale);
         for (int i = 0; i < flameCount; i++) {
@@ -274,7 +329,7 @@ public final class CombatVfx {
             double vz = back.z * (0.45D + level.random.nextDouble() * 0.65D) + (level.random.nextDouble() - 0.5D) * spread;
             sendLongRange(level, ParticleTypes.FLAME, origin.x, origin.y, origin.z, 0, vx, vy, vz, 1.0D);
             if (i % 2 == 0) {
-                sendLongRange(level, ParticleTypes.END_ROD, origin.x, origin.y, origin.z, 0, vx * 0.72D, vy * 0.72D, vz * 0.72D, 1.0D);
+                sendLongRange(level, ParticleTypes.LAVA, origin.x, origin.y, origin.z, 0, vx * 0.72D, vy * 0.72D, vz * 0.72D, 1.0D);
             }
         }
 
@@ -304,12 +359,14 @@ public final class CombatVfx {
             }
         }
         sendSmokeBurst(level, BurstType.SAM_LAUNCH_PLUME, origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, scale);
+        clientCameraShake(origin.x, origin.y, origin.z, 36.0D + scale * 18.0D, Mth.clamp(0.24F * scale, 0.16F, 0.58F), 0.10F);
     }
 
     /** Volumetric muzzle & ground dust blast for howitzer artillery shots. */
     public static void spawnHowitzerBlast(ServerLevel level, Vec3 muzzle, Vec3 dir) {
         Vec3 norm = dir.lengthSqr() > 1.0E-6D ? dir.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
         sendSmokeBurst(level, BurstType.HOWITZER_BLAST, muzzle.x, muzzle.y, muzzle.z, norm.x, norm.y, norm.z, 1.15F);
+        clientCameraShake(muzzle.x, muzzle.y, muzzle.z, 34.0D, 0.34F, 0.08F);
     }
 
     /** Instant dense tactical aerosol dome expansion for SMOKE_SCREEN warheads. */
@@ -356,6 +413,7 @@ public final class CombatVfx {
             Vec3 p = pos.add(radial.scale(radius)).subtract(fwd.scale(0.6D));
             sendLongRange(level, SONIC_WHITE, p.x, p.y, p.z, 0, radial.x * 0.12D, radial.y * 0.12D, radial.z * 0.12D, 1.0D);
         }
+        clientCameraShake(pos.x, pos.y, pos.z, 64.0D, 0.22F, 0.04F);
     }
 
     /** Cyan electromagnetic interference pulse emitted by EW rifles, towers, or backpacks. */
@@ -398,6 +456,7 @@ public final class CombatVfx {
         sendSmokeBurst(level, BurstType.AIR_INTERCEPT, x, y, z, 0.0D, 1.0D, 0.0D, Mth.clamp(1.15F * sf, 0.7F, 2.6F));
         playLongRangeSound(level, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS,
                 Mth.clamp(1.55F * (0.75F + 0.25F * sf), 1.15F, 2.15F), 1.15F, 340.0D);
+        clientCameraShake(x, y, z, 96.0D * sf, Mth.clamp(0.45F * sf, 0.25F, 0.78F), Mth.clamp(0.18F * sf, 0.08F, 0.30F));
         spawnFallingAirframeDebris(level, new Vec3(x, y, z), Vec3.ZERO);
     }
 

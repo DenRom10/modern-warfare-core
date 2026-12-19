@@ -32,8 +32,9 @@ public class RadarStationBlockEntity extends BlockEntity implements RadiationDis
     public static final double SUPPORT_RADIUS = 140.0D;
     public static final double EARLY_WARNING_RADIUS = 220.0D;
     public static final double RANGE_MULTIPLIER = 1.55D;
-    private static final double EMCON_TRIGGER_RADIUS = 240.0D;
-    private static final int EMCON_SILENCE_TICKS = 120;
+    private static final double EMCON_TRIGGER_RADIUS = 140.0D;
+    private static final int EMCON_SILENCE_TICKS = 60;
+    private static final int EMCON_REARM_TICKS = 220;
 
     @Nullable
     private UUID ownerUUID;
@@ -42,6 +43,7 @@ public class RadarStationBlockEntity extends BlockEntity implements RadiationDis
     private int trackedContacts = 0;
     private int disableTicks = 0;
     private int emconCooldownTicks = 0;
+    private int emconRearmTicks = 0;
     private int lastComparatorSignal = -1;
 
     @Nullable
@@ -301,15 +303,20 @@ public class RadarStationBlockEntity extends BlockEntity implements RadiationDis
             }
         }
 
+        if (be.emconRearmTicks > 0) {
+            be.emconRearmTicks--;
+        }
+
         // Fast 4-tick AESA track update cadence for smooth IADS velocity/acceleration datalink
         if (level.getGameTime() % 4L != 0L) return;
 
         if (be.autoEmcon && be.enabled && !be.isRadiationDisabled()
+                && be.emconCooldownTicks <= 0 && be.emconRearmTicks <= 0
                 && level instanceof net.minecraft.server.level.ServerLevel sl
                 && !level.hasNeighborSignal(pos)) {
             AABB emconBox = new AABB(pos).inflate(EMCON_TRIGGER_RADIUS);
             List<Entity> inboundSead = sl.getEntitiesOfClass(Entity.class, emconBox, e -> {
-                if (!e.isAlive()) return false;
+                if (!e.isAlive() || e.tickCount < 16) return false;
                 if (!(e instanceof com.example.modern_warfare_core.entity.HarmMissileEntity)
                         && !(e instanceof com.example.modern_warfare_core.entity.HaropDroneEntity)) {
                     return false;
@@ -318,18 +325,15 @@ public class RadarStationBlockEntity extends BlockEntity implements RadiationDis
                 return eOwner == null || !TargetClassifier.isOwnerFriendly(sl, be.ownerUUID, eOwner);
             });
             if (!inboundSead.isEmpty()) {
-                if (be.emconCooldownTicks <= 0) {
-                    be.emconCooldownTicks = EMCON_SILENCE_TICKS;
-                    be.trackedContacts = 0;
-                    com.example.modern_warfare_core.entity.ChaffCountermeasureEntity.deployBurst(
-                            sl, Vec3.atCenterOf(pos).add(0.0D, 1.8D, 0.0D), 5);
-                    CombatStatsManager.recordEmconActivation(sl, "RADAR");
-                    be.setChanged();
-                    be.notifyComparator();
-                    be.syncToClients();
-                } else {
-                    be.emconCooldownTicks = Math.max(be.emconCooldownTicks, 40);
-                }
+                be.emconCooldownTicks = EMCON_SILENCE_TICKS;
+                be.emconRearmTicks = EMCON_REARM_TICKS;
+                be.trackedContacts = 0;
+                com.example.modern_warfare_core.entity.ChaffCountermeasureEntity.deployBurst(
+                        sl, Vec3.atCenterOf(pos).add(0.0D, 1.8D, 0.0D), 5);
+                CombatStatsManager.recordEmconActivation(sl, "RADAR");
+                be.setChanged();
+                be.notifyComparator();
+                be.syncToClients();
                 return;
             }
         }
@@ -394,6 +398,7 @@ public class RadarStationBlockEntity extends BlockEntity implements RadiationDis
         tag.putInt("TrackedContacts", this.trackedContacts);
         tag.putInt("DisableTicks", this.disableTicks);
         tag.putInt("EmconCooldown", this.emconCooldownTicks);
+        tag.putInt("EmconRearm", this.emconRearmTicks);
     }
 
     @Override
@@ -405,6 +410,7 @@ public class RadarStationBlockEntity extends BlockEntity implements RadiationDis
         this.trackedContacts = tag.getInt("TrackedContacts");
         this.disableTicks = Math.max(0, tag.getInt("DisableTicks"));
         this.emconCooldownTicks = Math.max(0, tag.getInt("EmconCooldown"));
+        this.emconRearmTicks = Math.max(0, tag.getInt("EmconRearm"));
     }
 
     @Override

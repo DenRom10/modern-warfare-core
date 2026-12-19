@@ -92,7 +92,8 @@ public final class ObjMeshLoader {
                                     Float.parseFloat(p[4]),
                                     Float.parseFloat(p[5])
                             });
-                        } catch (NumberFormatException ignored) {
+                        } catch (NumberFormatException e) {
+                            LOGGER.debug("Skipping malformed OBJ pivot entry in {}: {}", objLoc, e.getMessage());
                         }
                     }
                     continue;

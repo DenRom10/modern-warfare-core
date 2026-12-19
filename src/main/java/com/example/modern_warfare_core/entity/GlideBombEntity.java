@@ -213,9 +213,9 @@ public class GlideBombEntity extends Projectile {
             this.entityData.set(DATA_RELEASED, true);
         }
 
-        if (this.tickCount % 18 == 0 && this.getDeltaMovement().y < -0.55D) {
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    ModSounds.SHELL_WHISTLE.get(), SoundSource.HOSTILE, 1.15F, 0.88F);
+        if (this.tickCount % 28 == 0 && this.getDeltaMovement().y < -0.55D && this.level() instanceof ServerLevel sl) {
+            CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), this.getDeltaMovement(),
+                    ModSounds.SHELL_WHISTLE.get(), SoundSource.HOSTILE, 1.20F, 0.90F, 260.0D);
         }
 
         if (this.targetPos != null) {

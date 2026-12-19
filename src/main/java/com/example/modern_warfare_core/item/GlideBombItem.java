@@ -120,4 +120,9 @@ public class GlideBombItem extends Item {
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.glide_bomb").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.hand_launch_gps").withStyle(ChatFormatting.DARK_AQUA));
     }
+
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+        com.example.modern_warfare_core.client.renderer.WeaponItemRenderer.registerExtension(consumer);
+    }
 }

@@ -564,11 +564,17 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                 CombatStatsManager.recordLaunch(sl, systemType.ammoLabel);
             }
 
-            if (systemType == AirDefenseSystemType.PATRIOT) {
-                level.playSound(null, pos, ModSounds.HEAVY_MISSILE_LAUNCH.get(), SoundSource.BLOCKS, 1.55F, 1.12F);
-            } else {
-                level.playSound(null, pos, ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.45F,
-                        systemType.isVerticalLaunch() ? 1.12F : 1.0F);
+            if (level instanceof ServerLevel sl) {
+                if (systemType == AirDefenseSystemType.PATRIOT) {
+                    CombatVfx.playLongRangeSound(sl, spawnPos.x, spawnPos.y, spawnPos.z,
+                            ModSounds.HEAVY_MISSILE_LAUNCH.get(), SoundSource.BLOCKS, 1.55F, 1.05F, 380.0D);
+                    CombatVfx.playLongRangeSound(sl, spawnPos.x, spawnPos.y, spawnPos.z,
+                            ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.50F, 0.92F, 380.0D);
+                } else {
+                    CombatVfx.playLongRangeSound(sl, spawnPos.x, spawnPos.y, spawnPos.z,
+                            ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.55F,
+                            systemType.isVerticalLaunch() ? 1.08F : 1.0F, 340.0D);
+                }
             }
             this.setChanged();
             notifyComparator();
@@ -620,14 +626,15 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                     level, muzzle, shotDir.scale(PHALANX_MUZZLE_SPEED), pos, this.ownerUUID,
                     this.mode == TurretMode.ALL_AIR,
                     Math.max(3, (int) Math.round(tFlight) + 1));
+            tracer.setTracerStyle(FlakTracerEntity.STYLE_PHALANX_RED);
             level.addFreshEntity(tracer);
 
             if (level instanceof ServerLevel sl) {
                 CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 3, 0.05D, 0.05D, 0.05D, 0.04D);
                 CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, muzzle.x, muzzle.y, muzzle.z, 2, 0.06D, 0.06D, 0.06D, 0.03D);
+                CombatVfx.playLongRangeSound(sl, muzzle.x, muzzle.y, muzzle.z, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
+                        1.25F, 1.46F + (level.random.nextFloat() - 0.5F) * 0.14F, 260.0D);
             }
-            level.playSound(null, pos, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
-                    1.25F, 1.46F + (level.random.nextFloat() - 0.5F) * 0.14F);
             this.shotCounter++;
             this.setChanged();
             notifyComparator();

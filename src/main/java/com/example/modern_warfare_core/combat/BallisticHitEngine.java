@@ -521,8 +521,9 @@ public final class BallisticHitEngine {
      */
     public static void notifyAttacker(@Nullable DamageSource source, HitEvaluation eval, Entity target, boolean killed) {
         if (source == null || target == null) return;
+        Entity attacker = source.getEntity();
         ServerPlayer player;
-        if (source.getEntity() instanceof ServerPlayer sp) {
+        if (attacker instanceof ServerPlayer sp) {
             player = sp;
         } else if (source.getDirectEntity() instanceof Projectile p && p.getOwner() instanceof ServerPlayer sp) {
             player = sp;

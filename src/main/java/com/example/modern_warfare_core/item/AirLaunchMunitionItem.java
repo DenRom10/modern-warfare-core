@@ -199,4 +199,9 @@ public class AirLaunchMunitionItem extends Item {
         }
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.air_launch_standoff").withStyle(ChatFormatting.DARK_AQUA));
     }
+
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+        com.example.modern_warfare_core.client.renderer.WeaponItemRenderer.registerExtension(consumer);
+    }
 }

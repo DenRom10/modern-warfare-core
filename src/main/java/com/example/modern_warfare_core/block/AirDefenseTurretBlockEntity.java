@@ -436,10 +436,10 @@ public class AirDefenseTurretBlockEntity extends BlockEntity implements Radiatio
             interceptor.setOwnerInfo(be.ownerUUID, be.mode == TurretMode.ALL_AIR);
             level.addFreshEntity(interceptor);
             if (level instanceof ServerLevel sl) {
-                CombatVfx.spawnSamLaunchPlume(sl, spawnPos, launchDir, false, 1.2F);
+                CombatVfx.spawnSamLaunchPlume(sl, spawnPos, launchDir, false, 1.25F);
+                CombatVfx.playLongRangeSound(sl, spawnPos.x, spawnPos.y, spawnPos.z,
+                        ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.45F, 1.12F, 320.0D);
             }
-
-            level.playSound(null, pos, ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.35F, 1.18F);
             be.setChanged();
             be.notifyComparator();
             be.syncToClients();

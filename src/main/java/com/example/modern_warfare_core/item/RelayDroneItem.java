@@ -48,4 +48,9 @@ public class RelayDroneItem extends Item {
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.relay_drone.desc").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.relay_drone.stats").withStyle(ChatFormatting.AQUA));
     }
+
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+        com.example.modern_warfare_core.client.renderer.WeaponItemRenderer.registerExtension(consumer);
+    }
 }

@@ -50,15 +50,22 @@ public class InterceptorMissileRenderer extends EntityRenderer<InterceptorProjec
             ObjRenderHelper.renderGroup(mesh, "body", poseStack, ObjRenderHelper.solidBuffer(buffer),
                     packedLight, overlay);
 
-            float pulse = 0.90F + 0.26F * Mth.sin(ageInTicks * 1.9F);
-            float zPulse = 0.85F + 0.42F * Mth.cos(ageInTicks * 2.4F);
+            float pulse = 1.05F + 0.30F * Mth.sin(ageInTicks * 2.2F);
+            float zPulse = 1.18F + 0.55F * Mth.cos(ageInTicks * 2.8F);
+            // Outer roaring crimson-red flame plume
             poseStack.pushPose();
-            ObjRenderHelper.scaleAroundPivot(poseStack, mesh.getPivot("afterburner"), pulse, pulse, zPulse);
+            ObjRenderHelper.scaleAroundPivot(poseStack, mesh.getPivot("afterburner"), pulse * 1.15F, pulse * 1.15F, zPulse * 1.25F);
             ObjRenderHelper.renderEmissive(mesh, "afterburner", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
-                    overlay, 1.0F, 0.78F, 0.28F, 0.92F);
+                    overlay, 1.0F, 0.12F, 0.06F, 0.94F);
+            poseStack.popPose();
+            // Inner hot orange-crimson nozzle core
+            poseStack.pushPose();
+            ObjRenderHelper.scaleAroundPivot(poseStack, mesh.getPivot("afterburner"), pulse * 0.62F, pulse * 0.62F, zPulse * 0.72F);
+            ObjRenderHelper.renderEmissive(mesh, "afterburner", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
+                    overlay, 1.0F, 0.52F, 0.24F, 0.96F);
             poseStack.popPose();
             ObjRenderHelper.renderAfterburnerFlare(mesh, "afterburner", poseStack, buffer, overlay,
-                    ageInTicks, 1.0F, 0.78F, 0.28F, 1.12F, 0.96F);
+                    ageInTicks, 1.0F, 0.14F, 0.08F, 1.48F, 1.0F);
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-pitch));

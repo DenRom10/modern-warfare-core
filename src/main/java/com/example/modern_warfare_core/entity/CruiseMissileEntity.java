@@ -355,13 +355,13 @@ public class CruiseMissileEntity extends Projectile {
                     this.flareCooldown = 40;
                 }
             }
-            if (!(this instanceof TrembitaMissileEntity) && this.tickCount % 22 == 0) {
-                com.example.modern_warfare_core.combat.CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
-                        ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.25F, 1.05F, 260.0D);
+            if (!(this instanceof TrembitaMissileEntity) && this.tickCount % 34 == 0) {
+                com.example.modern_warfare_core.combat.CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(),
+                        this.getDeltaMovement(), ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.15F, 1.04F, 280.0D);
             }
-            if (getPhase() >= 1 && this.tickCount % 24 == 0 && this.getDeltaMovement().lengthSqr() > 1.44D) {
-                com.example.modern_warfare_core.combat.CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
-                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.35F, spec.supersonic() ? 1.18F : 1.0F, 280.0D);
+            if (getPhase() >= 1 && this.tickCount % 34 == 17 && this.getDeltaMovement().lengthSqr() > 1.44D) {
+                com.example.modern_warfare_core.combat.CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(),
+                        this.getDeltaMovement(), ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.32F, spec.supersonic() ? 1.18F : 1.0F, 310.0D);
             }
         }
 

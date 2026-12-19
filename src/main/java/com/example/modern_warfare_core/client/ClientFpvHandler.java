@@ -1,9 +1,12 @@
 package com.example.modern_warfare_core.client;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.entity.AttackHelicopterEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.MobileAAVehicleEntity;
 import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.entity.SeaDroneEntity;
+import com.example.modern_warfare_core.entity.StrikeJetEntity;
 import com.example.modern_warfare_core.entity.UgvRobotEntity;
 import com.example.modern_warfare_core.entity.VampireBomberEntity;
 import com.example.modern_warfare_core.item.TacticalHelmetItem;
@@ -43,7 +46,10 @@ public class ClientFpvHandler {
         RECON,
         VAMPIRE,
         SEA_DRONE,
-        UGV
+        UGV,
+        STRIKE_JET,
+        HELICOPTER,
+        MOBILE_AA
     }
 
     private static int activeDroneId = -1;
@@ -159,6 +165,33 @@ public class ClientFpvHandler {
     }
 
     @Nullable
+    public static StrikeJetEntity getActiveStrikeJet() {
+        if (activeDroneId == -1 || activeType != VehicleType.STRIKE_JET) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return null;
+        Entity e = mc.level.getEntity(activeDroneId);
+        return e instanceof StrikeJetEntity j && j.isAlive() ? j : null;
+    }
+
+    @Nullable
+    public static AttackHelicopterEntity getActiveHelicopter() {
+        if (activeDroneId == -1 || activeType != VehicleType.HELICOPTER) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return null;
+        Entity e = mc.level.getEntity(activeDroneId);
+        return e instanceof AttackHelicopterEntity h && h.isAlive() ? h : null;
+    }
+
+    @Nullable
+    public static MobileAAVehicleEntity getActiveMobileAA() {
+        if (activeDroneId == -1 || activeType != VehicleType.MOBILE_AA) return null;
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return null;
+        Entity e = mc.level.getEntity(activeDroneId);
+        return e instanceof MobileAAVehicleEntity m && m.isAlive() ? m : null;
+    }
+
+    @Nullable
     public static Entity getActiveCameraEntity() {
         if (activeDroneId == -1) return null;
         Minecraft mc = Minecraft.getInstance();
@@ -166,7 +199,9 @@ public class ClientFpvHandler {
         Entity e = mc.level.getEntity(activeDroneId);
         if (e == null || !e.isAlive()) return null;
         return (e instanceof FpvDroneEntity || e instanceof ReconDroneEntity
-                || e instanceof VampireBomberEntity || e instanceof SeaDroneEntity || e instanceof UgvRobotEntity) ? e : null;
+                || e instanceof VampireBomberEntity || e instanceof SeaDroneEntity
+                || e instanceof UgvRobotEntity || e instanceof StrikeJetEntity
+                || e instanceof AttackHelicopterEntity || e instanceof MobileAAVehicleEntity) ? e : null;
     }
 
     public static void handleControlStatePacket(int droneId, boolean active) {
@@ -189,6 +224,12 @@ public class ClientFpvHandler {
                 attachToEntity(mc, player, sea, VehicleType.SEA_DRONE);
             } else if (entity instanceof UgvRobotEntity ugv) {
                 attachToEntity(mc, player, ugv, VehicleType.UGV);
+            } else if (entity instanceof StrikeJetEntity jet) {
+                attachToEntity(mc, player, jet, VehicleType.STRIKE_JET);
+            } else if (entity instanceof AttackHelicopterEntity heli) {
+                attachToEntity(mc, player, heli, VehicleType.HELICOPTER);
+            } else if (entity instanceof MobileAAVehicleEntity aa) {
+                attachToEntity(mc, player, aa, VehicleType.MOBILE_AA);
             } else {
                 pendingDroneId = droneId;
                 pendingTicks = 40;
@@ -235,6 +276,9 @@ public class ClientFpvHandler {
         if (entity instanceof VampireBomberEntity v) v.clientControlled = true;
         if (entity instanceof SeaDroneEntity s) s.clientControlled = true;
         if (entity instanceof UgvRobotEntity u) u.clientControlled = true;
+        if (entity instanceof StrikeJetEntity j) j.clientControlled = true;
+        if (entity instanceof AttackHelicopterEntity h) h.clientControlled = true;
+        if (entity instanceof MobileAAVehicleEntity m) m.clientControlled = true;
 
         player.setYRot(savedPlayerYRot);
         player.setXRot(0.0F);
@@ -291,6 +335,9 @@ public class ClientFpvHandler {
             else if (old instanceof VampireBomberEntity v) v.clientControlled = false;
             else if (old instanceof SeaDroneEntity s) s.clientControlled = false;
             else if (old instanceof UgvRobotEntity u) u.clientControlled = false;
+            else if (old instanceof StrikeJetEntity j) j.clientControlled = false;
+            else if (old instanceof AttackHelicopterEntity h) h.clientControlled = false;
+            else if (old instanceof MobileAAVehicleEntity m) m.clientControlled = false;
         }
     }
 
@@ -356,6 +403,10 @@ public class ClientFpvHandler {
             event.setRoll(drone.getBankRoll() * 0.35F);
         } else if (cam instanceof VampireBomberEntity v) {
             event.setRoll(v.getBankRoll() * 0.28F);
+        } else if (cam instanceof StrikeJetEntity j) {
+            event.setRoll(j.getBankRoll() * 0.42F);
+        } else if (cam instanceof AttackHelicopterEntity h) {
+            event.setRoll(h.getBankRoll() * 0.30F);
         }
     }
 
@@ -500,6 +551,12 @@ public class ClientFpvHandler {
                     attachToEntity(mc, player, sea, VehicleType.SEA_DRONE);
                 } else if (spawned instanceof UgvRobotEntity ugv && ugv.isAlive()) {
                     attachToEntity(mc, player, ugv, VehicleType.UGV);
+                } else if (spawned instanceof StrikeJetEntity jet && jet.isAlive()) {
+                    attachToEntity(mc, player, jet, VehicleType.STRIKE_JET);
+                } else if (spawned instanceof AttackHelicopterEntity heli && heli.isAlive()) {
+                    attachToEntity(mc, player, heli, VehicleType.HELICOPTER);
+                } else if (spawned instanceof MobileAAVehicleEntity aa && aa.isAlive()) {
+                    attachToEntity(mc, player, aa, VehicleType.MOBILE_AA);
                 }
             }
         }

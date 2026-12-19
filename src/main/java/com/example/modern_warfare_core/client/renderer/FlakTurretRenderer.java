@@ -61,35 +61,46 @@ public class FlakTurretRenderer implements BlockEntityRenderer<FlakTurretBlockEn
             ObjRenderHelper.renderGroup(mesh, "turret", poseStack, solid, packedLight, packedOverlay);
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, bc[0], bc[1], bc[2]);
 
+            float radarNod = be.isActive() ? Mth.sin(ageTicks * 0.19F) * 2.8F : 0.0F;
             poseStack.pushPose();
-            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("radar_dish"), 0.0F, radar, 0.0F);
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("radar_dish"), radarNod, radar, 0.0F);
             ObjRenderHelper.renderGroup(mesh, "radar_dish", poseStack, solid, packedLight, packedOverlay);
             poseStack.popPose();
 
-            float cradleKickPitch = -Math.max(leftRec, rightRec) * 1.4F;
+            float cradleKickPitch = -Math.max(leftRec, rightRec) * 2.3F;
+            float sideKick = (leftRec - rightRec) * 0.015F;
             poseStack.pushPose();
+            poseStack.translate(sideKick, 0.0F, 0.0F);
             ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("gun_cradle"), pitch + cradleKickPitch, 0.0F, 0.0F);
             ObjRenderHelper.renderGroup(mesh, "gun_cradle", poseStack, solid, packedLight, packedOverlay);
 
             poseStack.pushPose();
-            poseStack.translate(0.0F, 0.0F, -leftRec * 0.16F);
+            poseStack.translate(0.0F, 0.0F, -leftRec * 0.24F);
             ObjRenderHelper.renderGroup(mesh, "left_barrel", poseStack, solid, packedLight, packedOverlay);
+            if (leftRec > 0.30F) {
+                ObjRenderHelper.renderEmissive(mesh, "left_barrel", poseStack, emissive,
+                        packedOverlay, 1.0F, 0.55F, 0.12F, Math.min(0.42F, (leftRec - 0.30F) * 0.65F));
+            }
             poseStack.popPose();
 
             poseStack.pushPose();
-            poseStack.translate(0.0F, 0.0F, -rightRec * 0.16F);
+            poseStack.translate(0.0F, 0.0F, -rightRec * 0.24F);
             ObjRenderHelper.renderGroup(mesh, "right_barrel", poseStack, solid, packedLight, packedOverlay);
+            if (rightRec > 0.30F) {
+                ObjRenderHelper.renderEmissive(mesh, "right_barrel", poseStack, emissive,
+                        packedOverlay, 1.0F, 0.55F, 0.12F, Math.min(0.42F, (rightRec - 0.30F) * 0.65F));
+            }
             poseStack.popPose();
 
-            if (peakRaw > 0.28F) {
-                float flashAlpha = Mth.clamp((peakRaw - 0.28F) / 0.72F, 0.0F, 1.0F);
+            if (peakRaw > 0.22F) {
+                float flashAlpha = Mth.clamp((peakRaw - 0.22F) / 0.78F, 0.0F, 1.0F);
                 float xOffset = (rawLeft >= rawRight) ? -0.34F : 0.34F;
                 poseStack.pushPose();
                 poseStack.translate(xOffset, 0.0F, 0.0F);
                 ObjRenderHelper.renderEmissive(mesh, "muzzle_flash", poseStack, emissive,
-                        packedOverlay, 1.0F, 0.80F, 0.32F, flashAlpha * 0.90F);
+                        packedOverlay, 1.0F, 0.84F, 0.28F, flashAlpha * 0.96F);
                 ObjRenderHelper.renderAfterburnerFlare(mesh, "muzzle_flash", poseStack, buffer,
-                        packedOverlay, ageTicks, 1.0F, 0.80F, 0.32F, 1.15F, flashAlpha);
+                        packedOverlay, ageTicks, 1.0F, 0.82F, 0.24F, 1.48F, flashAlpha);
                 poseStack.popPose();
             }
             poseStack.popPose();

@@ -6,7 +6,7 @@ echo " Modern Warfare Core - Automatic Build, Mods & GitHub Sync"
 echo "============================================================"
 echo
 
-MOD_VER="8.0.0"
+MOD_VER="10.0.0"
 if [ -f "gradle.properties" ]; then
   MOD_VER=$(grep '^mod_version=' gradle.properties | cut -d'=' -f2 | tr -d '\r')
 fi

@@ -48,4 +48,9 @@ public class UgvRobotItem extends Item {
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.ugv_robot.desc").withStyle(ChatFormatting.GRAY));
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.ugv_robot.stats").withStyle(ChatFormatting.GREEN));
     }
+
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+        com.example.modern_warfare_core.client.renderer.WeaponItemRenderer.registerExtension(consumer);
+    }
 }

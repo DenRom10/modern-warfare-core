@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.combat;
 
 import com.example.modern_warfare_core.entity.AbstractOwaDroneEntity;
 import com.example.modern_warfare_core.entity.ArtilleryShellEntity;
+import com.example.modern_warfare_core.entity.AttackHelicopterEntity;
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
 import com.example.modern_warfare_core.entity.BayraktarDroneEntity;
 import com.example.modern_warfare_core.entity.BoberDroneEntity;
@@ -19,6 +20,7 @@ import com.example.modern_warfare_core.entity.JetShahedDroneEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
 import com.example.modern_warfare_core.entity.LyutyiDroneEntity;
 import com.example.modern_warfare_core.entity.ManpadsMissileEntity;
+import com.example.modern_warfare_core.entity.MobileAAVehicleEntity;
 import com.example.modern_warfare_core.entity.NeptuneMissileEntity;
 import com.example.modern_warfare_core.entity.PalianytsiaMissileEntity;
 import com.example.modern_warfare_core.entity.PrsmMissileEntity;
@@ -26,6 +28,7 @@ import com.example.modern_warfare_core.entity.ReconDroneEntity;
 import com.example.modern_warfare_core.entity.RelayDroneEntity;
 import com.example.modern_warfare_core.entity.SapsanMissileEntity;
 import com.example.modern_warfare_core.entity.SeaDroneEntity;
+import com.example.modern_warfare_core.entity.StrikeJetEntity;
 import com.example.modern_warfare_core.entity.Shahed131DroneEntity;
 import com.example.modern_warfare_core.entity.SwitchbladeDroneEntity;
 import com.example.modern_warfare_core.entity.TaurusMissileEntity;
@@ -100,6 +103,9 @@ public final class TargetClassifier {
         if (entity instanceof SeaDroneEntity sea) return sea.getOwnerUUID();
         if (entity instanceof UgvRobotEntity ugv) return ugv.getOwnerUUID();
         if (entity instanceof RelayDroneEntity relay) return relay.getOwnerUUID();
+        if (entity instanceof StrikeJetEntity jet) return jet.getOwnerUUID();
+        if (entity instanceof AttackHelicopterEntity heli) return heli.getOwnerUUID();
+        if (entity instanceof MobileAAVehicleEntity aa) return aa.getOwnerUUID();
         if (entity instanceof GuidedMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof HarmMissileEntity m) return m.getSyncedOwnerUUID();
         if (entity instanceof CruiseMissileEntity m) return m.getSyncedOwnerUUID();
@@ -237,6 +243,9 @@ public final class TargetClassifier {
         if (entity instanceof GerberaDroneEntity) return "STM"; // Spoofed cruise missile radar echo
         if (entity instanceof ReconDroneEntity) return "RCN";
         if (entity instanceof RelayDroneEntity) return "RLY";
+        if (entity instanceof StrikeJetEntity) return "JET";
+        if (entity instanceof AttackHelicopterEntity) return "HEL";
+        if (entity instanceof MobileAAVehicleEntity) return "MAA";
         return switch (getContactType(entity)) {
             case MISSILE -> "MSL";
             case DRONE -> "DRN";

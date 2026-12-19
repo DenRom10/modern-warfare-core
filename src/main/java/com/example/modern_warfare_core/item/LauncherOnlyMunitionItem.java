@@ -170,4 +170,9 @@ public class LauncherOnlyMunitionItem extends Item {
         }
         tooltip.add(Component.translatable(this.launcherTarget.getTooltipKey()).withStyle(ChatFormatting.GOLD));
     }
+
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+        com.example.modern_warfare_core.client.renderer.WeaponItemRenderer.registerExtension(consumer);
+    }
 }

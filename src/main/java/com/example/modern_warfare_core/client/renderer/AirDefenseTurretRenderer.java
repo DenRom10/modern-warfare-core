@@ -60,14 +60,17 @@ public class AirDefenseTurretRenderer implements BlockEntityRenderer<AirDefenseT
             ObjRenderHelper.renderGroup(mesh, "turret", poseStack, solid, packedLight, packedOverlay);
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, bc[0], bc[1], bc[2]);
 
+            float ageTicks = (gameTime % 24000L) + partialTick;
+            float dishNod = be.isActive() ? Mth.sin(ageTicks * 0.16F) * 2.6F : 0.0F;
             poseStack.pushPose();
-            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("radar_dish"), 0.0F, radar, 0.0F);
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("radar_dish"), dishNod, radar, 0.0F);
             ObjRenderHelper.renderGroup(mesh, "radar_dish", poseStack, solid, packedLight, packedOverlay);
             poseStack.popPose();
 
+            float shake = rawRecoil > 0.1F ? Mth.sin(ageTicks * 4.5F) * rawRecoil * 0.015F : 0.0F;
             poseStack.pushPose();
-            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), pitch - podRecoil * 3.4F, 0.0F, 0.0F);
-            poseStack.translate(0.0F, 0.0F, -podRecoil * 0.075F);
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), pitch - podRecoil * 4.8F, 0.0F, 0.0F);
+            poseStack.translate(shake, 0.0F, -podRecoil * 0.115F);
             ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
             int ammo = be.getAmmoInPod();
             for (int i = 0; i < 4; i++) {
@@ -75,13 +78,12 @@ public class AirDefenseTurretRenderer implements BlockEntityRenderer<AirDefenseT
                     ObjRenderHelper.renderGroup(mesh, "missile_" + i, poseStack, solid, packedLight, packedOverlay);
                 }
             }
-            if (rawRecoil > 0.35F && mesh.hasGroup("exhaust_flash")) {
-                float flashAlpha = Mth.clamp((rawRecoil - 0.35F) / 0.65F, 0.0F, 1.0F);
+            if (rawRecoil > 0.22F && mesh.hasGroup("exhaust_flash")) {
+                float flashAlpha = Mth.clamp((rawRecoil - 0.22F) / 0.78F, 0.0F, 1.0F);
                 ObjRenderHelper.renderEmissive(mesh, "exhaust_flash", poseStack, emissive,
-                        packedOverlay, 1.0F, 0.72F, 0.24F, flashAlpha * 0.85F);
+                        packedOverlay, 1.0F, 0.14F, 0.08F, flashAlpha * 0.96F);
                 ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", poseStack, buffer,
-                        packedOverlay, (gameTime % 24000L) + partialTick,
-                        1.0F, 0.72F, 0.24F, 1.15F, flashAlpha);
+                        packedOverlay, ageTicks, 1.0F, 0.14F, 0.08F, 1.65F, flashAlpha);
             }
             poseStack.popPose();
             poseStack.popPose();

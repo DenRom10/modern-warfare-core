@@ -217,13 +217,16 @@ public class HypersonicMissileEntity extends Projectile {
             return;
         }
 
-        if (this.tickCount % 22 == 0) {
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.65F, 1.45F);
-        }
-        if (getPhase() >= 1 && this.tickCount % 22 == 0) {
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.9F, 1.32F);
+        if (this.level() instanceof ServerLevel sl) {
+            Vec3 vel = this.getDeltaMovement();
+            if (this.tickCount % 34 == 0) {
+                CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), vel,
+                        ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.25F, 1.38F, 340.0D);
+            }
+            if (getPhase() >= 1 && this.tickCount % 34 == 17) {
+                CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), vel,
+                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.45F, 1.28F, 380.0D);
+            }
         }
         if (this.level() instanceof ServerLevel sl) {
             if (this.tickCount % 5 == 0 && this.getDeltaMovement().lengthSqr() > 4.84D) {

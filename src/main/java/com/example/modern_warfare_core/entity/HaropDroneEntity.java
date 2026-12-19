@@ -44,7 +44,7 @@ import java.util.UUID;
 public class HaropDroneEntity extends AbstractOwaDroneEntity {
     public static final double SEAD_SCAN_RADIUS = 280.0D;
     private static final double ORBIT_RADIUS = 62.0D;
-    private static final int EMCON_MEMORY_TICKS = 45;
+    private static final int EMCON_MEMORY_TICKS = 100;
 
     private static final EntityDataAccessor<Boolean> DATA_SEAD_LOCKED =
             SynchedEntityData.defineId(HaropDroneEntity.class, EntityDataSerializers.BOOLEAN);
@@ -134,31 +134,16 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
             }
         }
 
-        if (this.tickCount >= 12 && this.tickCount % 4 == 0) {
+        if (this.tickCount >= 4 && this.tickCount % 4 == 0) {
             updateSeadSeeker(sl);
         }
 
-        boolean canLoiter = this.seadTargetPos == null
-                && this.finalTargetPos != null
-                && this.routeIndex >= this.routePoints.size()
-                && (PROFILE.maxTicks() - this.tickCount) > 360;
-        if (canLoiter) {
-            double dx = this.finalTargetPos.x - this.getX();
-            double dz = this.finalTargetPos.z - this.getZ();
-            double distSq = dx * dx + dz * dz;
-            if (!isOrbiting() && distSq <= 95.0D * 95.0D) {
-                this.orbitAngle = Math.atan2(this.getZ() - this.finalTargetPos.z, this.getX() - this.finalTargetPos.x);
-                this.entityData.set(DATA_ORBITING, true);
-            }
-            if (isOrbiting()) {
-                this.orbitAngle = (this.orbitAngle + 0.026D) % (Math.PI * 2.0D);
-                if (this.tickCount % 22 == 0) {
-                    com.example.modern_warfare_core.combat.CombatVfx.spawnEwPulseRing(sl, this.position(), 2.6D);
-                }
-            }
-        } else {
-            this.entityData.set(DATA_ORBITING, false);
+        // Fly directly toward the designated target sector while actively scanning RF emissions;
+        // never waste minutes circling lazily around the target before diving.
+        if (this.seadTargetPos == null && this.tickCount % 20 == 0 && this.routeIndex >= this.routePoints.size()) {
+            com.example.modern_warfare_core.combat.CombatVfx.spawnEwPulseRing(sl, this.position(), 2.6D);
         }
+        this.entityData.set(DATA_ORBITING, false);
     }
 
     @Nullable
@@ -180,7 +165,8 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
 
     @Override
     protected boolean shouldUseProNavDive(ServerLevel level) {
-        return this.seadTargetPos != null;
+        return this.seadTargetPos != null
+                && this.seadTargetPos.distToCenterSqr(this.getX(), this.getY(), this.getZ()) <= 110.0D * 110.0D;
     }
 
     @Override
@@ -188,10 +174,9 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
         return this.seadTargetPos == null && isOrbiting();
     }
 
-    private boolean isEmitterActiveAndHostile(ServerLevel sl, BlockPos pos, @Nullable UUID myOwner) {
+    private boolean isEmitterActiveCandidate(ServerLevel sl, BlockPos pos, @Nullable UUID myOwner, boolean ignoreOwner) {
         if (!sl.isLoaded(pos)) return false;
         BlockEntity be = sl.getBlockEntity(pos);
-        boolean ignoreOwner = this.freeLock;
         if (be instanceof RadarStationBlockEntity radar) {
             return radar.isActive() && (ignoreOwner || !TargetClassifier.isOwnerFriendly(sl, myOwner, radar.getOwnerUUID()));
         }
@@ -217,19 +202,20 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
         UUID myOwner = getSyncedOwnerUUID();
         if (this.seadTargetPos != null) {
             double targetDistSqr = this.seadTargetPos.distToCenterSqr(this.getX(), this.getY(), this.getZ());
-            if (isEmitterActiveAndHostile(sl, this.seadTargetPos, myOwner) || targetDistSqr <= 55.0D * 55.0D) {
+            if (isEmitterActiveCandidate(sl, this.seadTargetPos, myOwner, true) || targetDistSqr <= 85.0D * 85.0D) {
                 this.emconMemoryTicks = EMCON_MEMORY_TICKS;
                 return;
             }
-            // Allow brief blink memory only if fairly close, else drop lock & apply realistic INS drift
+            // True 1:1 tick countdown (called every 4 ticks) for INS memory during radar EMCON blinks
             if (this.emconMemoryTicks > 0) {
-                this.emconMemoryTicks -= 12;
+                this.emconMemoryTicks -= 4;
                 if (this.emconMemoryTicks > 0) {
                     return;
                 }
             }
+            // Memory expired: commit finalTargetPos to last known radar position so we still strike it cleanly
             double angle = (this.getId() * 1.73D) + sl.random.nextDouble() * Math.PI * 2.0D;
-            double driftDist = 4.5D + sl.random.nextDouble() * 3.0D;
+            double driftDist = 2.0D + sl.random.nextDouble() * 2.5D;
             Vec3 lastKnown = Vec3.atCenterOf(this.seadTargetPos);
             this.finalTargetPos = lastKnown.add(Math.cos(angle) * driftDist, 0.0D, Math.sin(angle) * driftDist);
             this.seadTargetPos = null;
@@ -243,6 +229,8 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
 
         BlockPos best = null;
         double bestScore = -Double.MAX_VALUE;
+        BlockPos bestDesignatedFriendly = null;
+        double bestFriendlyScore = -Double.MAX_VALUE;
         for (Map.Entry<BlockPos, TacticalNetworkManager.NodeType> entry : nodes) {
             BlockPos p = entry.getKey();
             TacticalNetworkManager.NodeType nt = entry.getValue();
@@ -259,23 +247,37 @@ public class HaropDroneEntity extends AbstractOwaDroneEntity {
                 case SIGINT_STATION -> 54;
                 default -> 0;
             };
-            if (baseWeight == 0 || !isEmitterActiveAndHostile(sl, p, myOwner)) continue;
+            if (baseWeight == 0) continue;
+
+            boolean hostileMatch = isEmitterActiveCandidate(sl, p, myOwner, this.freeLock);
+            boolean designatedFriendlyMatch = !hostileMatch
+                    && this.finalTargetPos != null
+                    && p.distToCenterSqr(this.finalTargetPos.x, this.finalTargetPos.y, this.finalTargetPos.z) <= 48.0D * 48.0D
+                    && isEmitterActiveCandidate(sl, p, myOwner, true);
+            if (!hostileMatch && !designatedFriendlyMatch) continue;
+
             double dist = Math.sqrt(p.distSqr(center));
             double score = baseWeight - (dist / SEAD_SCAN_RADIUS) * 28.0D;
-            if (score > bestScore) {
+            if (designatedFriendlyMatch) {
+                if (score > bestFriendlyScore) {
+                    bestFriendlyScore = score;
+                    bestDesignatedFriendly = p;
+                }
+            } else if (score > bestScore) {
                 bestScore = score;
                 best = p;
             }
         }
 
-        if (best != null) {
-            this.seadTargetPos = best.immutable();
+        BlockPos chosen = best != null ? best : bestDesignatedFriendly;
+        if (chosen != null) {
+            this.seadTargetPos = chosen.immutable();
             this.emconMemoryTicks = EMCON_MEMORY_TICKS;
             this.entityData.set(DATA_SEAD_LOCKED, true);
             this.entityData.set(DATA_ORBITING, false);
             com.example.modern_warfare_core.combat.CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
                     SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.HOSTILE, 1.15F, 1.9F, 220.0D);
-            CombatStatsManager.recordBdaEvent(sl, "HAROP LOCK (" + best.getX() + "," + best.getZ() + ")");
+            CombatStatsManager.recordBdaEvent(sl, "HAROP LOCK (" + chosen.getX() + "," + chosen.getZ() + ")");
         } else {
             this.entityData.set(DATA_SEAD_LOCKED, false);
         }

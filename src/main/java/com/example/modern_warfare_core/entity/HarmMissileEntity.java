@@ -329,34 +329,28 @@ public class HarmMissileEntity extends Projectile {
         if (this.memorizedEmitterPos != null && !this.entityData.get(DATA_HOJ_LOCKED)
                 && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND) && (this.tickCount % 6) == 0) {
             double emitterDistSqr = this.memorizedEmitterPos.distToCenterSqr(this.getX(), this.getY(), this.getZ());
-            if (emitterDistSqr > 65.0D * 65.0D && !isActiveHostileEmitter(sl, this.memorizedEmitterPos, getSyncedOwnerUUID())) {
+            if (emitterDistSqr > 110.0D * 110.0D && !isActiveEmitterCandidate(sl, this.memorizedEmitterPos, getSyncedOwnerUUID(), this.freeLock)) {
                 UUID myOwner = getSyncedOwnerUUID();
                 boolean jammedArea = ElectronicWarfareManager.computeBurnThroughStrength(sl, this.position(), myOwner) >= 0.35F;
                 EmitterCandidate handoff = findBestEmitter(sl, myOwner, jammedArea);
-                if (handoff != null) {
+                if (handoff != null && !handoff.pos().equals(this.memorizedEmitterPos)) {
                     this.memorizedEmitterPos = handoff.pos().immutable();
                     this.entityData.set(DATA_LOCKED, true);
                     this.entityData.set(DATA_HOJ_LOCKED, handoff.isHoj());
-                } else {
-                    if (!this.insDriftApplied) {
-                        double angle = (this.getId() * 1.91D) + sl.random.nextDouble() * Math.PI * 2.0D;
-                        double driftDist = 4.5D + sl.random.nextDouble() * 3.0D;
-                        Vec3 base = Vec3.atCenterOf(this.memorizedEmitterPos);
-                        this.fallbackTarget = base.add(Math.cos(angle) * driftDist, 0.0D, Math.sin(angle) * driftDist);
-                        this.insDriftApplied = true;
-                    }
-                    this.memorizedEmitterPos = null;
-                    this.candidateEmitterPos = null;
-                    this.seekerLockTicks = 0;
-                    this.entityData.set(DATA_LOCKED, false);
-                    this.entityData.set(DATA_HOJ_LOCKED, false);
+                } else if (!this.insDriftApplied) {
+                    // True INS memory: keep heading straight to last known emitter coordinates with minor drift
+                    double angle = (this.getId() * 1.91D) + sl.random.nextDouble() * Math.PI * 2.0D;
+                    double driftDist = 2.0D + sl.random.nextDouble() * 2.0D;
+                    Vec3 base = Vec3.atCenterOf(this.memorizedEmitterPos);
+                    this.fallbackTarget = base.add(Math.cos(angle) * driftDist, 0.0D, Math.sin(angle) * driftDist);
+                    this.insDriftApplied = true;
                 }
             }
         }
         if (this.memorizedEmitterPos == null && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
-                && this.tickCount >= 4 && (this.tickCount & 1) == 0) {
+                && this.tickCount >= 2 && (this.tickCount & 1) == 0) {
             updateSeekerLock(sl);
-            // Visual RF active search pulse ring while hunting
+            // Visual RF active search pulse ring while cruising toward target corridor
             if (this.tickCount % 16 == 0) {
                 CombatVfx.spawnEwPulseRing(sl, this.position(), 2.8D);
                 CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
@@ -365,15 +359,12 @@ public class HarmMissileEntity extends Projectile {
         }
 
         Vec3 current = this.position();
-        boolean searchingMode = this.memorizedEmitterPos == null && this.tickCount < 420
-                && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND);
         Vec3 activeTarget = this.memorizedEmitterPos != null
                 ? Vec3.atCenterOf(this.memorizedEmitterPos)
                 : this.fallbackTarget;
 
         if (activeTarget != null) {
-            // Only detonate on fallback target when NOT actively searching for emitters (or when fuel is running low)
-            if (!searchingMode && current.distanceToSqr(activeTarget) < 9.0D) {
+            if (current.distanceToSqr(activeTarget) < 16.0D) {
                 explode(sl);
                 return;
             }
@@ -385,47 +376,34 @@ public class HarmMissileEntity extends Projectile {
 
             double throttleScale = AeroFlightSolver.computeBoosterThrottle(this.tickCount, this.airLaunched ? 3 : 0, 22);
             Vec3 nextVel;
-            if (!this.airLaunched && this.tickCount < 16 && (searchingMode || horiz > 30.0D)) {
-                Vec3 aim = current.add(hDir.scale(16.0D)).add(0.0D, 24.0D, 0.0D);
+            if (!this.airLaunched && this.tickCount < 14 && horiz > 36.0D) {
+                Vec3 aim = current.add(hDir.scale(18.0D)).add(0.0D, 24.0D, 0.0D);
                 nextVel = AeroFlightSolver.stepFixedWingSmooth(
                         this.turnState, sl, current, this.getDeltaMovement(), aim,
-                        CRUISE_SPEED, 0.30D * throttleScale, 0.0085D, 0.94D, 0.034D, 0.17D, 0.08D, 0.20D, 0.26D);
-            } else if (searchingMode) {
-                // Active SEAD wide S-weave lofted search sweep around target corridor until an emitter lights up
+                        CRUISE_SPEED, 0.30D * throttleScale, 0.0085D, 0.94D, 0.034D, 0.19D, 0.08D, 0.20D, 0.26D);
+            } else if (horiz > 86.0D) {
                 double terrainY = AeroFlightSolver.sampleTerrainHeightAhead(sl, current, hDir, this.launchY, 22.0D, 48.0D);
-                double loftY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 56.0D, terrainY + 46.0D));
-                double sweepAngle = this.tickCount * 0.085D + this.getId() * 0.5D;
-                Vec3 orbitPt = activeTarget.add(Math.cos(sweepAngle) * 78.0D, 0.0D, Math.sin(sweepAngle) * 78.0D);
-                Vec3 aim = horiz > 90.0D
-                        ? new Vec3(current.x + hDir.x * 44.0D - hDir.z * Math.sin(sweepAngle) * 26.0D,
-                        loftY,
-                        current.z + hDir.z * 44.0D + hDir.x * Math.sin(sweepAngle) * 26.0D)
-                        : new Vec3(orbitPt.x, loftY, orbitPt.z);
+                double loftY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 48.0D, terrainY + 40.0D));
+                Vec3 aim = new Vec3(current.x + hDir.x * 48.0D, loftY, current.z + hDir.z * 48.0D);
                 nextVel = AeroFlightSolver.stepFixedWingSmooth(
                         this.turnState, sl, current, this.getDeltaMovement(), aim,
-                        CRUISE_SPEED * 0.90D, 0.24D * throttleScale, 0.0090D, 0.95D, 0.030D, 0.21D, 0.08D, 0.20D, 0.26D);
-            } else if (horiz > 66.0D) {
-                double terrainY = AeroFlightSolver.sampleTerrainHeightAhead(sl, current, hDir, this.launchY, 22.0D, 48.0D);
-                double loftY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 52.0D, terrainY + 42.0D));
-                Vec3 aim = new Vec3(current.x + hDir.x * 44.0D, loftY, current.z + hDir.z * 44.0D);
-                nextVel = AeroFlightSolver.stepFixedWingSmooth(
-                        this.turnState, sl, current, this.getDeltaMovement(), aim,
-                        CRUISE_SPEED, 0.28D * throttleScale, 0.0080D, 0.94D, 0.032D, 0.18D, 0.08D, 0.20D, 0.26D);
+                        CRUISE_SPEED, 0.28D * throttleScale, 0.0080D, 0.94D, 0.032D, 0.20D, 0.08D, 0.20D, 0.26D);
             } else {
+                double maxDiveTurn = horiz <= 30.0D ? 0.58D : 0.44D;
                 nextVel = AeroFlightSolver.stepAugmentedProportionalNavigation(
                         this.turnState, sl, current, this.getDeltaMovement(), activeTarget, Vec3.ZERO, Vec3.ZERO,
-                        4.6D, 0.72D, DIVE_SPEED, 0.34D * throttleScale, 0.0075D, true, 0.025D, 0.44D);
+                        4.8D, 0.72D, DIVE_SPEED, 0.34D * throttleScale, 0.0075D, true, 0.025D, maxDiveTurn);
             }
             nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
             this.setDeltaMovement(nextVel);
 
-            if (this.tickCount % 22 == 0) {
-                CombatVfx.playLongRangeSound(sl, current.x, current.y, current.z,
-                        ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.25F, 1.20F, 280.0D);
+            if (this.tickCount % 34 == 0) {
+                CombatVfx.playLongRangeFlybySound(sl, current.x, current.y, current.z, nextVel,
+                        ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.15F, 1.18F, 290.0D);
             }
-            if (this.tickCount % 22 == 11 && nextVel.lengthSqr() > 1.8D) {
-                CombatVfx.playLongRangeSound(sl, current.x, current.y, current.z,
-                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.45F, 1.16F, 320.0D);
+            if (this.tickCount % 34 == 17 && nextVel.lengthSqr() > 1.8D) {
+                CombatVfx.playLongRangeFlybySound(sl, current.x, current.y, current.z, nextVel,
+                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.35F, 1.14F, 340.0D);
             }
             if (this.tickCount % 22 == 0 && AtmosphereModel.isSupersonic(nextVel.length())) {
                 BallisticsOverpressure.spawnSonicBoomCone(sl, current, nextVel, ModConfig.COMMON.lowPowerMode.get());
@@ -483,8 +461,7 @@ public class HarmMissileEntity extends Projectile {
             this.seekerLockTicks = 2;
         }
 
-        double distSqr = candidate.pos.distToCenterSqr(this.getX(), this.getY(), this.getZ());
-        int requiredDwell = distSqr < 90.0D * 90.0D ? 2 : 4;
+        int requiredDwell = 2;
         if (this.seekerLockTicks >= requiredDwell) {
             this.memorizedEmitterPos = candidate.pos.immutable();
             this.entityData.set(DATA_LOCKED, true);
@@ -507,6 +484,7 @@ public class HarmMissileEntity extends Projectile {
 
         EmitterCandidate best = null;
         EmitterCandidate bestHoj = null;
+        EmitterCandidate bestDesignatedFriendly = null;
 
         for (java.util.Map.Entry<BlockPos, TacticalNetworkManager.NodeType> entry : nodes) {
             BlockPos bp = entry.getKey();
@@ -524,7 +502,16 @@ public class HarmMissileEntity extends Projectile {
                 case EW_JAMMER -> 62;
                 default -> 0;
             };
-            if (baseWeight == 0 || !isActiveHostileEmitter(sl, bp, myOwner)) {
+            if (baseWeight == 0) {
+                continue;
+            }
+
+            boolean hostileMatch = isActiveEmitterCandidate(sl, bp, myOwner, this.freeLock);
+            boolean designatedFriendlyMatch = !hostileMatch
+                    && this.fallbackTarget != null
+                    && bp.distToCenterSqr(this.fallbackTarget.x, this.fallbackTarget.y, this.fallbackTarget.z) <= 48.0D * 48.0D
+                    && isActiveEmitterCandidate(sl, bp, myOwner, true);
+            if (!hostileMatch && !designatedFriendlyMatch) {
                 continue;
             }
 
@@ -541,6 +528,12 @@ public class HarmMissileEntity extends Projectile {
             }
 
             EmitterCandidate cand = new EmitterCandidate(bp, score, isJammer);
+            if (designatedFriendlyMatch) {
+                if (bestDesignatedFriendly == null || cand.score > bestDesignatedFriendly.score) {
+                    bestDesignatedFriendly = cand;
+                }
+                continue;
+            }
             if (isJammer) {
                 if (bestHoj == null || cand.score > bestHoj.score) {
                     bestHoj = cand;
@@ -552,24 +545,29 @@ public class HarmMissileEntity extends Projectile {
                 }
             }
         }
-        return best != null ? best : bestHoj;
+        if (best != null) return best;
+        if (bestHoj != null) return bestHoj;
+        return bestDesignatedFriendly;
     }
 
     private boolean hasRadarHorizonLos(ServerLevel sl, BlockPos emitterPos, boolean isOmniJammer) {
+        double distSqr = emitterPos.distToCenterSqr(this.getX(), this.getY(), this.getZ());
+        if (distSqr <= 160.0D * 160.0D || this.getY() >= emitterPos.getY() + 10.0D) {
+            return true;
+        }
         Vec3 from = this.position().add(0.0D, 0.3D, 0.0D);
-        Vec3 targetAim = Vec3.atCenterOf(emitterPos).add(0.0D, isOmniJammer ? 5.0D : 3.2D, 0.0D);
+        Vec3 targetAim = Vec3.atCenterOf(emitterPos).add(0.0D, isOmniJammer ? 6.0D : 4.5D, 0.0D);
         BlockHitResult clip = sl.clip(new ClipContext(
                 from, targetAim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         if (clip.getType() == HitResult.Type.MISS) {
             return true;
         }
-        return clip.getLocation().distanceToSqr(Vec3.atCenterOf(emitterPos)) <= 36.0D;
+        return clip.getLocation().distanceToSqr(Vec3.atCenterOf(emitterPos)) <= 18.0D * 18.0D;
     }
 
-    private boolean isActiveHostileEmitter(ServerLevel sl, BlockPos pos, @Nullable UUID myOwner) {
+    private boolean isActiveEmitterCandidate(ServerLevel sl, BlockPos pos, @Nullable UUID myOwner, boolean ignoreOwner) {
         if (!sl.isLoaded(pos)) return false;
         BlockEntity be = sl.getBlockEntity(pos);
-        boolean ignoreOwner = this.freeLock;
         if (be instanceof RadarStationBlockEntity r) {
             return r.isActive() && (ignoreOwner || !TargetClassifier.isOwnerFriendly(sl, myOwner, r.getOwnerUUID()));
         }

@@ -30,4 +30,9 @@ public class GmlrsMissileEntity extends BallisticMissileEntity {
     protected BallisticSpec getSpec() {
         return SPEC;
     }
+
+    @Override
+    protected boolean supportsBuddyLasing() {
+        return true;
+    }
 }

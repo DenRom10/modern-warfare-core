@@ -4,10 +4,10 @@ run/
 out/
 *.log
 *.jar
+!gradle/wrapper/gradle-wrapper.jar
 *.class
 .idea/
 .vscode/
 node_modules/
 dist/
-
-
+.mwc_mods_dir

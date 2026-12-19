@@ -16,6 +16,7 @@
     "modern_warfare_core:air_raid_siren",
     "modern_warfare_core:anti_drone_net",
     "modern_warfare_core:reinforced_concrete",
+    "modern_warfare_core:damaged_reinforced_concrete",
     "modern_warfare_core:bunker_door",
     "modern_warfare_core:landmine",
     "modern_warfare_core:acoustic_sensor",
@@ -24,6 +25,7 @@
     "modern_warfare_core:phalanx_ciws",
     "modern_warfare_core:nasams_launcher",
     "modern_warfare_core:himars_launcher",
-    "modern_warfare_core:tactical_uav_launcher"
+    "modern_warfare_core:tactical_uav_launcher",
+    "modern_warfare_core:rf_decoy"
   ]
 }

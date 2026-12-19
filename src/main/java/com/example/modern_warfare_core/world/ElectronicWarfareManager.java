@@ -68,6 +68,36 @@ public final class ElectronicWarfareManager {
         return maxJam;
     }
 
+    /**
+     * Computes effective jamming strength accounting for radar/seeker RF burn-through.
+     * Within 24m of an active jammer, high-power anti-radiation seekers punch through jamming curtains.
+     */
+    public static float computeBurnThroughStrength(Level level, Vec3 pos, @Nullable UUID assetOwnerId) {
+        float baseJam = getJammingStrength(level, pos, assetOwnerId);
+        if (baseJam <= 0.01F || level.isClientSide) {
+            return baseJam;
+        }
+        double burnThroughRange = 24.0D;
+        List<BlockPos> nearbyJammers = TacticalNetworkManager.getNodesInRadius(
+                level, BlockPos.containing(pos), burnThroughRange, TacticalNetworkManager.NodeType.EW_JAMMER);
+        double minDist = Double.MAX_VALUE;
+        for (BlockPos jamPos : nearbyJammers) {
+            BlockEntity be = level.getBlockEntity(jamPos);
+            if (!(be instanceof EwJammerBlockEntity jammer) || !jammer.isActive()) continue;
+            if (TargetClassifier.isOwnerFriendly(level, jammer.getOwnerUUID(), assetOwnerId)) continue;
+            double d = Math.sqrt(pos.distanceToSqr(jamPos.getX() + 0.5D, jamPos.getY() + 0.5D, jamPos.getZ() + 0.5D));
+            if (d < minDist) {
+                minDist = d;
+            }
+        }
+        if (minDist < burnThroughRange) {
+            // Burn-through reduces effective jamming smoothly from 100% at 24m down to 18% at point-blank.
+            float burnFactor = (float) Mth.clamp(minDist / burnThroughRange, 0.18D, 1.0D);
+            return baseJam * burnFactor;
+        }
+        return baseJam;
+    }
+
     public static Vec3 applyGpsJamming(ServerLevel level, Vec3 targetPos, @Nullable UUID shooterOwnerId) {
         float strength = getJammingStrength(level, targetPos, shooterOwnerId);
         if (strength <= 0.05F) return targetPos;

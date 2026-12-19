@@ -4,6 +4,7 @@ import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.AntiDroneNetBlock;
 import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
@@ -89,6 +90,8 @@ public class FpvDroneEntity extends Entity {
             SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> DATA_INTERCEPTOR =
             SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(FpvDroneEntity.class, EntityDataSerializers.INT);
 
     // Client-only transient flag set by ClientFpvHandler
     public transient boolean clientControlled = false;
@@ -161,6 +164,7 @@ public class FpvDroneEntity extends Entity {
         this.entityData.define(DATA_JAMMING, 0.0F);
         this.entityData.define(DATA_WARHEAD, WarheadType.SHAPED_CHARGE.name());
         this.entityData.define(DATA_INTERCEPTOR, false);
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
     }
 
     @Override
@@ -367,6 +371,10 @@ public class FpvDroneEntity extends Entity {
         this.discard();
     }
 
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) {
@@ -376,7 +384,9 @@ public class FpvDroneEntity extends Entity {
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.55F, 1.50F);
 
-        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, null, this.getDeltaMovement());
+        Vec3 hitPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, hitPos, this.getDeltaMovement());
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | eval.newFlags());
         if (eval.immediateAirburst()) {
             BallisticHitEngine.notifyAttacker(source, eval, this, true);
             explode(true);
@@ -656,17 +666,22 @@ public class FpvDroneEntity extends Entity {
                 return otherOwner == null || !TargetClassifier.isOwnerFriendly(sl, getOwnerUUID(), otherOwner);
             });
             if (!threats.isEmpty()) {
+                Entity shooter = getOwnerUUID() != null ? sl.getPlayerByUUID(getOwnerUUID()) : null;
+                boolean anyKilled = false;
                 for (Entity t : threats) {
                     if (t instanceof FpvDroneEntity otherFpv) {
                         otherFpv.destroyByIntercept();
+                        anyKilled = true;
                     } else if (t instanceof VampireBomberEntity bomber) {
                         bomber.destroyByIntercept();
-                    } else {
-                        t.discard();
+                        anyKilled = true;
+                    } else if (BallisticHitEngine.applyInterceptDamage(
+                            sl, t, this, shooter,
+                            BallisticHitEngine.InterceptMethod.FPV_INTERCEPTOR, 24.0F, this.position())) {
+                        anyKilled = true;
                     }
                 }
-                sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 3, 0.45D, 0.45D, 0.45D, 0.0D);
-                sl.sendParticles(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 18, 0.6D, 0.6D, 0.6D, 0.12D);
+                CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), anyKilled ? 1.55D : 1.15D);
                 sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                         SoundEvents.FIREWORK_ROCKET_LARGE_BLAST, SoundSource.PLAYERS, 1.5F, 1.25F);
                 disconnectPilot("message.modern_warfare_core.fpv_intercept_kill");
@@ -729,6 +744,10 @@ public class FpvDroneEntity extends Entity {
     }
 
     private void spawnClientEffects() {
+        Vec3 heading = this.getDeltaMovement().lengthSqr() > 1.0E-4D
+                ? this.getDeltaMovement().normalize()
+                : new Vec3(0.0D, 0.0D, 1.0D);
+        BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 0.35D, heading);
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         boolean powered = getBattery() > 0;
         if (!powered && this.tickCount % (lowPower ? 8 : 4) == 0) {

@@ -168,42 +168,12 @@ public class ThermalSmokeCloudEntity extends Entity {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         if (lowPower && (this.tickCount % 2 != 0)) return;
 
-        RandomSource rand = this.random;
-        int heavyCount = lowPower ? 7 : 16;
-        int cloudCount = lowPower ? 5 : 12;
-        int chaffCount = lowPower ? 4 : 9;
-
         Vec3 wind = AtmosphereModel.getWindVector(this.level(), this.getY());
-        double wx = wind.x * 0.55D;
-        double wz = wind.z * 0.55D;
+        com.example.modern_warfare_core.combat.CombatVfx.clientThermalAerosol(
+                this.getX(), this.getY(), this.getZ(), effRadius, wind.x, wind.z, this.tickCount);
 
-        for (int i = 0; i < heavyCount; i++) {
-            double ang = rand.nextDouble() * Math.PI * 2.0D;
-            double dist = Math.sqrt(rand.nextDouble()) * effRadius * 0.92D;
-            double px = this.getX() + Math.cos(ang) * dist;
-            double pz = this.getZ() + Math.sin(ang) * dist;
-            double domeMaxY = Math.sqrt(Math.max(0.1D, 1.0D - (dist / effRadius) * (dist / effRadius))) * (effRadius * 0.58D);
-            double py = this.getY() + 0.15D + rand.nextDouble() * Math.max(1.2D, domeMaxY);
-            this.level().addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, true,
-                    px, py, pz,
-                    wx + (rand.nextDouble() - 0.5D) * 0.025D,
-                    0.012D + rand.nextDouble() * 0.018D,
-                    wz + (rand.nextDouble() - 0.5D) * 0.025D);
-        }
-
-        for (int i = 0; i < cloudCount; i++) {
-            double ang = rand.nextDouble() * Math.PI * 2.0D;
-            double dist = Math.sqrt(rand.nextDouble()) * effRadius * 0.85D;
-            double px = this.getX() + Math.cos(ang) * dist;
-            double pz = this.getZ() + Math.sin(ang) * dist;
-            double py = this.getY() + 0.25D + rand.nextDouble() * (effRadius * 0.45D);
-            this.level().addParticle(ParticleTypes.CLOUD,
-                    px, py, pz,
-                    wx * 1.15D + (rand.nextDouble() - 0.5D) * 0.03D,
-                    0.01D,
-                    wz * 1.15D + (rand.nextDouble() - 0.5D) * 0.03D);
-        }
-
+        RandomSource rand = this.random;
+        int chaffCount = lowPower ? 3 : 6;
         // Heated brass/graphite IR-blocking aerosol flakes
         for (int i = 0; i < chaffCount; i++) {
             double ang = rand.nextDouble() * Math.PI * 2.0D;

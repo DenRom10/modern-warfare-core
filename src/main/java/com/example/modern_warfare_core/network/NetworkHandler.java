@@ -9,7 +9,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 import java.util.Optional;
 
 public class NetworkHandler {
-    private static final String PROTOCOL_VERSION = "10";
+    private static final String PROTOCOL_VERSION = "12";
     public static final SimpleChannel INSTANCE = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(ModernWarfareCore.MOD_ID, "main"),
             () -> PROTOCOL_VERSION,
@@ -63,5 +63,9 @@ public class NetworkHandler {
         INSTANCE.registerMessage(packetId++, ReconActionPacket.class,
                 ReconActionPacket::encode, ReconActionPacket::decode, ReconActionPacket::handle,
                 Optional.of(NetworkDirection.PLAY_TO_SERVER));
+
+        INSTANCE.registerMessage(packetId++, SmokeBurstS2CPacket.class,
+                SmokeBurstS2CPacket::encode, SmokeBurstS2CPacket::decode, SmokeBurstS2CPacket::handle,
+                Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 }

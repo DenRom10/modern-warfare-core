@@ -44,6 +44,11 @@ public class LyutyiDroneEntity extends AbstractOwaDroneEntity {
     }
 
     @Override
+    protected boolean supportsOpticalDsmac() {
+        return true;
+    }
+
+    @Override
     protected void spawnExtraClientEffects(boolean lowPower, Vec3 fwd, double exhaustX, double exhaustY, double exhaustZ) {
         if (getPhase() == 1 && this.tickCount % (lowPower ? 6 : 3) == 0) {
             this.level().addParticle(ParticleTypes.CLOUD, exhaustX, exhaustY, exhaustZ, 0.0D, 0.01D, 0.0D);

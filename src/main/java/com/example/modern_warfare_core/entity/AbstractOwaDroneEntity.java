@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
@@ -88,11 +89,17 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
             SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.BOOLEAN);
     protected static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
             SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.INT);
+    protected static final EntityDataAccessor<Boolean> DATA_CRASHING =
+            SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    protected int crashTicks = 0;
 
 
     @Nullable
     protected Vec3 finalTargetPos;
+    @Nullable
+    protected Vec3 rawTargetPos;
     protected boolean gpsDriftApplied = false;
+    protected boolean dsmacApplied = false;
     protected double launchY;
     protected float health;
     protected final List<BlockPos> routePoints = new ArrayList<>(8);
@@ -122,6 +129,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
             this.entityData.set(DATA_OWNER_UUID, Optional.of(owner.getUUID()));
         }
         this.finalTargetPos = targetPos;
+        this.rawTargetPos = targetPos;
         this.launchY = spawnPos.y;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
         this.setDeltaMovement(initialBoost.lengthSqr() > 1.0E-4D ? initialBoost : new Vec3(0.0D, fallbackBoostY, 0.0D));
@@ -145,6 +153,11 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         return false;
     }
 
+    /** Hook for whether a dynamic target represents a loitering orbit waypoint rather than a dive target. */
+    protected boolean shouldUseLoiterCruise(ServerLevel level) {
+        return false;
+    }
+
     /** Hook for per-tick custom server logic (e.g. periodic SEAD emitter scan). */
     protected void onServerTickExtra(ServerLevel level) {
     }
@@ -152,6 +165,11 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     /** Hook for custom blast radius (e.g. ShahedDroneEntity reading ModConfig shahedBlastRadius). */
     protected float resolveBaseBlast(AeroProfile profile) {
         return profile.baseBlast();
+    }
+
+    /** Hook for whether this OWA UAV has optical DSMAC terminal target matching (e.g. AN-196 Lyutyi). */
+    protected boolean supportsOpticalDsmac() {
+        return false;
     }
 
     /** Hook for subclass-specific client particles/audio (e.g. Harop nose seeker spark, Jet afterburner). */
@@ -214,12 +232,31 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         return (getDamageFlags() & flag) != 0;
     }
 
+    public boolean isCrashing() {
+        return this.entityData.get(DATA_CRASHING);
+    }
+
+    protected void enterCrashDive() {
+        if (this.entityData.get(DATA_CRASHING)) return;
+        this.entityData.set(DATA_CRASHING, true);
+        this.entityData.set(DATA_DAMAGED, true);
+        addDamageFlag(BallisticHitEngine.FLAG_ENGINE_FIRE | BallisticHitEngine.FLAG_TUMBLE | BallisticHitEngine.FLAG_WING_LOSS);
+        this.crashTicks = 0;
+        if (this.level() instanceof ServerLevel sl) {
+            CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.2D, this.getZ(), 12, 0.3D, 0.3D, 0.3D, 0.14D);
+            CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY() + 0.2D, this.getZ(), 8, 0.3D, 0.3D, 0.3D, 0.05D);
+            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                    ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.35F, 0.68F, 260.0D);
+        }
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_PHASE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
         this.entityData.define(DATA_DAMAGED, false);
         this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
+        this.entityData.define(DATA_CRASHING, false);
     }
 
     @Override
@@ -243,7 +280,8 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
                 ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.65F, p.isTurbojet() ? 1.55F : 1.25F);
 
-        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, null, this.getDeltaMovement());
+        Vec3 hitPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, hitPos, this.getDeltaMovement());
         addDamageFlag(eval.newFlags());
 
         if (this.health > 0.0F && this.health <= p.maxHealth() * 0.35F
@@ -258,15 +296,24 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         }
 
         if (this.health <= 0.0F) {
+            if (isCrashing()) {
+                return true;
+            }
             BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            if (this.level() instanceof ServerLevel sl
+                    && ModConfig.COMMON.enableDamagedSpiral.get()
+                    && !this.onGround()
+                    && BallisticHitEngine.shouldEnterCrashDive(this, BallisticHitEngine.InterceptMethod.PROXIMITY_FRAG)) {
+                enterCrashDive();
+                return true;
+            }
             if (p.explodeOnShotDown()) {
                 explode();
             } else {
                 if (this.level() instanceof ServerLevel sl) {
-                    sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 2, 0.3D, 0.3D, 0.3D, 0.0D);
-                    sl.sendParticles(ParticleTypes.LARGE_SMOKE, this.getX(), this.getY(), this.getZ(), 12, 0.35D, 0.35D, 0.35D, 0.06D);
-                    sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                            SoundEvents.GENERIC_EXPLODE, SoundSource.NEUTRAL, 1.4F, 1.35F);
+                    CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), 1.35D);
+                    CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                            SoundEvents.GENERIC_EXPLODE, SoundSource.NEUTRAL, 1.35F, 1.35F, 240.0D);
                 }
                 this.discard();
             }
@@ -310,37 +357,75 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         this.chunkLoader.update(this);
 
         if (this.tickCount > p.maxTicks()) {
-            explode();
+            if (isCrashing()) {
+                explodeResidual(sl, 0.55F);
+            } else {
+                explode();
+            }
             return;
         }
 
         // Underwater impact short-circuit / detonation
         if (this.isInWater() && this.tickCount > 10) {
-            explode();
+            if (isCrashing()) {
+                explodeResidual(sl, 0.55F);
+            } else {
+                explode();
+            }
             return;
         }
 
         onServerTickExtra(sl);
 
-        // Characteristic engine audio pulse (sputters when damaged)
+        // Spinning burning falling wreck state after lethal intercept
+        if (isCrashing()) {
+            this.crashTicks++;
+            Vec3 cur = this.getDeltaMovement();
+            double spiralX = Math.sin(this.crashTicks * 0.65D + this.getId()) * 0.085D;
+            double spiralZ = Math.cos(this.crashTicks * 0.65D + this.getId()) * 0.085D;
+            Vec3 fall = new Vec3(cur.x * 0.94D + spiralX, Math.max(-2.1D, cur.y - 0.072D), cur.z * 0.94D + spiralZ);
+            this.setDeltaMovement(fall);
+            this.setYRot(this.getYRot() + 31.0F);
+            this.setXRot(Math.min(82.0F, this.getXRot() + 5.5F));
+
+            if (this.crashTicks % 2 == 0) {
+                CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY() + 0.15D, this.getZ(),
+                        2, 0.22D, 0.22D, 0.22D, 0.03D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.1D, this.getZ(),
+                        2, 0.16D, 0.16D, 0.16D, 0.04D);
+            }
+            if (this.crashTicks % 18 == 0) {
+                CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.05F, 0.62F, 220.0D);
+            }
+            HitResult hit = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
+            if ((hit != null && hit.getType() != HitResult.Type.MISS) || this.crashTicks > 95 || this.onGround() || this.isInWater()) {
+                explodeResidual(sl, 0.55F);
+                return;
+            }
+            this.setPos(this.getX() + fall.x, this.getY() + fall.y, this.getZ() + fall.z);
+            return;
+        }
+
+        // Characteristic engine audio pulse (sputters when damaged) — audible across long range!
         boolean damaged = isDamagedAirframe();
-        if (p.engineSoundInterval() > 0 && this.tickCount % p.engineSoundInterval() == 0) {
+        if (p.engineSoundInterval() > 0 && this.tickCount % Math.max(24, p.engineSoundInterval()) == 0) {
             if (!damaged || this.random.nextFloat() > 0.32F) {
                 float pitch = getPhase() == 2 ? p.divePitch() : p.enginePitch();
                 if (damaged) pitch *= (0.72F + this.random.nextFloat() * 0.25F);
-                sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), this.getDeltaMovement(),
                         p.isTurbojet() ? ModSounds.JET_TURBINE.get() : ModSounds.SHAHED_ENGINE.get(),
-                        SoundSource.HOSTILE, p.engineVolume(), pitch);
+                        SoundSource.HOSTILE, p.engineVolume(), pitch, p.isTurbojet() ? 270.0D : 210.0D);
             }
         }
-        if (getPhase() == 2 && this.tickCount % 22 == 0) {
-            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+        if (getPhase() == 2 && this.tickCount % 32 == 16) {
+            CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), this.getDeltaMovement(),
                     ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE,
-                    p.isTurbojet() ? 1.35F : 0.95F, p.isTurbojet() ? 1.15F : 0.85F);
+                    p.isTurbojet() ? 1.22F : 0.90F, p.isTurbojet() ? 1.15F : 0.88F, 260.0D);
         }
         if (hasDamageFlag(BallisticHitEngine.FLAG_FUEL_LEAK | BallisticHitEngine.FLAG_ENGINE_FIRE) && this.tickCount % 20 == 0) {
-            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 0.35F, 1.4F);
+            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 0.55F, 1.4F, 140.0D);
         }
 
         // Auto-deploy thermal flares on high-value turbojet/UCAV drones when SAM/MANPADS closes in
@@ -399,9 +484,25 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                 this.gpsDriftApplied = true;
             }
 
+            // Optical DSMAC terminal matching restores exact pre-jam coordinates on final 70m when clear
+            if (supportsOpticalDsmac() && !usingDynamic && !followingWaypoint && !this.dsmacApplied
+                    && horizDist <= 70.0D && this.rawTargetPos != null
+                    && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND) && !sl.isThundering()) {
+                if (!ThermalSmokeCloudEntity.isPointObscured(sl, this.rawTargetPos)
+                        && !ThermalSmokeCloudEntity.isLineObscured(sl, current, this.rawTargetPos)) {
+                    this.finalTargetPos = this.rawTargetPos;
+                    activeTarget = this.finalTargetPos;
+                    dx = activeTarget.x - current.x;
+                    dz = activeTarget.z - current.z;
+                    horizDist = Math.sqrt(dx * dx + dz * dz);
+                    this.dsmacApplied = true;
+                }
+            }
+
             // Proximity detonation safeguard
+            boolean loiteringDynamic = usingDynamic && shouldUseLoiterCruise(sl);
             double proxSqr = p.isTurbojet() ? 6.25D : 4.25D;
-            if (!followingWaypoint && current.distanceToSqr(activeTarget) < proxSqr) {
+            if (!followingWaypoint && !loiteringDynamic && current.distanceToSqr(activeTarget) < proxSqr) {
                 explode();
                 return;
             }
@@ -414,6 +515,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
             int climbTicks = this.handLaunched ? 18 : 15;
             double climbMinDist = this.handLaunched ? 20.0D : 26.0D;
 
+            double boosterScale = AeroFlightSolver.computeBoosterThrottle(this.tickCount, 0, 20);
             Vec3 nextVel;
             if (this.tickCount < climbTicks && (followingWaypoint || horizDist > climbMinDist)) {
                 // Phase 0: Catapult / JATO rocket-assisted climb-out
@@ -427,8 +529,8 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                 );
                 nextVel = AeroFlightSolver.stepFixedWingSmooth(
                         this.turnState, sl, current, this.getDeltaMovement(), aimPoint,
-                        p.boostSpeed(), p.thrustAccel() * 1.20D, p.dragCoeff(),
-                        p.liftFactor(), p.gravity(), p.maxTurnRad() * 0.95D, p.windFactor(), 0.20D);
+                        p.boostSpeed(), p.thrustAccel() * 1.20D * boosterScale, p.dragCoeff(),
+                        p.liftFactor(), p.gravity(), p.maxTurnRad() * 0.95D, p.windFactor(), 0.20D, 0.24D);
             } else if (usingDynamic && shouldUseProNavDive(sl)) {
                 // Phase 2 (SEAD): High-G True Proportional Navigation terminal dive onto RF emitter
                 this.entityData.set(DATA_PHASE, 2);
@@ -437,7 +539,7 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                         ModConfig.COMMON.interceptorProNavGain.get() * 0.90D,
                         0.42D, p.diveSpeed(), p.thrustAccel() * 1.38D,
                         p.dragCoeff() * 0.85D, true, p.gravity() * 0.4D, 0.34D);
-            } else if (!usingDynamic && (followingWaypoint || horizDist > p.diveRange())) {
+            } else if (loiteringDynamic || ((!usingDynamic || !shouldUseProNavDive(sl)) && (followingWaypoint || horizDist > p.diveRange()))) {
                 // Phase 1: 3-point TERCOM terrain-following cruise (+ smooth S-weave evasion)
                 this.entityData.set(DATA_PHASE, 1);
                 double groundAhead = AeroFlightSolver.sampleTerrainHeightAhead(
@@ -456,8 +558,8 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
                 Vec3 aimPoint = new Vec3(current.x + hDir.x * 32.0D + weaveX, safeCruiseY, current.z + hDir.z * 32.0D + weaveZ);
                 nextVel = AeroFlightSolver.stepFixedWingSmooth(
                         this.turnState, sl, current, this.getDeltaMovement(), aimPoint,
-                        p.cruiseSpeed(), p.thrustAccel(), p.dragCoeff(),
-                        p.liftFactor(), p.gravity(), p.maxTurnRad(), p.windFactor(), 0.18D);
+                        p.cruiseSpeed(), p.thrustAccel() * boosterScale, p.dragCoeff(),
+                        p.liftFactor(), p.gravity(), p.maxTurnRad(), p.windFactor(), 0.18D, 0.24D);
             } else {
                 // Phase 2: Smooth kinetic terminal dive
                 this.entityData.set(DATA_PHASE, 2);
@@ -507,32 +609,30 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     private void spawnClientEffects(AeroProfile p) {
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
         Vec3 vel = this.getDeltaMovement();
-        Vec3 fwd = vel.lengthSqr() > 1.0E-5D ? vel.normalize() : new Vec3(0.0D, 0.0D, 1.0D);
-        double px = this.getX() - fwd.x * p.exhaustOffset();
-        double py = this.getY() + 0.24D - fwd.y * p.exhaustOffset();
-        double pz = this.getZ() - fwd.z * p.exhaustOffset();
+        double speed = vel.length();
+        Vec3 fwd = speed > 1.0E-5D ? vel.scale(1.0D / speed) : new Vec3(0.0D, 0.0D, 1.0D);
+        Vec3 nozzle = this.position().subtract(fwd.scale(p.exhaustOffset())).add(0.0D, 0.24D, 0.0D);
+        double px = nozzle.x;
+        double py = nozzle.y;
+        double pz = nozzle.z;
 
-        if (this.tickCount % (lowPower ? 5 : 2) == 0) {
-            this.level().addParticle(ParticleTypes.SMOKE, px, py, pz, 0.0D, 0.01D, 0.0D);
-        }
-        if (getPhase() == 0 && (!lowPower || this.tickCount % 2 == 0)) {
-            this.level().addParticle(ParticleTypes.FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
-        }
-        if (p.isTurbojet() && (!lowPower || this.tickCount % 2 == 0)) {
-            this.level().addParticle(ParticleTypes.FLAME, px, py, pz,
-                    -fwd.x * 0.14D, -fwd.y * 0.14D, -fwd.z * 0.14D);
-            if (!lowPower && getPhase() == 2) {
-                this.level().addParticle(ParticleTypes.SOUL_FIRE_FLAME, px, py, pz, 0.0D, 0.0D, 0.0D);
+        boolean boostPhase = getPhase() == 0;
+        boolean damaged = isDamagedAirframe();
+        com.example.modern_warfare_core.combat.CombatVfx.clientDroneExhaust(
+                px, py, pz, vel.x, vel.y, vel.z, p.isTurbojet(), boostPhase, damaged, this.tickCount);
+
+        if ((p.isTurbojet() || boostPhase) && (!lowPower || (this.tickCount & 1) == 0)) {
+            this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, px, py, pz,
+                    -fwd.x * 0.12D, -fwd.y * 0.12D, -fwd.z * 0.12D);
+            this.level().addAlwaysVisibleParticle(ParticleTypes.END_ROD, true, px, py, pz,
+                    -fwd.x * 0.05D, -fwd.y * 0.05D, -fwd.z * 0.05D);
+            if (p.isTurbojet() && !lowPower && getPhase() == 2) {
+                this.level().addAlwaysVisibleParticle(ParticleTypes.SOUL_FIRE_FLAME, true, px, py, pz, 0.0D, 0.0D, 0.0D);
             }
         }
-        if (isDamagedAirframe()) {
-            if (!lowPower || this.tickCount % 2 == 0) {
-                this.level().addParticle(ParticleTypes.LARGE_SMOKE, px, py + 0.12D, pz,
-                        (this.random.nextDouble() - 0.5D) * 0.04D, 0.03D, (this.random.nextDouble() - 0.5D) * 0.04D);
-            }
-            if (this.tickCount % 3 == 0) {
-                this.level().addParticle(ParticleTypes.FLAME, this.getX(), this.getY() + 0.2D, this.getZ(), 0.0D, 0.02D, 0.0D);
-            }
+
+        if (damaged && this.tickCount % 3 == 0) {
+            this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, this.getX(), this.getY() + 0.2D, this.getZ(), 0.0D, 0.02D, 0.0D);
         }
         BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), p.exhaustOffset(), fwd);
         spawnExtraClientEffects(lowPower, fwd, px, py, pz);
@@ -568,6 +668,16 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     }
 
 
+    protected void explodeResidual(ServerLevel sl, float scale) {
+        if (!this.isRemoved()) {
+            AeroProfile p = getProfile();
+            float baseRadius = Math.max(1.8F, resolveBaseBlast(p) * scale);
+            WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                    WarheadType.HIGH_EXPLOSIVE, baseRadius, p.baseDamage() * scale, this.getDeltaMovement());
+            this.discard();
+        }
+    }
+
     protected void explode() {
         if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
             AeroProfile p = getProfile();
@@ -586,8 +696,11 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         tag.putInt("Flares", this.flaresRemaining);
         tag.putInt("Phase", getPhase());
         tag.putBoolean("Damaged", isDamagedAirframe());
+        tag.putBoolean("Crashing", isCrashing());
+        tag.putInt("CrashTicks", this.crashTicks);
         tag.putInt("DamageFlags", getDamageFlags());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
+        tag.putBoolean("DsmacApplied", this.dsmacApplied);
         tag.putInt("RouteIndex", this.routeIndex);
         tag.putString("WarheadType", this.warheadType.name());
         tag.putBoolean("HandLaunched", this.handLaunched);
@@ -599,6 +712,11 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
             tag.putDouble("TargetX", this.finalTargetPos.x);
             tag.putDouble("TargetY", this.finalTargetPos.y);
             tag.putDouble("TargetZ", this.finalTargetPos.z);
+        }
+        if (this.rawTargetPos != null) {
+            tag.putDouble("RawTargetX", this.rawTargetPos.x);
+            tag.putDouble("RawTargetY", this.rawTargetPos.y);
+            tag.putDouble("RawTargetZ", this.rawTargetPos.z);
         }
         if (!this.routePoints.isEmpty()) {
             ListTag route = new ListTag();
@@ -621,8 +739,11 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         this.entityData.set(DATA_DAMAGED, tag.getBoolean("Damaged"));
+        this.entityData.set(DATA_CRASHING, tag.getBoolean("Crashing"));
+        this.crashTicks = tag.getInt("CrashTicks");
         if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
+        this.dsmacApplied = tag.getBoolean("DsmacApplied");
         this.routeIndex = tag.getInt("RouteIndex");
         this.warheadType = WarheadType.fromNameOrDefault(tag.getString("WarheadType"), getProfile().defaultWarhead());
         this.handLaunched = tag.getBoolean("HandLaunched");
@@ -631,6 +752,11 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         }
         if (tag.contains("TargetX")) {
             this.finalTargetPos = new Vec3(tag.getDouble("TargetX"), tag.getDouble("TargetY"), tag.getDouble("TargetZ"));
+        }
+        if (tag.contains("RawTargetX")) {
+            this.rawTargetPos = new Vec3(tag.getDouble("RawTargetX"), tag.getDouble("RawTargetY"), tag.getDouble("RawTargetZ"));
+        } else {
+            this.rawTargetPos = this.finalTargetPos;
         }
         this.routePoints.clear();
         String routeKey = tag.contains("Route", 9) ? "Route" : (tag.contains("RoutePoints", 9) ? "RoutePoints" : null);

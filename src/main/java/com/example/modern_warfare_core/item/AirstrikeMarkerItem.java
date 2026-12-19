@@ -3,7 +3,6 @@ package com.example.modern_warfare_core.item;
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlock;
 import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.MissileDepotBlock;
-import com.example.modern_warfare_core.entity.GlideBombEntity;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -87,46 +86,29 @@ public class AirstrikeMarkerItem extends Item {
                 }
             }
 
-            // Pop bright red tactical smoke plume at target center and player's throw cue
+            // Pop bright red tactical smoke plume at target center (long-range) and player's throw cue
             DustParticleOptions redSmoke = new DustParticleOptions(new Vector3f(1.0F, 0.14F, 0.14F), 2.4F);
-            sl.sendParticles(redSmoke, centerTarget.x, centerTarget.y + 1.2D, centerTarget.z,
+            com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, redSmoke, centerTarget.x, centerTarget.y + 1.2D, centerTarget.z,
                     36, 1.1D, 2.8D, 1.1D, 0.02D);
-            sl.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, centerTarget.x, centerTarget.y + 0.8D, centerTarget.z,
+            com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, centerTarget.x, centerTarget.y + 0.8D, centerTarget.z,
                     14, 0.45D, 0.4D, 0.45D, 0.06D);
             sl.sendParticles(redSmoke, player.getX() + runDir.x * 1.4D, player.getEyeY() - 0.15D, player.getZ() + runDir.z * 1.4D,
                     10, 0.25D, 0.25D, 0.25D, 0.01D);
 
-            // Summon 3 staggered precision glide bombs spaced 10m apart along run-in axis
+            // Schedule realistic high-altitude strike jet flyby salvo run
             double maxAlt = level.getMaxBuildHeight() - 8.0D;
             double releaseY = Math.min(maxAlt, Math.max(player.getY(), centerTarget.y) + 72.0D);
-            double[] offsets = new double[] {-10.0D, 0.0D, 10.0D};
-
-            for (int i = 0; i < offsets.length; i++) {
-                double along = offsets[i];
-                double tx = centerTarget.x + runDir.x * along;
-                double tz = centerTarget.z + runDir.z * along;
-                double ty = TargetDesignatorItem.resolveSurfaceY(level, tx, tz, (int) Math.floor(centerTarget.y));
-                Vec3 impactPos = new Vec3(tx, ty, tz);
-
-                double spawnBack = 58.0D + i * 16.0D;
-                Vec3 spawnPos = new Vec3(
-                        centerTarget.x - runDir.x * spawnBack,
-                        releaseY,
-                        centerTarget.z - runDir.z * spawnBack);
-                Vec3 initialVel = runDir.scale(1.6D).add(0.0D, -0.3D, 0.0D);
-
-                GlideBombEntity bomb = new GlideBombEntity(level, player, spawnPos, impactPos, initialVel);
-                bomb.setWarheadType(salvoWarhead);
-                bomb.setReleaseDelayTicks(i * 14);
-                level.addFreshEntity(bomb);
-            }
+            Vec3 releasePos = new Vec3(
+                    centerTarget.x - runDir.x * 62.0D,
+                    releaseY,
+                    centerTarget.z - runDir.z * 62.0D);
+            com.example.modern_warfare_core.world.StandoffJetFlybyManager.scheduleAirstrikeSalvo(
+                    sl, player, salvoWarhead, releasePos, centerTarget, runDir);
 
             level.playSound(null, player.getX(), player.getY(), player.getZ(),
                     SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.9F, 1.3F);
-            level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    ModSounds.AIR_RAID_SIREN.get(), SoundSource.PLAYERS, 0.65F, 1.05F);
-            level.playSound(null, centerTarget.x, centerTarget.y, centerTarget.z,
-                    SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.HOSTILE, 2.2F, 0.65F);
+            com.example.modern_warfare_core.combat.CombatVfx.playLongRangeSound(sl, player.getX(), player.getY(), player.getZ(),
+                    ModSounds.AIR_RAID_SIREN.get(), SoundSource.PLAYERS, 0.95F, 1.05F, 260.0D);
 
             long dist = Math.round(Math.sqrt(centerTarget.distanceToSqr(player.position())));
             player.displayClientMessage(

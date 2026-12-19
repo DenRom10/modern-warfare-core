@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    " G ",
+    "INI",
+    "RCR"
+  ],
+  "key": {
+    "G": { "item": "minecraft:tinted_glass" },
+    "I": { "item": "minecraft:iron_block" },
+    "N": { "item": "minecraft:netherite_ingot" },
+    "R": { "item": "minecraft:redstone_block" },
+    "C": { "item": "modern_warfare_core:drone_controller" }
+  },
+  "result": {
+    "item": "modern_warfare_core:strike_jet",
+    "count": 1
+  }
+}

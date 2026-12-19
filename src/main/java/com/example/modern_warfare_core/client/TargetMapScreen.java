@@ -30,8 +30,14 @@ import net.minecraftforge.api.distmarker.OnlyIn;
 import org.lwjgl.glfw.GLFW;
 
 import javax.annotation.Nullable;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 @OnlyIn(Dist.CLIENT)
 public class TargetMapScreen extends Screen {
@@ -93,6 +99,7 @@ public class TargetMapScreen extends Screen {
 
     private final List<BlockPos> waypoints = new ArrayList<>(8);
     private final List<Entity> radarEntities = new ArrayList<>();
+    private final Map<Integer, Deque<BlockPos>> radarTrails = new HashMap<>();
     private final List<SyncMapMarkersPacket.Marker> staticMarkers = new ArrayList<>();
     private long nextRadarRefresh;
     private long nextMarkerSyncMs = 0L;
@@ -157,6 +164,7 @@ public class TargetMapScreen extends Screen {
             terrainTexture.close();
             terrainTexture = null;
         }
+        radarTrails.clear();
         super.removed();
     }
 
@@ -969,6 +977,10 @@ public class TargetMapScreen extends Screen {
             if (showRings && ringColor != 0 && marker.radius() > 0) {
                 int pixelRadius = Math.max(2, (int) Math.round(marker.radius() * (double) mapSize / (mapRadius * 2.0D)));
                 drawMapCircle(graphics, mx, my, pixelRadius, mapX, mapY, mapSize, ringColor);
+                if (type == TacticalNetworkManager.NodeType.RADAR_STATION && marker.active()) {
+                    double sweepAngle = (System.currentTimeMillis() * 0.0022D) % (Math.PI * 2.0D);
+                    drawRadarSweepBeam(graphics, mx, my, pixelRadius, mapX, mapY, mapSize, sweepAngle);
+                }
             }
 
             if (isInsideMap(mx, my, mapX, mapY, mapSize)) {
@@ -976,6 +988,20 @@ public class TargetMapScreen extends Screen {
                 graphics.fill(mx - 2, my - 2, mx + 3, my + 3, color);
                 graphics.drawString(this.font, tag, mx + 4, my - 4, color, true);
             }
+        }
+    }
+
+    private void drawRadarSweepBeam(GuiGraphics graphics, int cx, int cy, int r, int mapX, int mapY, int mapSize, double angleRad) {
+        if (r < 4) return;
+        int leadX = cx + (int) Math.round(Math.cos(angleRad) * r);
+        int leadY = cy + (int) Math.round(Math.sin(angleRad) * r);
+        drawClippedLine(graphics, mapX, mapY, mapSize, cx, cy, leadX, leadY, 0xCC66EEFF);
+        for (int s = 1; s <= 4; s++) {
+            double a = angleRad - s * 0.085D;
+            int tx = cx + (int) Math.round(Math.cos(a) * r);
+            int ty = cy + (int) Math.round(Math.sin(a) * r);
+            int alpha = Math.max(0x18, 0x60 - s * 0x10);
+            drawClippedLine(graphics, mapX, mapY, mapSize, cx, cy, tx, ty, (alpha << 24) | 0x44CCFF);
         }
     }
 
@@ -1035,19 +1061,90 @@ public class TargetMapScreen extends Screen {
                 new AABB(radarPos.subtract(radius, 256.0D, radius),
                         radarPos.add(radius, 256.0D, radius)),
                 TargetClassifier::isAirThreat));
+
+        Set<Integer> liveIds = new HashSet<>();
+        for (Entity e : radarEntities) {
+            if (!e.isAlive()) continue;
+            liveIds.add(e.getId());
+            Deque<BlockPos> trail = radarTrails.computeIfAbsent(e.getId(), k -> new ArrayDeque<>(10));
+            BlockPos bp = e.blockPosition();
+            BlockPos last = trail.peekLast();
+            if (last == null || last.distSqr(bp) >= 4.0D) {
+                trail.addLast(bp);
+                while (trail.size() > 8) {
+                    trail.removeFirst();
+                }
+            }
+        }
+        radarTrails.keySet().removeIf(id -> !liveIds.contains(id));
     }
 
     private void drawRadarBlips(GuiGraphics graphics, int mapX, int mapY, int mapSize,
                                 int centerX, int centerZ, Minecraft minecraft) {
         if (minecraft.level == null || minecraft.player == null) return;
+
+        // Draw SAM-to-threat engagement vectors when tactical rings are enabled
+        if (showRings && !radarEntities.isEmpty() && !staticMarkers.isEmpty()) {
+            TacticalNetworkManager.NodeType[] types = TacticalNetworkManager.NodeType.values();
+            for (SyncMapMarkersPacket.Marker marker : staticMarkers) {
+                int ord = marker.nodeTypeOrdinal();
+                if (!marker.active() || marker.radius() <= 0 || ord < 0 || ord >= types.length) continue;
+                TacticalNetworkManager.NodeType nt = types[ord];
+                if (nt != TacticalNetworkManager.NodeType.TURRET
+                        && nt != TacticalNetworkManager.NodeType.PATRIOT_LAUNCHER
+                        && nt != TacticalNetworkManager.NodeType.IRIS_T_LAUNCHER
+                        && nt != TacticalNetworkManager.NodeType.NASAMS_LAUNCHER
+                        && nt != TacticalNetworkManager.NodeType.PHALANX_CIWS) {
+                    continue;
+                }
+                double maxRangeSqr = (double) marker.radius() * marker.radius();
+                Entity nearestThreat = null;
+                double bestDistSqr = maxRangeSqr;
+                for (Entity entity : radarEntities) {
+                    if (!entity.isAlive()) continue;
+                    if (TargetClassifier.isFriendlyToPlayer(minecraft.level, minecraft.player, entity)) continue;
+                    double dx = entity.getX() - marker.pos().getX();
+                    double dz = entity.getZ() - marker.pos().getZ();
+                    double dSqr = dx * dx + dz * dz;
+                    if (dSqr <= bestDistSqr) {
+                        bestDistSqr = dSqr;
+                        nearestThreat = entity;
+                    }
+                }
+                if (nearestThreat != null) {
+                    int sx = mapX + worldToMap(marker.pos().getX(), centerX, mapSize);
+                    int sy = mapY + worldToMap(marker.pos().getZ(), centerZ, mapSize);
+                    int tx = mapX + worldToMap((int) Math.round(nearestThreat.getX()), centerX, mapSize);
+                    int ty = mapY + worldToMap((int) Math.round(nearestThreat.getZ()), centerZ, mapSize);
+                    drawClippedLine(graphics, mapX, mapY, mapSize, sx, sy, tx, ty, 0x99FF9933);
+                }
+            }
+        }
+
         for (Entity entity : radarEntities) {
             if (!entity.isAlive()) continue;
+            boolean friendly = TargetClassifier.isFriendlyToPlayer(minecraft.level, minecraft.player, entity);
+            int color = friendly ? 0xFF55CCFF : 0xFFFF5555;
+            Deque<BlockPos> trail = radarTrails.get(entity.getId());
+            if (trail != null && !trail.isEmpty()) {
+                int idx = 0;
+                int size = trail.size();
+                for (BlockPos tp : trail) {
+                    int tx = mapX + worldToMap(tp.getX(), centerX, mapSize);
+                    int ty = mapY + worldToMap(tp.getZ(), centerZ, mapSize);
+                    if (isInsideMap(tx, ty, mapX, mapY, mapSize)) {
+                        int alpha = 0x35 + (idx * 0x80) / Math.max(1, size);
+                        int dotColor = (alpha << 24) | (color & 0x00FFFFFF);
+                        graphics.fill(tx, ty, tx + 2, ty + 2, dotColor);
+                    }
+                    idx++;
+                }
+            }
+
             int blipX = mapX + worldToMap((int) Math.round(entity.getX()), centerX, mapSize);
             int blipY = mapY + worldToMap((int) Math.round(entity.getZ()), centerZ, mapSize);
             if (!isInsideMap(blipX, blipY, mapX, mapY, mapSize)) continue;
 
-            boolean friendly = TargetClassifier.isFriendlyToPlayer(minecraft.level, minecraft.player, entity);
-            int color = friendly ? 0xFF55CCFF : 0xFFFF5555;
             graphics.fill(blipX - 3, blipY - 3, blipX + 4, blipY + 4, 0xAA060B0D);
             graphics.fill(blipX - 2, blipY - 2, blipX + 3, blipY + 3, color);
         }

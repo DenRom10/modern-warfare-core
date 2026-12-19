@@ -1,0 +1,6 @@
+{
+  "exhaustion": 0.15,
+  "message_id": "modern_warfare_core.thermobaric_blast",
+  "scaling": "when_caused_by_living_non_player",
+  "effects": "burning"
+}

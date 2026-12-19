@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.network;
 
 import com.example.modern_warfare_core.block.AbstractStrategicLauncherBlockEntity;
+import com.example.modern_warfare_core.block.AirDefenseSystemBlockEntity;
 import com.example.modern_warfare_core.block.AirDefenseTurretBlockEntity;
 import com.example.modern_warfare_core.block.CommandCenterBlock;
 import com.example.modern_warfare_core.block.EwJammerBlockEntity;
@@ -43,7 +44,8 @@ public class CommandCenterActionPacket {
         UPLOAD_GPS_ALL,
         RESUPPLY_DEPOTS,
         TOGGLE_EW_NODE,
-        SYNC_RECON_TARGET
+        SYNC_RECON_TARGET,
+        TOGGLE_ALL_EMCON
     }
 
     private final BlockPos centerPos;
@@ -342,6 +344,42 @@ public class CommandCenterActionPacket {
                             Component.translatable("message.modern_warfare_core.cc_recon_synced",
                                     updated, msg.targetPos.getX(), msg.targetPos.getY(), msg.targetPos.getZ())
                                     .withStyle(updated > 0 ? ChatFormatting.AQUA : ChatFormatting.YELLOW),
+                            true);
+                }
+                case TOGGLE_ALL_EMCON -> {
+                    List<Map.Entry<BlockPos, TacticalNetworkManager.NodeType>> nodes =
+                            TacticalNetworkManager.getAllNodesInRadius(level, msg.centerPos, CommandCenterBlock.COMMAND_RADIUS);
+                    boolean anyActive = false;
+                    for (Map.Entry<BlockPos, TacticalNetworkManager.NodeType> entry : nodes) {
+                        BlockEntity be = level.getBlockEntity(entry.getKey());
+                        if (be instanceof RadarStationBlockEntity radar && canCommand(level, player, radar.getOwnerUUID())) {
+                            if (radar.isActive()) { anyActive = true; break; }
+                        } else if (be instanceof AirDefenseSystemBlockEntity ads && canCommand(level, player, ads.getOwnerUUID())) {
+                            if (ads.isActive()) { anyActive = true; break; }
+                        } else if (be instanceof EwJammerBlockEntity jammer && canCommand(level, player, jammer.getOwnerUUID())) {
+                            if (jammer.isActive()) { anyActive = true; break; }
+                        }
+                    }
+                    boolean silence = anyActive;
+                    int changed = 0;
+                    for (Map.Entry<BlockPos, TacticalNetworkManager.NodeType> entry : nodes) {
+                        BlockEntity be = level.getBlockEntity(entry.getKey());
+                        if (be instanceof RadarStationBlockEntity radar && canCommand(level, player, radar.getOwnerUUID())) {
+                            radar.setManualEmcon(silence);
+                            changed++;
+                        } else if (be instanceof AirDefenseSystemBlockEntity ads && canCommand(level, player, ads.getOwnerUUID())) {
+                            ads.setManualEmcon(silence);
+                            changed++;
+                        } else if (be instanceof EwJammerBlockEntity jammer && canCommand(level, player, jammer.getOwnerUUID())) {
+                            jammer.setManualEnabled(!silence);
+                            changed++;
+                        }
+                    }
+                    player.displayClientMessage(
+                            Component.translatable(silence
+                                    ? "message.modern_warfare_core.cc_emcon_on"
+                                    : "message.modern_warfare_core.cc_emcon_off", changed)
+                                    .withStyle(silence ? ChatFormatting.GOLD : ChatFormatting.GREEN),
                             true);
                 }
             }

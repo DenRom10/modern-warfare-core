@@ -9,6 +9,7 @@ import com.example.modern_warfare_core.client.model.PatriotLauncherModel;
 import com.example.modern_warfare_core.client.model.PhalanxCiwsModel;
 import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
+import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -79,8 +80,9 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         float eoDiff = Mth.wrapDegrees(be.eoRadarAngle - be.prevEoRadarAngle);
         float eoYaw = be.prevEoRadarAngle + eoDiff * partialTick;
         float deploy = Mth.lerp(partialTick, be.prevDeployProgress, be.deployProgress);
-        float hatch = Mth.lerp(partialTick, be.prevHatchOpen, be.hatchOpen);
-        float recoil = Mth.lerp(partialTick, be.prevRecoil, be.recoil);
+        float hatch = ObjRenderHelper.easeOutBack(Mth.lerp(partialTick, be.prevHatchOpen, be.hatchOpen));
+        float rawRecoil = Mth.lerp(partialTick, be.prevRecoil, be.recoil);
+        float recoil = ObjRenderHelper.springDampRecoil(rawRecoil);
         float barrelDiff = Mth.wrapDegrees(be.barrelSpin - be.prevBarrelSpin);
         float barrelSpin = be.prevBarrelSpin + barrelDiff * partialTick;
 
@@ -91,7 +93,10 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
 
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
         float br, bg, bb;
-        if (!be.isActive()) {
+        if (be.isRadiationDisabled()) {
+            boolean spark = ((gameTime / 4L) % 3L) == 0L;
+            br = spark ? 0.96F : 0.30F; bg = spark ? 0.24F : 0.12F; bb = 0.06F;
+        } else if (!be.isActive()) {
             br = 0.30F; bg = 0.32F; bb = 0.38F;
         } else if (be.hasActiveTarget()) {
             boolean flash = ((gameTime / (type.isGunCiws ? 2L : 3L)) % 2L) == 0L;
@@ -113,19 +118,20 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         // Mount articulated assembly flush on top of the 3.5px armored concrete/steel base pad
         poseStack.translate(0.5D, 0.21875D, 0.5D);
 
+        float ageInTicks = (gameTime % 24000L) + partialTick;
         if (mesh != null) {
             VertexConsumer solid = buffer.getBuffer(RenderType.entityCutoutNoCull(WHITE_TEX));
             VertexConsumer emissive = buffer.getBuffer(RenderType.entityTranslucent(WHITE_TEX));
             int ammo = be.getAmmoInPod();
             switch (type) {
-                case PHALANX -> renderPhalanxObj(mesh, poseStack, solid, emissive, packedLight, packedOverlay,
-                        yaw, pitch, barrelSpin, recoil, br, bg, bb, flashAlpha);
-                case PATRIOT -> renderPatriotObj(mesh, poseStack, solid, emissive, packedLight, packedOverlay,
-                        yaw, pitch, radar, recoil, ammo, br, bg, bb, flashAlpha);
-                case IRIS_T -> renderIrisTObj(mesh, poseStack, solid, emissive, packedLight, packedOverlay,
-                        deploy, hatch, radar, recoil, ammo, br, bg, bb, flashAlpha);
-                case NASAMS -> renderNasamsObj(mesh, poseStack, solid, emissive, packedLight, packedOverlay,
-                        yaw, pitch, eoYaw, hatch, recoil, ammo, br, bg, bb, flashAlpha);
+                case PHALANX -> renderPhalanxObj(mesh, poseStack, buffer, solid, emissive, packedLight, packedOverlay,
+                        yaw, pitch, barrelSpin, recoil, br, bg, bb, flashAlpha, ageInTicks);
+                case PATRIOT -> renderPatriotObj(mesh, poseStack, buffer, solid, emissive, packedLight, packedOverlay,
+                        yaw, pitch, radar, recoil, ammo, br, bg, bb, flashAlpha, ageInTicks);
+                case IRIS_T -> renderIrisTObj(mesh, poseStack, buffer, solid, emissive, packedLight, packedOverlay,
+                        deploy, hatch, radar, recoil, ammo, br, bg, bb, flashAlpha, ageInTicks);
+                case NASAMS -> renderNasamsObj(mesh, poseStack, buffer, solid, emissive, packedLight, packedOverlay,
+                        yaw, pitch, eoYaw, hatch, recoil, ammo, br, bg, bb, flashAlpha, ageInTicks);
             }
         } else {
             renderFallbackCuboid(type, be, poseStack, buffer, packedLight, packedOverlay,
@@ -135,48 +141,62 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         poseStack.popPose();
     }
 
-    private static void renderPhalanxObj(ObjMesh mesh, PoseStack ps, VertexConsumer solid, VertexConsumer emissive,
+    private static void renderPhalanxObj(ObjMesh mesh, PoseStack ps, MultiBufferSource buffer,
+                                         VertexConsumer solid, VertexConsumer emissive,
                                          int light, int overlay, float yaw, float pitch, float barrelSpin,
-                                         float recoil, float br, float bg, float bb, float flashAlpha) {
+                                         float recoil, float br, float bg, float bb, float flashAlpha, float ageInTicks) {
         mesh.renderGroup("base", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
+        // Phalanx CIWS: smooth turret vibration + crisp M61A1 Vulcan spin + crimson-white muzzle burst
         ps.pushPose();
         ps.mulPose(Axis.YP.rotationDegrees(-yaw));
+        float turretRecoilJolt = recoil > 0.05F ? Mth.sin(ageInTicks * 5.2F) * recoil * 0.85F : 0.0F;
+        ps.mulPose(Axis.XP.rotationDegrees(turretRecoilJolt * 0.45F));
         mesh.renderGroup("turret", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         mesh.renderGroupSolidColor("beacon", ps, emissive, LightTexture.FULL_BRIGHT, overlay, br, bg, bb, 1.0F);
 
-        // Pitch-tracking Block 1B left FLIR sensor gimbal
+        // Pitch-tracking Block 1B left FLIR sensor gimbal with subtle stabilization nod
         ps.pushPose();
-        rotateAroundPivot(ps, mesh.getPivot("flir_pod"), pitch * 0.92F, 0.0F, 0.0F);
+        float eoStabilize = Mth.sin(ageInTicks * 0.24F) * 1.1F;
+        rotateAroundPivot(ps, mesh.getPivot("flir_pod"), pitch * 0.94F + eoStabilize, 0.0F, 0.0F);
         mesh.renderGroup("flir_pod", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         ps.popPose();
 
-        // Gun cradle + underside 20mm drum + spinning 6-barrel M61A1 Vulcan
+        // Gun cradle + underside 20mm drum + spinning 6-barrel M61A1 Vulcan with firing vibration & heat glow
         ps.pushPose();
         float[] gunPiv = mesh.getPivot("gun_cradle");
-        rotateAroundPivot(ps, gunPiv, pitch - recoil * 1.4F, 0.0F, 0.0F);
-        ps.translate(0.0F, 0.0F, -recoil * 0.065F);
+        float fireVib = recoil > 0.08F ? Mth.sin(ageInTicks * 4.4F) * recoil * 0.018F : 0.0F;
+        float heatKick = recoil * 2.6F;
+        rotateAroundPivot(ps, gunPiv, pitch - heatKick, 0.0F, 0.0F);
+        ps.translate(fireVib, -Math.abs(fireVib) * 0.55F, -recoil * 0.11F);
         mesh.renderGroup("gun_cradle", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         ps.pushPose();
-        rotateAroundPivot(ps, gunPiv, 0.0F, 0.0F, barrelSpin);
+        rotateAroundPivot(ps, gunPiv, 0.0F, 0.0F, barrelSpin + (flashAlpha > 0.02F ? ageInTicks * 42.0F : 0.0F));
         mesh.renderGroup("barrels", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
+        if (recoil > 0.25F) {
+            mesh.renderGroupSolidColor("barrels", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
+                    1.0F, 0.28F, 0.08F, Math.min(0.45F, (recoil - 0.25F) * 0.65F));
+        }
         ps.popPose();
 
         if (flashAlpha > 0.02F) {
             ps.pushPose();
-            rotateAroundPivot(ps, mesh.getPivot("muzzle_flash"), 0.0F, 0.0F, barrelSpin * 2.3F);
+            rotateAroundPivot(ps, mesh.getPivot("muzzle_flash"), 0.0F, 0.0F, barrelSpin * 3.1F);
             mesh.renderGroupSolidColor("muzzle_flash", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
-                    1.0F, 0.80F, 0.30F, flashAlpha * 0.92F);
+                    1.0F, 0.22F, 0.12F, flashAlpha * 0.96F);
             ps.popPose();
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "muzzle_flash", ps, buffer, overlay,
+                    ageInTicks, 1.0F, 0.22F, 0.12F, 1.55F, flashAlpha);
         }
         ps.popPose();
         ps.popPose();
     }
 
-    private static void renderPatriotObj(ObjMesh mesh, PoseStack ps, VertexConsumer solid, VertexConsumer emissive,
+    private static void renderPatriotObj(ObjMesh mesh, PoseStack ps, MultiBufferSource buffer,
+                                         VertexConsumer solid, VertexConsumer emissive,
                                          int light, int overlay, float yaw, float pitch, float radar,
-                                         float recoil, int ammo, float br, float bg, float bb, float flashAlpha) {
+                                         float recoil, int ammo, float br, float bg, float bb, float flashAlpha, float ageInTicks) {
         mesh.renderGroup("base", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         ps.pushPose();
@@ -184,20 +204,21 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         mesh.renderGroup("turret", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         mesh.renderGroupSolidColor("beacon", ps, emissive, LightTexture.FULL_BRIGHT, overlay, br, bg, bb, 1.0F);
 
-        // Spinning parabolic datalink radar mast
+        // Spinning parabolic datalink radar mast with subtle elevation nod
         ps.pushPose();
-        rotateAroundPivot(ps, mesh.getPivot("radar_mast"), 0.0F, radar, 0.0F);
+        float mastNod = Mth.sin(ageInTicks * 0.14F) * 2.2F;
+        rotateAroundPivot(ps, mesh.getPivot("radar_mast"), mastNod, radar, 0.0F);
         mesh.renderGroup("radar_mast", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         ps.popPose();
 
-        // Elevating 2x2 quad-pack canister rack + 16 removable frangible nose caps
-        float elevPitch = Mth.clamp(pitch, -62.0F, -18.0F) + recoil * 3.8F;
+        // Elevating 2x2 quad-pack canister rack + heavy recoil rock + 16 removable frangible nose caps
+        float elevPitch = Mth.clamp(pitch, -62.0F, -18.0F) + recoil * 5.2F + Mth.sin(ageInTicks * 0.12F) * 0.45F;
         renderTelescopingRam(mesh, ps, solid, light, overlay,
-                0.45F, 0.36F, 0.72F, -0.28F - recoil * 0.09F, -0.03F, 0.64F, elevPitch, 0.27F);
+                0.45F, 0.36F, 0.72F, -0.28F - recoil * 0.12F, -0.03F, 0.64F, elevPitch, 0.27F);
 
         ps.pushPose();
         rotateAroundPivot(ps, mesh.getPivot("rack"), elevPitch, 0.0F, 0.0F);
-        ps.translate(0.0F, 0.0F, -recoil * 0.09F);
+        ps.translate(0.0F, 0.0F, -recoil * 0.12F);
         mesh.renderGroup("rack", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         for (int i = 0; i < 16; i++) {
             if (i < ammo) {
@@ -206,15 +227,18 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         }
         if (flashAlpha > 0.02F) {
             mesh.renderGroupSolidColor("exhaust_flash", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
-                    1.0F, 0.66F, 0.22F, flashAlpha * 0.88F);
+                    1.0F, 0.14F, 0.08F, flashAlpha * 0.96F);
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", ps, buffer, overlay,
+                    ageInTicks, 1.0F, 0.14F, 0.08F, 2.05F, flashAlpha);
         }
         ps.popPose();
         ps.popPose();
     }
 
-    private static void renderIrisTObj(ObjMesh mesh, PoseStack ps, VertexConsumer solid, VertexConsumer emissive,
+    private static void renderIrisTObj(ObjMesh mesh, PoseStack ps, MultiBufferSource buffer,
+                                       VertexConsumer solid, VertexConsumer emissive,
                                        int light, int overlay, float deploy, float hatch, float radar,
-                                       float recoil, int ammo, float br, float bg, float bb, float flashAlpha) {
+                                       float recoil, int ammo, float br, float bg, float bb, float flashAlpha, float ageInTicks) {
         mesh.renderGroup("base", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         mesh.renderGroupSolidColor("beacon", ps, emissive, LightTexture.FULL_BRIGHT, overlay, br, bg, bb, 1.0F);
 
@@ -235,16 +259,17 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         mesh.renderGroup("datalink_mast", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         ps.popPose();
 
-        // Erecting 8-cell VLS launch pack + staggered blast hatches + 8 individual missiles
+        // Erecting 8-cell VLS launch pack + staggered blast hatches + compression recoil + crimson exhaust flash
         ps.pushPose();
-        float stowAngle = (1.0F - smooth) * 86.0F - recoil * 1.6F;
+        float launchShake = recoil > 0.05F ? Mth.sin(ageInTicks * 4.2F) * recoil * 0.9F : 0.0F;
+        float stowAngle = (1.0F - smooth) * 86.0F - recoil * 2.4F + launchShake * 0.4F;
         rotateAroundPivot(ps, mesh.getPivot("vls_frame"), stowAngle, 0.0F, 0.0F);
-        ps.translate(0.0F, -recoil * 0.045F, 0.0F);
+        ps.translate(0.0F, -recoil * 0.085F, 0.0F);
         mesh.renderGroup("vls_frame", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         for (int i = 0; i < 8; i++) {
-            float stagger = Mth.clamp((hatch * 1.35F) - (i % 4) * 0.09F, 0.0F, 1.0F);
-            float openAngle = stagger * 102.0F * (i < 4 ? -1.0F : 1.0F);
+            float stagger = ObjRenderHelper.easeOutBack(Mth.clamp((hatch * 1.35F) - (i % 4) * 0.09F, 0.0F, 1.0F));
+            float openAngle = stagger * 108.0F * (i < 4 ? -1.0F : 1.0F);
             ps.pushPose();
             rotateAroundPivot(ps, mesh.getPivot("hatch_" + i), openAngle, 0.0F, 0.0F);
             mesh.renderGroup("hatch_" + i, ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
@@ -256,15 +281,18 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         }
         if (flashAlpha > 0.02F) {
             mesh.renderGroupSolidColor("exhaust_flash", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
-                    1.0F, 0.74F, 0.25F, flashAlpha * 0.88F);
+                    1.0F, 0.14F, 0.08F, flashAlpha * 0.96F);
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", ps, buffer, overlay,
+                    ageInTicks, 1.0F, 0.14F, 0.08F, 1.95F, flashAlpha);
         }
         ps.popPose();
     }
 
-    private static void renderNasamsObj(ObjMesh mesh, PoseStack ps, VertexConsumer solid, VertexConsumer emissive,
+    private static void renderNasamsObj(ObjMesh mesh, PoseStack ps, MultiBufferSource buffer,
+                                        VertexConsumer solid, VertexConsumer emissive,
                                         int light, int overlay, float yaw, float pitch, float eoYaw,
                                         float hatch, float recoil, int ammo, float br, float bg, float bb,
-                                        float flashAlpha) {
+                                        float flashAlpha, float ageInTicks) {
         mesh.renderGroup("base", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         ps.pushPose();
@@ -272,26 +300,27 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         mesh.renderGroup("turret", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         mesh.renderGroupSolidColor("beacon", ps, emissive, LightTexture.FULL_BRIGHT, overlay, br, bg, bb, 1.0F);
 
-        // Independent MSP-500 spherical electro-optical sensor turret
+        // Independent MSP-500 spherical electro-optical sensor turret with active nodding scan
         ps.pushPose();
-        rotateAroundPivot(ps, mesh.getPivot("eo_turret"), 0.0F, eoYaw, 0.0F);
+        float eoNod = Mth.sin(ageInTicks * 0.18F) * 3.8F;
+        rotateAroundPivot(ps, mesh.getPivot("eo_turret"), eoNod, eoYaw, 0.0F);
         mesh.renderGroup("eo_turret", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
         ps.popPose();
 
-        // Elevating 3x2 6-cell AIM-120 AMRAAM canister exoskeleton rack
-        float elevPitch = Mth.clamp(pitch, -65.0F, -12.0F) + recoil * 3.4F;
+        // Elevating 3x2 6-cell AIM-120 AMRAAM canister exoskeleton rack + crimson launch flash
+        float elevPitch = Mth.clamp(pitch, -65.0F, -12.0F) + recoil * 4.8F;
         renderTelescopingRam(mesh, ps, solid, light, overlay,
-                0.42F, 0.36F, 0.68F, -0.22F - recoil * 0.085F, -0.03F, 0.58F, elevPitch, 0.26F);
+                0.42F, 0.36F, 0.68F, -0.22F - recoil * 0.115F, -0.03F, 0.58F, elevPitch, 0.26F);
 
         ps.pushPose();
         rotateAroundPivot(ps, mesh.getPivot("rack"), elevPitch, 0.0F, 0.0F);
-        ps.translate(0.0F, 0.0F, -recoil * 0.085F);
+        ps.translate(0.0F, 0.0F, -recoil * 0.115F);
         mesh.renderGroup("rack", ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
 
         for (int i = 0; i < 6; i++) {
-            float stagger = Mth.clamp((hatch * 1.30F) - (i % 3) * 0.10F, 0.0F, 1.0F);
+            float stagger = ObjRenderHelper.easeOutBack(Mth.clamp((hatch * 1.30F) - (i % 3) * 0.10F, 0.0F, 1.0F));
             ps.pushPose();
-            rotateAroundPivot(ps, mesh.getPivot("door_" + i), -stagger * 105.0F, 0.0F, 0.0F);
+            rotateAroundPivot(ps, mesh.getPivot("door_" + i), -stagger * 112.0F, 0.0F, 0.0F);
             mesh.renderGroup("door_" + i, ps, solid, light, overlay, 1.0F, 1.0F, 1.0F, 1.0F);
             ps.popPose();
 
@@ -301,7 +330,9 @@ public class AirDefenseSystemRenderer implements BlockEntityRenderer<AirDefenseS
         }
         if (flashAlpha > 0.02F) {
             mesh.renderGroupSolidColor("exhaust_flash", ps, emissive, LightTexture.FULL_BRIGHT, overlay,
-                    1.0F, 0.68F, 0.22F, flashAlpha * 0.88F);
+                    1.0F, 0.14F, 0.08F, flashAlpha * 0.96F);
+            ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", ps, buffer, overlay,
+                    ageInTicks, 1.0F, 0.14F, 0.08F, 1.85F, flashAlpha);
         }
         ps.popPose();
         ps.popPose();

@@ -189,7 +189,8 @@ public class CommandCenterBlock extends Block {
                 centerPos, openScreen, launchers, turrets, supportNodes, reconDrones,
                 stats.getTotalLaunches(), stats.getSamIntercepts(), stats.getFlakIntercepts(),
                 stats.getManpadsIntercepts(), stats.getNetCatches(), stats.getFlaresSpoofed(),
-                stats.getEwNeutralizations(), stats.getLastEvent());
+                stats.getEwNeutralizations(), stats.getEmconActivations(), stats.getLastEvent(),
+                stats.getBdaLog(), stats.getOpsWavesCleared());
         NetworkHandler.INSTANCE.send(PacketDistributor.PLAYER.with(() -> player), packet);
     }
 }

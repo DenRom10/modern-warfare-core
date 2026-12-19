@@ -3,11 +3,12 @@ package com.example.modern_warfare_core.entity;
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
 import com.example.modern_warfare_core.block.LandmineBlock;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
-import com.example.modern_warfare_core.physics.AtmosphereModel;
 import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.LaserDesignationManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -20,6 +21,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.Projectile;
@@ -49,6 +51,7 @@ public class ArtilleryShellEntity extends Projectile {
 
     private WarheadType warheadType = WarheadType.HIGH_EXPLOSIVE;
     private boolean detonated = false;
+    private float health = 3.5F;
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     public ArtilleryShellEntity(EntityType<? extends ArtilleryShellEntity> type, Level level) {
@@ -94,6 +97,27 @@ public class ArtilleryShellEntity extends Projectile {
     }
 
     @Override
+    public boolean isPickable() {
+        return true;
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        if (this.level().isClientSide || this.isRemoved() || this.isInvulnerableTo(source)) {
+            return false;
+        }
+        this.health -= amount;
+        if (this.health <= 0.0F && !this.detonated) {
+            this.detonated = true;
+            if (this.level() instanceof ServerLevel sl) {
+                CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ());
+            }
+            this.discard();
+        }
+        return true;
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (this.tickCount > 600) {
@@ -105,10 +129,10 @@ public class ArtilleryShellEntity extends Projectile {
         if (!this.level().isClientSide && this.level() instanceof ServerLevel sl) {
             this.chunkLoader.update(this);
 
-            if (vel.y < -0.35D && this.tickCount % 18 == 0) {
-                sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                        ModSounds.SHELL_WHISTLE.get(), SoundSource.BLOCKS, 1.65F,
-                        0.96F + this.random.nextFloat() * 0.10F);
+            if (vel.y < -0.35D && this.tickCount % 26 == 0) {
+                CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), vel,
+                        ModSounds.SHELL_WHISTLE.get(), SoundSource.BLOCKS, 1.45F,
+                        0.96F + this.random.nextFloat() * 0.10F, 280.0D);
             }
 
             // Airburst mine-scattering RAAM shell ~14 blocks above ground while descending
@@ -129,11 +153,29 @@ public class ArtilleryShellEntity extends Projectile {
             }
         }
 
-        double rho = AtmosphereModel.airDensity(this.getY());
-        double spd = vel.length();
-        double dragFactor = Math.max(0.95D, 1.0D - DRAG * rho * spd);
-        Vec3 wind = AtmosphereModel.getWindVector(this.level(), this.getY()).scale(0.008D);
-        Vec3 nextVel = vel.scale(dragFactor).add(wind.x, -GRAVITY, wind.z);
+        Vec3 nextVel = AeroFlightSolver.stepBallisticCoast(this.level(), this.position(), vel, GRAVITY, DRAG, 0.010D);
+        // Subtle right-hand rifled spin drift
+        double hMag = Math.hypot(nextVel.x, nextVel.z);
+        if (hMag > 0.2D) {
+            nextVel = nextVel.add((-nextVel.z / hMag) * 0.0014D, 0.0D, (nextVel.x / hMag) * 0.0014D);
+        }
+        // Precision-Guidance Kit (PGK / Excalibur) aerodynamic fin correction toward active buddy laser spot
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel sl
+                && vel.y < -0.25D && !isMineScatter()) {
+            Vec3 lased = LaserDesignationManager.resolveLiveLaserTarget(sl, getSyncedOwnerUUID(), this.position(), 45.0D);
+            if (lased != null) {
+                double timeRem = Math.max(4.0D, Math.abs(this.getY() - lased.y) / Math.max(0.35D, Math.abs(vel.y)));
+                double reqVx = (lased.x - this.getX()) / timeRem;
+                double reqVz = (lased.z - this.getZ()) / timeRem;
+                double errX = reqVx - nextVel.x;
+                double errZ = reqVz - nextVel.z;
+                double errLen = Math.hypot(errX, errZ);
+                if (errLen > 1.0E-4D) {
+                    double maxNudge = Math.min(0.055D, errLen * 0.35D);
+                    nextVel = nextVel.add((errX / errLen) * maxNudge, 0.0D, (errZ / errLen) * maxNudge);
+                }
+            }
+        }
 
         this.setPos(this.getX() + vel.x, this.getY() + vel.y, this.getZ() + vel.z);
         this.setDeltaMovement(nextVel);
@@ -142,9 +184,10 @@ public class ArtilleryShellEntity extends Projectile {
         if (this.level().isClientSide) {
             boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
             if (!lowPower || this.tickCount % 2 == 0) {
-                this.level().addParticle(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 0.0D, 0.01D, 0.0D);
+                com.example.modern_warfare_core.combat.CombatVfx.clientArtilleryTrail(
+                        this.getX(), this.getY(), this.getZ(), nextVel.x, nextVel.y, nextVel.z, this.tickCount);
                 if (this.tickCount < 14) {
-                    this.level().addParticle(ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
+                    this.level().addAlwaysVisibleParticle(ParticleTypes.FLAME, true, this.getX(), this.getY(), this.getZ(), 0.0D, 0.0D, 0.0D);
                 }
             }
         }
@@ -155,9 +198,9 @@ public class ArtilleryShellEntity extends Projectile {
         this.detonated = true;
         sl.playSound(null, this.getX(), this.getY(), this.getZ(),
                 SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 2.2F, 1.45F);
-        sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, this.getX(), this.getY(), this.getZ(),
+        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_COSY_SMOKE, this.getX(), this.getY(), this.getZ(),
                 24, 2.8D, 1.0D, 2.8D, 0.05D);
-        sl.sendParticles(ParticleTypes.FLASH, this.getX(), this.getY(), this.getZ(), 1, 0, 0, 0, 0);
+        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(sl, ParticleTypes.FLASH, this.getX(), this.getY(), this.getZ(), 1, 0, 0, 0, 0);
 
         UUID ownerId = getSyncedOwnerUUID();
         int planted = 0;

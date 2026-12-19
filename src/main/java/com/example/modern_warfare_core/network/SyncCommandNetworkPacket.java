@@ -46,7 +46,10 @@ public class SyncCommandNetworkPacket {
     private final int netCatches;
     private final int flaresSpoofed;
     private final int ewNeutralizations;
+    private final int emconActivations;
     private final String lastEvent;
+    private final List<String> bdaLog;
+    private final int opsWavesCleared;
 
     public SyncCommandNetworkPacket(BlockPos centerPos, boolean openScreen,
                                     List<LauncherEntry> launchers,
@@ -60,7 +63,7 @@ public class SyncCommandNetworkPacket {
                                     List<TurretEntry> turrets,
                                     List<SupportEntry> supportNodes,
                                     List<ReconEntry> reconDrones) {
-        this(centerPos, openScreen, launchers, turrets, supportNodes, reconDrones, 0, 0, 0, 0, 0, 0, 0, "");
+        this(centerPos, openScreen, launchers, turrets, supportNodes, reconDrones, 0, 0, 0, 0, 0, 0, 0, 0, "");
     }
 
     public SyncCommandNetworkPacket(BlockPos centerPos, boolean openScreen,
@@ -71,6 +74,47 @@ public class SyncCommandNetworkPacket {
                                     int totalLaunches, int samIntercepts, int flakIntercepts,
                                     int manpadsIntercepts, int netCatches, int flaresSpoofed,
                                     int ewNeutralizations, String lastEvent) {
+        this(centerPos, openScreen, launchers, turrets, supportNodes, reconDrones,
+                totalLaunches, samIntercepts, flakIntercepts, manpadsIntercepts,
+                netCatches, flaresSpoofed, ewNeutralizations, 0, lastEvent);
+    }
+
+    public SyncCommandNetworkPacket(BlockPos centerPos, boolean openScreen,
+                                    List<LauncherEntry> launchers,
+                                    List<TurretEntry> turrets,
+                                    List<SupportEntry> supportNodes,
+                                    List<ReconEntry> reconDrones,
+                                    int totalLaunches, int samIntercepts, int flakIntercepts,
+                                    int manpadsIntercepts, int netCatches, int flaresSpoofed,
+                                    int ewNeutralizations, int emconActivations, String lastEvent) {
+        this(centerPos, openScreen, launchers, turrets, supportNodes, reconDrones,
+                totalLaunches, samIntercepts, flakIntercepts, manpadsIntercepts,
+                netCatches, flaresSpoofed, ewNeutralizations, emconActivations, lastEvent, List.of());
+    }
+
+    public SyncCommandNetworkPacket(BlockPos centerPos, boolean openScreen,
+                                    List<LauncherEntry> launchers,
+                                    List<TurretEntry> turrets,
+                                    List<SupportEntry> supportNodes,
+                                    List<ReconEntry> reconDrones,
+                                    int totalLaunches, int samIntercepts, int flakIntercepts,
+                                    int manpadsIntercepts, int netCatches, int flaresSpoofed,
+                                    int ewNeutralizations, int emconActivations, String lastEvent,
+                                    List<String> bdaLog) {
+        this(centerPos, openScreen, launchers, turrets, supportNodes, reconDrones,
+                totalLaunches, samIntercepts, flakIntercepts, manpadsIntercepts,
+                netCatches, flaresSpoofed, ewNeutralizations, emconActivations, lastEvent, bdaLog, 0);
+    }
+
+    public SyncCommandNetworkPacket(BlockPos centerPos, boolean openScreen,
+                                    List<LauncherEntry> launchers,
+                                    List<TurretEntry> turrets,
+                                    List<SupportEntry> supportNodes,
+                                    List<ReconEntry> reconDrones,
+                                    int totalLaunches, int samIntercepts, int flakIntercepts,
+                                    int manpadsIntercepts, int netCatches, int flaresSpoofed,
+                                    int ewNeutralizations, int emconActivations, String lastEvent,
+                                    List<String> bdaLog, int opsWavesCleared) {
         this.centerPos = centerPos.immutable();
         this.openScreen = openScreen;
         this.launchers = List.copyOf(launchers);
@@ -84,7 +128,10 @@ public class SyncCommandNetworkPacket {
         this.netCatches = netCatches;
         this.flaresSpoofed = flaresSpoofed;
         this.ewNeutralizations = ewNeutralizations;
+        this.emconActivations = emconActivations;
         this.lastEvent = lastEvent == null ? "" : (lastEvent.length() > MAX_EVENT_LEN ? lastEvent.substring(0, MAX_EVENT_LEN) : lastEvent);
+        this.bdaLog = bdaLog == null ? List.of() : List.copyOf(bdaLog);
+        this.opsWavesCleared = opsWavesCleared;
     }
 
     public BlockPos getCenterPos() {
@@ -118,7 +165,10 @@ public class SyncCommandNetworkPacket {
     public int getNetCatches() { return netCatches; }
     public int getFlaresSpoofed() { return flaresSpoofed; }
     public int getEwNeutralizations() { return ewNeutralizations; }
+    public int getEmconActivations() { return emconActivations; }
     public String getLastEvent() { return lastEvent; }
+    public List<String> getBdaLog() { return bdaLog; }
+    public int getOpsWavesCleared() { return opsWavesCleared; }
 
     public static void encode(SyncCommandNetworkPacket msg, FriendlyByteBuf buf) {
         buf.writeBlockPos(msg.centerPos);
@@ -186,7 +236,16 @@ public class SyncCommandNetworkPacket {
         buf.writeVarInt(msg.netCatches);
         buf.writeVarInt(msg.flaresSpoofed);
         buf.writeVarInt(msg.ewNeutralizations);
+        buf.writeVarInt(msg.emconActivations);
         buf.writeUtf(msg.lastEvent, MAX_EVENT_LEN);
+        int bCount = Math.min(msg.bdaLog.size(), 24);
+        buf.writeVarInt(bCount);
+        for (int i = 0; i < bCount; i++) {
+            String s = msg.bdaLog.get(i);
+            if (s.length() > MAX_EVENT_LEN) s = s.substring(0, MAX_EVENT_LEN);
+            buf.writeUtf(s, MAX_EVENT_LEN);
+        }
+        buf.writeVarInt(msg.opsWavesCleared);
     }
 
     public static SyncCommandNetworkPacket decode(FriendlyByteBuf buf) {
@@ -244,11 +303,18 @@ public class SyncCommandNetworkPacket {
         int netCatches = buf.readVarInt();
         int flaresSpoofed = buf.readVarInt();
         int ewNeutralizations = buf.readVarInt();
+        int emconActivations = buf.readVarInt();
         String lastEvent = buf.readUtf(MAX_EVENT_LEN);
+        int bCount = Math.min(24, Math.max(0, buf.readVarInt()));
+        List<String> bdaLog = new ArrayList<>(bCount);
+        for (int i = 0; i < bCount; i++) {
+            bdaLog.add(buf.readUtf(MAX_EVENT_LEN));
+        }
+        int opsWavesCleared = buf.readVarInt();
 
         return new SyncCommandNetworkPacket(center, open, launchers, turrets, support, recon,
                 totalLaunches, samIntercepts, flakIntercepts, manpadsIntercepts,
-                netCatches, flaresSpoofed, ewNeutralizations, lastEvent);
+                netCatches, flaresSpoofed, ewNeutralizations, emconActivations, lastEvent, bdaLog, opsWavesCleared);
     }
 
     public static void handle(SyncCommandNetworkPacket msg, Supplier<NetworkEvent.Context> contextSupplier) {

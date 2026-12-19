@@ -7,6 +7,7 @@ import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -43,21 +44,27 @@ public class FpvDroneRenderer extends EntityRenderer<FpvDroneEntity> {
 
         float yaw = Mth.rotLerp(partialTicks, entity.yRotO, entity.getYRot());
         float pitch = Mth.lerp(partialTicks, entity.xRotO, entity.getXRot());
-        float totalPitch = pitch * 0.45F + entity.getBankPitch();
-        float bankRoll = entity.getBankRoll();
+        float totalPitch = AeroFlightSolver.getSmoothedPitchAngle(
+                entity.getId(), pitch * 0.45F + entity.getBankPitch(), 0.22F);
+        float bankRoll = AeroFlightSolver.getSmoothedBankRoll(
+                entity.getId(), entity.getBankRoll(), 0.22F);
         float ageInTicks = entity.tickCount + partialTicks;
+        float speedNorm = (float) Mth.clamp(entity.getDeltaMovement().length() / 1.4D, 0.0D, 1.35D);
+        int damageFlags = ObjRenderHelper.extractDamageFlags(entity);
 
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             poseStack.mulPose(Axis.YP.rotationDegrees(-yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(totalPitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(bankRoll));
+            ObjRenderHelper.applyAirframeDamageMotion(poseStack, damageFlags, ageInTicks, entity.getId(), true);
 
             int overlay = OverlayTexture.NO_OVERLAY;
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
             ObjRenderHelper.renderGroup(mesh, "body", poseStack, solid, packedLight, overlay);
 
-            float spin = ageInTicks * 135.0F;
+            float rpm = 108.0F + speedNorm * 64.0F;
+            float spin = ObjRenderHelper.computePropSpinAngle(ageInTicks, rpm, damageFlags, entity.getId());
             String[] rotors = {"rotor_fl", "rotor_fr", "rotor_bl", "rotor_br"};
             float[] dirs = {1.0F, -1.0F, -1.0F, 1.0F};
             for (int i = 0; i < 4; i++) {
@@ -68,7 +75,7 @@ public class FpvDroneRenderer extends EntityRenderer<FpvDroneEntity> {
             }
 
             boolean flash = ((entity.tickCount / 4) % 2) == 0;
-            float br = entity.isArmed() ? 1.0F : (entity.isFiberOptic() ? 0.18F : 0.18F);
+            float br = entity.isArmed() ? 1.0F : 0.18F;
             float bg = entity.isArmed() ? (flash ? 0.25F : 0.08F) : (entity.isFiberOptic() ? 0.78F : 1.0F);
             float bb = entity.isArmed() ? 0.08F : (entity.isFiberOptic() ? 1.0F : 0.48F);
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, ObjRenderHelper.emissiveBuffer(buffer),
@@ -77,7 +84,8 @@ public class FpvDroneRenderer extends EntityRenderer<FpvDroneEntity> {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
             poseStack.mulPose(Axis.XP.rotationDegrees(-totalPitch));
             poseStack.mulPose(Axis.ZP.rotationDegrees(-bankRoll));
-            poseStack.scale(-1.0F, -1.0F, 1.0F);
+            ObjRenderHelper.applyAirframeDamageMotion(poseStack, damageFlags, ageInTicks, entity.getId(), false);
+            poseStack.scale(-0.80F, -0.80F, 0.80F);
 
             this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
             this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),

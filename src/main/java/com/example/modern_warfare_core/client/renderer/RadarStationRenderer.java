@@ -37,15 +37,24 @@ public class RadarStationRenderer implements BlockEntityRenderer<RadarStationBlo
         float dishYaw = be.prevDishYaw + dishDiff * partialTick;
 
         long gameTime = be.getLevel() != null ? be.getLevel().getGameTime() : 0L;
+        float ageTicks = (gameTime % 24000L) + partialTick;
         float br, bg, bb;
-        if (!be.isActive()) {
+        if (be.isRadiationDisabled()) {
+            boolean spark = ((gameTime / 5L) % 3L) == 0L;
+            br = spark ? 0.95F : 0.28F; bg = spark ? 0.22F : 0.12F; bb = 0.08F;
+        } else if (!be.isActive()) {
             br = 0.45F; bg = 0.45F; bb = 0.45F;
         } else if (be.getTrackedContacts() > 0) {
             boolean flash = ((gameTime / 2L) % 2L) == 0L;
             br = 1.0F; bg = flash ? 0.25F : 0.05F; bb = 0.05F;
         } else {
-            br = 0.12F; bg = 0.95F; bb = 0.85F;
+            float pulse = 0.78F + 0.22F * Mth.sin(ageTicks * 0.14F);
+            br = 0.12F; bg = 0.95F * pulse; bb = 0.85F * pulse;
         }
+
+        float scanNod = be.isActive()
+                ? Mth.sin(ageTicks * 0.12F) * (be.getTrackedContacts() > 0 ? 3.8F : 1.4F)
+                : 0.0F;
 
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
@@ -55,9 +64,14 @@ public class RadarStationRenderer implements BlockEntityRenderer<RadarStationBlo
             ObjRenderHelper.renderGroup(mesh, "base", poseStack, solid, packedLight, packedOverlay);
 
             poseStack.pushPose();
-            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("radar_dish"), 0.0F, dishYaw, 0.0F);
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("radar_dish"), scanNod, dishYaw, 0.0F);
             ObjRenderHelper.renderGroup(mesh, "radar_dish", poseStack, solid, packedLight, packedOverlay);
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, br, bg, bb);
+            if (be.isActive() && !be.isRadiationDisabled()) {
+                float flareIntensity = be.getTrackedContacts() > 0 ? 0.92F : 0.48F;
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "beacon", poseStack, buffer, packedOverlay,
+                        ageTicks, br, bg, bb, be.getTrackedContacts() > 0 ? 0.85F : 0.55F, flareIntensity);
+            }
             poseStack.popPose();
         } else {
             poseStack.mulPose(Axis.YP.rotationDegrees(180.0F));

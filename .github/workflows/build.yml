@@ -1,11 +1,15 @@
-name: Build Forge Mod (1.20.1)
+name: Build & Release Forge Mod (1.20.1)
 
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -24,13 +28,41 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x ./gradlew
 
+      - name: Read mod version
+        id: version
+        run: |
+          MOD_VER=$(grep '^mod_version=' gradle.properties | cut -d'=' -f2 | tr -d '\r')
+          echo "mod_version=${MOD_VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${MOD_VER}" >> "$GITHUB_OUTPUT"
+
       - name: Build with Gradle
         run: ./gradlew build --no-daemon
 
-      - name: Upload built JAR
+      - name: Upload built JAR artifact
         uses: actions/upload-artifact@v4
         with:
-          name: modern-warfare-core-jar
+          name: modern-warfare-core-${{ steps.version.outputs.mod_version }}
           path: |
             build/libs/*.jar
             !build/libs/*-sources.jar
+
+      - name: Publish GitHub Release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.version.outputs.tag }}"
+          JAR_FILE=$(ls build/libs/*.jar | grep -v -- '-sources\.jar$' | head -n 1)
+          if [ -z "$JAR_FILE" ]; then
+            echo "No built JAR found"
+            exit 1
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$JAR_FILE" --clobber
+          else
+            gh release create "$TAG" "$JAR_FILE" \
+              --title "Modern Warfare Core ${TAG}" \
+              --notes "Automated Forge 1.20.1 build (${TAG}). Drop the JAR into your .minecraft/mods folder." \
+              --latest
+          fi
+

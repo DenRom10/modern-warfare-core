@@ -1,0 +1,35 @@
+{
+  "parent": "modern_warfare_core:root",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:fpv_drone"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.first_uav.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.first_uav.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_uav": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:fpv_drone",
+              "modern_warfare_core:fiber_fpv_drone",
+              "modern_warfare_core:recon_drone",
+              "modern_warfare_core:shahed_drone"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

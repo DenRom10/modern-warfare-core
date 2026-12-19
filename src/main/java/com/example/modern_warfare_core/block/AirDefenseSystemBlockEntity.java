@@ -1,14 +1,21 @@
 package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
-import com.example.modern_warfare_core.entity.BallisticMissileEntity;
+import com.example.modern_warfare_core.entity.ChaffCountermeasureEntity;
+import com.example.modern_warfare_core.entity.CruiseMissileEntity;
 import com.example.modern_warfare_core.entity.FlakTracerEntity;
-import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
+import com.example.modern_warfare_core.entity.HarmMissileEntity;
+import com.example.modern_warfare_core.entity.HaropDroneEntity;
 import com.example.modern_warfare_core.entity.InterceptorProjectileEntity;
+import com.example.modern_warfare_core.entity.ReconDroneEntity;
+import com.example.modern_warfare_core.entity.RelayDroneEntity;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.CombatStatsManager;
+import com.example.modern_warfare_core.world.IadsFireControlManager;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -21,11 +28,16 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.monster.Phantom;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Comparator;
@@ -35,10 +47,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * BlockEntity powering the 4 real-world air defense systems:
+ * BlockEntity powering the 4 real-world layered air defense systems (v8.0.0):
  * MIM-104 Patriot PAC-3, IRIS-T SLM (VLS), C-RAM Phalanx CIWS, and NASAMS-3.
- * Extends AirDefenseTurretBlockEntity for full native compatibility with Command Center,
- * SEAD missiles (HARM / Harop), thermal FLIR rendering, and interceptor kill attribution.
+ * Features networked IADS track publishing, salvo deconfliction, 2nd-order gun lead solving,
+ * server-side azimuth/elevation slew & VLS deployment gating, SEAD disruption, and smooth mechanical inertia.
  */
 public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
     public static final double PHALANX_MUZZLE_SPEED = 3.65D;
@@ -49,6 +61,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
     private int shotCounter = 0;
     private int lastClientShotCounter = 0;
     private int lastFiredCell = 0;
+    private float serverDeployProgress;
 
     // Smoothly interpolated client-only animation states
     public float deployProgress = 1.0F;
@@ -62,16 +75,22 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
     public float barrelSpinVel = 0.0F;
     public float eoRadarAngle = 0.0F;
     public float prevEoRadarAngle = 0.0F;
+    public float eoSpinVel = 0.0F;
     public int muzzleFlashTicks = 0;
 
     public AirDefenseSystemBlockEntity(AirDefenseSystemType systemType, BlockPos pos, BlockState state) {
         super(systemType.getBlockEntityType(), pos, state);
         this.systemType = systemType;
         this.targetPitch = systemType.idlePitchDeg;
+        this.serverSlewPitch = systemType.idlePitchDeg;
         this.clientPitch = systemType.idlePitchDeg;
         this.prevClientPitch = systemType.idlePitchDeg;
         this.deployProgress = systemType.isVerticalLaunch() ? 0.15F : 1.0F;
         this.prevDeployProgress = this.deployProgress;
+        this.serverDeployProgress = this.deployProgress;
+        if (systemType == AirDefenseSystemType.PATRIOT || systemType == AirDefenseSystemType.IRIS_T) {
+            this.mode = TurretMode.STRATEGIC_SAM;
+        }
     }
 
     public AirDefenseSystemType getSystemType() {
@@ -107,12 +126,14 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
         ensureAmmoInitialized();
         this.fireCooldown = 0;
         this.burstLeft = 0;
+        this.disableTicks = 0;
         if (systemType.isGunCiws) {
             this.ammoInPod = Math.min(systemType.maxAmmo, this.ammoInPod + 48);
         } else {
             this.ammoInPod = Math.min(systemType.maxAmmo, this.ammoInPod + 2);
         }
         this.setChanged();
+        notifyComparator();
         syncToClients();
     }
 
@@ -128,6 +149,11 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
 
     public void handleSystemInteract(Player player, InteractionHand hand) {
         ensureAmmoInitialized();
+        if (isRadiationDisabled()) {
+            player.displayClientMessage(Component.translatable("message.modern_warfare_core.sead_suppressed",
+                    Math.max(1, (this.disableTicks + 19) / 20)).withStyle(ChatFormatting.RED), true);
+            return;
+        }
         ItemStack held = player.getItemInHand(hand);
         if (systemType.isGunCiws && held.is(ModernWarfareCore.FLAK_AMMO_BOX_ITEM.get())) {
             if (this.ammoInPod < systemType.maxAmmo) {
@@ -140,6 +166,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                             SoundSource.BLOCKS, 0.7F, 1.55F);
                 }
                 this.setChanged();
+                notifyComparator();
                 syncToClients();
                 player.displayClientMessage(Component.translatable("message.modern_warfare_core.flak_reloaded",
                         this.ammoInPod, systemType.maxAmmo).withStyle(ChatFormatting.GREEN), true);
@@ -174,13 +201,12 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             be.muzzleFlashTicks--;
         }
 
-        // Smooth exponential recoil recovery
         float decay = be.systemType.isGunCiws ? 0.36F : 0.14F;
         be.recoil = Math.max(0.0F, be.recoil - decay);
 
         boolean active = be.isActive();
 
-        // Hydraulic erection / deployment animation (IRIS-T VLS raises from horizontal to 90° vertical!)
+        // Hydraulic erection / deployment animation (IRIS-T VLS raises from horizontal to 90° vertical)
         float targetDeploy = active ? 1.0F : 0.0F;
         float deploySpeed = be.systemType.isVerticalLaunch() ? 0.045F : 0.075F;
         if (be.deployProgress < targetDeploy) {
@@ -189,21 +215,27 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             be.deployProgress = Math.max(targetDeploy, be.deployProgress - deploySpeed);
         }
 
-        // Blast hatches / canister doors open smoothly when tracking a target or right after firing
+        // Blast hatches / canister doors open smoothly when tracking or right after firing
         float targetHatch = (active && be.deployProgress > 0.85F && (be.hasActiveTarget || be.muzzleFlashTicks > 0)) ? 1.0F : 0.0F;
         be.hatchOpen = Mth.lerp(targetHatch > be.hatchOpen ? 0.28F : 0.11F, be.hatchOpen, targetHatch);
         if (Math.abs(be.hatchOpen - targetHatch) < 0.01F) be.hatchOpen = targetHatch;
 
-        // Auxiliary radar / EO mast spin
-        if (active) {
-            float radarRate = switch (be.systemType) {
-                case PATRIOT -> 5.2F;
-                case IRIS_T -> 6.8F;
-                case PHALANX -> 11.0F;
-                case NASAMS -> 8.4F;
-            };
-            be.radarAngle = (be.radarAngle + radarRate) % 360.0F;
-            be.eoRadarAngle = (be.eoRadarAngle + (be.hasActiveTarget ? 0.0F : 4.2F)) % 360.0F;
+        // Smooth auxiliary radar / EO mast spin inertia (ramps up & coasts down naturally!)
+        float targetRadarRate = active ? switch (be.systemType) {
+            case PATRIOT -> 5.2F;
+            case IRIS_T -> 6.8F;
+            case PHALANX -> 11.0F;
+            case NASAMS -> 8.4F;
+        } : 0.0F;
+        be.radarSpinVel = Mth.lerp(active ? 0.12F : 0.05F, be.radarSpinVel, targetRadarRate);
+        if (be.radarSpinVel > 0.02F) {
+            be.radarAngle = (be.radarAngle + be.radarSpinVel) % 360.0F;
+        }
+
+        float targetEoRate = (active && !be.hasActiveTarget) ? 4.2F : 0.0F;
+        be.eoSpinVel = Mth.lerp(0.14F, be.eoSpinVel, targetEoRate);
+        if (be.eoSpinVel > 0.02F) {
+            be.eoRadarAngle = (be.eoRadarAngle + be.eoSpinVel) % 360.0F;
         }
 
         // Phalanx M61A1 Vulcan 6-barrel Gatling spin-up & coast-down rotational inertia
@@ -236,13 +268,65 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             be.clientYaw = Mth.wrapDegrees(be.clientYaw + idleSweep);
             be.clientPitch = Mth.lerp(0.06F, be.clientPitch, be.systemType.idlePitchDeg);
         }
+
+        if (be.isRadiationDisabled() && level.getGameTime() % 10L == 0L) {
+            level.addParticle(ParticleTypes.SMOKE, pos.getX() + 0.5D, pos.getY() + 1.25D, pos.getZ() + 0.5D, 0.0D, 0.03D, 0.0D);
+        }
     }
 
     public static void serverSystemTick(Level level, BlockPos pos, BlockState state, AirDefenseSystemBlockEntity be) {
         be.ensureAmmoInitialized();
         if (be.fireCooldown > 0) be.fireCooldown--;
+        if (be.disableTicks > 0) {
+            be.disableTicks--;
+            if (be.disableTicks == 0) {
+                be.setChanged();
+                be.syncToClients();
+            }
+        }
+        if (be.emconCooldownTicks > 0) {
+            be.emconCooldownTicks--;
+            if (be.emconCooldownTicks == 0) {
+                be.setChanged();
+                be.syncToClients();
+            }
+        }
 
         long now = level.getGameTime();
+        if (!be.systemType.isGunCiws && be.autoEmcon && be.mode != TurretMode.STANDBY && !be.manualEmcon
+                && !be.isRadiationDisabled() && !level.hasNeighborSignal(pos)
+                && now % 4L == 0L && level instanceof ServerLevel sl) {
+            AABB seadBox = new AABB(pos).inflate(220.0D);
+            List<Entity> inboundSead = sl.getEntitiesOfClass(Entity.class, seadBox, e -> {
+                if (!e.isAlive() || (!(e instanceof HarmMissileEntity) && !(e instanceof HaropDroneEntity))) {
+                    return false;
+                }
+                UUID eOwner = TargetClassifier.getOwnerUUID(e);
+                return eOwner == null || !TargetClassifier.isOwnerFriendly(sl, be.ownerUUID, eOwner);
+            });
+            if (!inboundSead.isEmpty()) {
+                if (be.emconCooldownTicks <= 0) {
+                    be.emconCooldownTicks = 100;
+                    be.hasActiveTarget = false;
+                    ChaffCountermeasureEntity.deployBurst(sl, Vec3.atCenterOf(pos).add(0.0D, 1.8D, 0.0D), 4);
+                    CombatStatsManager.recordEmconActivation(sl, be.systemType.ammoLabel);
+                    be.setChanged();
+                    be.notifyComparator();
+                    be.syncToClients();
+                } else {
+                    be.emconCooldownTicks = Math.max(be.emconCooldownTicks, 35);
+                }
+            }
+        }
+
+        boolean active = be.isActive();
+        float targetDep = active ? 1.0F : 0.0F;
+        float depRate = be.systemType.isVerticalLaunch() ? 0.045F : 0.075F;
+        if (be.serverDeployProgress < targetDep) {
+            be.serverDeployProgress = Math.min(targetDep, be.serverDeployProgress + depRate);
+        } else if (be.serverDeployProgress > targetDep) {
+            be.serverDeployProgress = Math.max(targetDep, be.serverDeployProgress - depRate);
+        }
         Iterator<Map.Entry<UUID, Long>> it = be.engagedTargets.entrySet().iterator();
         while (it.hasNext()) {
             if (it.next().getValue() <= now) {
@@ -250,7 +334,6 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             }
         }
 
-        // Automatic pod / drum regeneration
         int maxAmmo = be.systemType.maxAmmo;
         if (be.ammoInPod < maxAmmo) {
             be.reloadTimer++;
@@ -261,6 +344,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                 be.reloadTimer = 0;
                 be.ammoInPod++;
                 be.setChanged();
+                be.notifyComparator();
                 if (!be.systemType.isGunCiws || be.ammoInPod % 10 == 0 || be.ammoInPod == maxAmmo) {
                     be.syncToClients();
                 }
@@ -269,7 +353,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             be.reloadTimer = 0;
         }
 
-        if (!be.isActive()) {
+        if (!active) {
             if (be.hasActiveTarget) {
                 be.hasActiveTarget = false;
                 be.burstLeft = 0;
@@ -279,13 +363,26 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
         }
 
         boolean radarBoosted = RadarStationBlockEntity.hasActiveFriendlyRadar(level, pos, be.ownerUUID);
-        double effectiveRadius = radarBoosted
-                ? be.systemType.baseScanRadius * RadarStationBlockEntity.RANGE_MULTIPLIER
-                : be.systemType.baseScanRadius;
+        boolean airCueBoosted = !be.systemType.isGunCiws && !radarBoosted
+                && hasAirborneCueingDrone(level, pos, be.ownerUUID, 180.0D);
+        double effectiveRadius;
+        if (be.systemType.isGunCiws) {
+            effectiveRadius = radarBoosted
+                    ? be.systemType.baseScanRadius * RadarStationBlockEntity.RANGE_MULTIPLIER
+                    : be.systemType.baseScanRadius;
+        } else if (radarBoosted) {
+            effectiveRadius = be.systemType.baseScanRadius * RadarStationBlockEntity.RANGE_MULTIPLIER;
+        } else if (airCueBoosted) {
+            effectiveRadius = be.systemType.baseScanRadius;
+        } else {
+            // Unassisted strategic SAM launcher falls back to degraded autonomous optical/fire-control range
+            effectiveRadius = be.systemType.baseScanRadius * 0.65D;
+        }
+
         Vec3 eye = new Vec3(pos.getX() + 0.5D, pos.getY() + (be.systemType.isVerticalLaunch() ? 1.55D : 1.15D), pos.getZ() + 0.5D);
         AABB searchBox = new AABB(pos).inflate(effectiveRadius);
         List<Entity> candidates = level.getEntitiesOfClass(Entity.class, searchBox,
-                e -> be.isValidTarget(level, eye, e));
+                e -> be.isValidSystemTarget(level, eye, e, radarBoosted, effectiveRadius));
 
         if (candidates.isEmpty()) {
             if (be.hasActiveTarget) {
@@ -296,7 +393,11 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             return;
         }
 
-        Entity target = be.selectPriorityTarget(candidates, eye);
+        for (Entity e : candidates) {
+            IadsFireControlManager.publishTrack(level, e, be.ownerUUID);
+        }
+
+        Entity target = be.selectPriorityTarget(level, candidates, eye, now);
         if (target == null) return;
 
         if (be.systemType.isGunCiws) {
@@ -306,35 +407,101 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
         }
     }
 
-    private Entity selectPriorityTarget(List<Entity> candidates, Vec3 eye) {
+    private static boolean hasAirborneCueingDrone(Level level, BlockPos pos, UUID ownerUUID, double radius) {
+        AABB box = new AABB(pos).inflate(radius);
+        Vec3 center = Vec3.atCenterOf(pos);
+        double rSqr = radius * radius;
+        for (ReconDroneEntity recon : level.getEntitiesOfClass(ReconDroneEntity.class, box, Entity::isAlive)) {
+            if (recon.position().distanceToSqr(center) <= rSqr
+                    && (ownerUUID == null || TargetClassifier.isOwnerFriendly(level, ownerUUID, recon.getSyncedOwnerUUID()))) {
+                return true;
+            }
+        }
+        for (RelayDroneEntity relay : level.getEntitiesOfClass(RelayDroneEntity.class, box, Entity::isAlive)) {
+            if (relay.position().distanceToSqr(center) <= rSqr
+                    && (ownerUUID == null || TargetClassifier.isOwnerFriendly(level, ownerUUID, relay.getOwnerUUID()))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isValidSystemTarget(Level level, Vec3 eye, Entity entity, boolean radarBoosted, double effectiveRadius) {
+        if (!entity.isAlive() || BallisticHitEngine.isCrashingEntity(entity)) return false;
+
+        boolean validType = false;
+        if (TargetClassifier.isAirThreat(entity)) {
+            if (this.mode == TurretMode.ALL_AIR) {
+                validType = true;
+            } else if (this.mode == TurretMode.STRATEGIC_SAM) {
+                TargetClassifier.ThreatTier tier = TargetClassifier.getThreatTier(entity);
+                boolean strategic = tier == TargetClassifier.ThreatTier.HYPERSONIC_ABM
+                        || tier == TargetClassifier.ThreatTier.BALLISTIC_ABM
+                        || tier == TargetClassifier.ThreatTier.CRUISE_SEAD;
+                if (strategic) {
+                    UUID targetOwner = TargetClassifier.getOwnerUUID(entity);
+                    validType = !TargetClassifier.isOwnerFriendly(level, this.ownerUUID, targetOwner);
+                }
+            } else {
+                UUID targetOwner = TargetClassifier.getOwnerUUID(entity);
+                validType = !TargetClassifier.isOwnerFriendly(level, this.ownerUUID, targetOwner);
+            }
+        } else if (this.mode == TurretMode.TOTAL_DEFENSE) {
+            if (entity instanceof Phantom || entity instanceof Ghast || entity instanceof Blaze) {
+                validType = true;
+            }
+        }
+        if (!validType) return false;
+
+        // Low-altitude terrain-masked sea-skimmers cut unassisted SAM detection radius to 55%
+        if (entity instanceof CruiseMissileEntity cruise && cruise.isTerrainMasked() && !radarBoosted) {
+            double maskedRange = effectiveRadius * 0.55D;
+            if (eye.distanceToSqr(entity.position()) > maskedRange * maskedRange) {
+                return false;
+            }
+        }
+
+        Vec3 targetCenter = entity.position().add(0.0D, entity.getBbHeight() * 0.5D, 0.0D);
+        HitResult hit = level.clip(new ClipContext(eye, targetCenter, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, entity));
+        if (hit.getType() == HitResult.Type.MISS || hit.getLocation().distanceToSqr(targetCenter) < 6.0D) {
+            return true;
+        }
+        // CEC / Link-16 over-the-horizon engagement when backed by active radar fire-control track
+        return !this.systemType.isGunCiws && radarBoosted && IadsFireControlManager.getTrack(level, entity.getUUID()) != null;
+    }
+
+    private Entity selectPriorityTarget(Level level, List<Entity> candidates, Vec3 eye, long now) {
         if (systemType == AirDefenseSystemType.PATRIOT) {
-            // Strategic ABM priority: hypersonic & ballistic first, then cruise missiles, then drones
             return candidates.stream()
                     .min(Comparator
-                            .<Entity>comparingInt(e -> this.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
-                            .thenComparingInt(e -> (e instanceof HypersonicMissileEntity) ? 0
-                                    : (e instanceof BallisticMissileEntity ? 1
-                                    : (TargetClassifier.isMissile(e) ? 2
-                                    : (TargetClassifier.getContactType(e) == TargetClassifier.ContactType.DRONE ? 3 : 4))))
-                            .thenComparingDouble(e -> e.distanceToSqr(eye)))
+                            .<Entity>comparingInt(e -> IadsFireControlManager.isSaturated(level, e, now) ? 1 : 0)
+                            .thenComparingInt(e -> this.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
+                            .thenComparingInt(TargetClassifier::getThreatPriority)
+                            .thenComparingDouble(e -> -IadsFireControlManager.computeThreatScore(e, eye, now)))
                     .orElse(null);
         }
         if (systemType == AirDefenseSystemType.PHALANX) {
-            // Point-defense CIWS priority: closest cheap drones & incoming close missiles first
             return candidates.stream()
                     .min(Comparator
-                            .<Entity>comparingInt(e -> TargetClassifier.isCheapDroneThreat(e) ? 0
+                            .<Entity>comparingInt(e -> IadsFireControlManager.isSaturated(level, e, now) ? 1 : 0)
+                            .thenComparingInt(e -> TargetClassifier.isArtilleryOrCramTarget(e) ? 0
                                     : (TargetClassifier.isAirThreat(e) ? 1 : 2))
-                            .thenComparingDouble(e -> e.distanceToSqr(eye)))
+                            .thenComparingDouble(e -> -IadsFireControlManager.computeThreatScore(e, eye, now)))
                     .orElse(null);
         }
-        // IRIS-T SLM & NASAMS-3: agile missiles/glide bombs first, then drones
+        // IRIS-T SLM & NASAMS-3: agile cruise/SEAD/glide missiles first, then drones, then ABM
         return candidates.stream()
                 .min(Comparator
-                        .<Entity>comparingInt(e -> this.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
-                        .thenComparingInt(e -> TargetClassifier.isMissile(e) ? 0
-                                : (TargetClassifier.getContactType(e) == TargetClassifier.ContactType.DRONE ? 1 : 2))
-                        .thenComparingDouble(e -> e.distanceToSqr(eye)))
+                        .<Entity>comparingInt(e -> IadsFireControlManager.isSaturated(level, e, now) ? 1 : 0)
+                        .thenComparingInt(e -> this.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
+                        .thenComparingInt(e -> switch (TargetClassifier.getThreatTier(e)) {
+                            case CRUISE_SEAD -> 0;
+                            case DRONE_MUNITION -> 1;
+                            case HYPERSONIC_ABM, BALLISTIC_ABM -> 2;
+                            case ARTILLERY_CRAM -> 3;
+                            case MOB -> 4;
+                        })
+                        .thenComparingDouble(e -> -IadsFireControlManager.computeThreatScore(e, eye, now)))
                 .orElse(null);
     }
 
@@ -349,10 +516,15 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             float rawPitch = (float) (Mth.atan2(-dir.y, horiz) * (180.0D / Math.PI));
             this.targetPitch = Mth.clamp(rawPitch, systemType.minPitchDeg, systemType.maxPitchDeg);
         }
+        float pitchLerp = (systemType == AirDefenseSystemType.PATRIOT) ? 0.16F : 0.24F;
+        stepServerSlew(systemType.slewDegPerTick, pitchLerp);
         this.hasActiveTarget = true;
 
+        boolean readyToFire = systemType.isVerticalLaunch()
+                ? this.serverDeployProgress >= 0.85F
+                : IadsFireControlManager.isAlignedForLaunch(this.serverSlewYaw, this.targetYaw, this.serverSlewPitch, this.targetPitch, 16.0F, 16.0F);
         boolean alreadyTracked = this.engagedTargets.containsKey(target.getUUID());
-        if (!alreadyTracked && this.fireCooldown <= 0 && this.ammoInPod > 0) {
+        if (readyToFire && !alreadyTracked && this.fireCooldown <= 0 && this.ammoInPod > 0) {
             int baseCd = systemType.fireCooldownTicks;
             this.fireCooldown = radarBoosted ? Math.max(4, (int) Math.round(baseCd * 0.78D)) : baseCd;
             this.ammoInPod--;
@@ -360,6 +532,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             this.shotCounter++;
             long lockHold = (systemType == AirDefenseSystemType.PATRIOT) ? 28L : 22L;
             this.engagedTargets.put(target.getUUID(), now + lockHold);
+            IadsFireControlManager.claimTarget(level, target.getUUID(), pos, now + lockHold + 10L);
 
             Vec3 launchDir = systemType.isVerticalLaunch()
                     ? new Vec3(0.0D, 1.0D, 0.0D)
@@ -373,6 +546,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
             InterceptorProjectileEntity interceptor = new InterceptorProjectileEntity(
                     level, spawnPos.x, spawnPos.y, spawnPos.z, target, pos);
             interceptor.setOwnerInfo(this.ownerUUID, this.mode == TurretMode.ALL_AIR);
+            interceptor.setKineticHitToKill(systemType == AirDefenseSystemType.PATRIOT);
             interceptor.configureProfile(
                     systemType.speedMultiplier,
                     systemType.accelGMultiplier,
@@ -390,13 +564,20 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                 CombatStatsManager.recordLaunch(sl, systemType.ammoLabel);
             }
 
-            if (systemType == AirDefenseSystemType.PATRIOT) {
-                level.playSound(null, pos, ModSounds.HEAVY_MISSILE_LAUNCH.get(), SoundSource.BLOCKS, 1.55F, 1.12F);
-            } else {
-                level.playSound(null, pos, ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.45F,
-                        systemType.isVerticalLaunch() ? 1.12F : 1.0F);
+            if (level instanceof ServerLevel sl) {
+                if (systemType == AirDefenseSystemType.PATRIOT) {
+                    CombatVfx.playLongRangeSound(sl, spawnPos.x, spawnPos.y, spawnPos.z,
+                            ModSounds.HEAVY_MISSILE_LAUNCH.get(), SoundSource.BLOCKS, 1.55F, 1.05F, 380.0D);
+                    CombatVfx.playLongRangeSound(sl, spawnPos.x, spawnPos.y, spawnPos.z,
+                            ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.50F, 0.92F, 380.0D);
+                } else {
+                    CombatVfx.playLongRangeSound(sl, spawnPos.x, spawnPos.y, spawnPos.z,
+                            ModSounds.SAM_LAUNCH.get(), SoundSource.BLOCKS, 1.55F,
+                            systemType.isVerticalLaunch() ? 1.08F : 1.0F, 340.0D);
+                }
             }
             this.setChanged();
+            notifyComparator();
             syncToClients();
         } else if (now % 3L == 0L) {
             syncToClients();
@@ -405,29 +586,35 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
 
     private void tickPhalanxGun(Level level, BlockPos pos, Vec3 eye, Entity target, boolean radarBoosted, long now) {
         Vec3 tPos = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
-        double dist = tPos.distanceTo(eye);
-        double tFlight = dist / PHALANX_MUZZLE_SPEED;
-        Vec3 leadPos = tPos.add(target.getDeltaMovement().scale(tFlight * 0.94D))
-                .add(0.0D, 0.007D * tFlight * tFlight, 0.0D);
+        IadsFireControlManager.TrackInfo track = IadsFireControlManager.getTrack(level, target.getUUID());
+        Vec3 tVel = track != null ? track.vel : target.getDeltaMovement();
+        Vec3 tAccel = track != null ? track.accel : Vec3.ZERO;
+
+        Vec3 leadPos = AeroFlightSolver.solveInterceptLead(eye, tPos, tVel, tAccel, PHALANX_MUZZLE_SPEED, 0.016D);
+        double tFlight = Math.max(2.0D, leadPos.distanceTo(eye) / PHALANX_MUZZLE_SPEED);
 
         Vec3 aimVec = leadPos.subtract(eye);
         double horiz = Math.hypot(aimVec.x, aimVec.z);
         this.targetYaw = (float) (Mth.atan2(-aimVec.x, aimVec.z) * (180.0D / Math.PI));
         this.targetPitch = Mth.clamp((float) (Mth.atan2(-aimVec.y, horiz) * (180.0D / Math.PI)),
                 systemType.minPitchDeg, systemType.maxPitchDeg);
+        stepServerSlew(systemType.slewDegPerTick, 0.42F);
         this.hasActiveTarget = true;
 
-        // Ultra-fast 6-round 20mm M61A1 Vulcan Gatling bursts
-        if (this.fireCooldown <= 0 && this.ammoInPod > 0) {
+        boolean aligned = IadsFireControlManager.isAlignedForLaunch(
+                this.serverSlewYaw, this.targetYaw, this.serverSlewPitch, this.targetPitch, 13.0F, 13.0F);
+
+        if (aligned && this.fireCooldown <= 0 && this.ammoInPod > 0) {
             if (this.burstLeft <= 0) {
                 this.burstLeft = 6;
             }
             this.ammoInPod--;
             this.burstLeft--;
             this.fireCooldown = this.burstLeft > 0 ? 2 : (radarBoosted ? 6 : 9);
+            IadsFireControlManager.claimTarget(level, target.getUUID(), pos, now + 14L);
 
             Vec3 dir = aimVec.lengthSqr() > 1.0E-5D ? aimVec.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
-            double spread = 0.022D;
+            double spread = 0.018D;
             Vec3 shotDir = dir.add(
                     (level.random.nextDouble() - 0.5D) * spread,
                     (level.random.nextDouble() - 0.5D) * spread,
@@ -439,16 +626,18 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                     level, muzzle, shotDir.scale(PHALANX_MUZZLE_SPEED), pos, this.ownerUUID,
                     this.mode == TurretMode.ALL_AIR,
                     Math.max(3, (int) Math.round(tFlight) + 1));
+            tracer.setTracerStyle(FlakTracerEntity.STYLE_PHALANX_RED);
             level.addFreshEntity(tracer);
 
             if (level instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 2, 0.04D, 0.04D, 0.04D, 0.03D);
-                sl.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z, 1, 0.04D, 0.04D, 0.04D, 0.02D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 3, 0.05D, 0.05D, 0.05D, 0.04D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, muzzle.x, muzzle.y, muzzle.z, 2, 0.06D, 0.06D, 0.06D, 0.03D);
+                CombatVfx.playLongRangeSound(sl, muzzle.x, muzzle.y, muzzle.z, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
+                        1.25F, 1.46F + (level.random.nextFloat() - 0.5F) * 0.14F, 260.0D);
             }
-            level.playSound(null, pos, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
-                    1.25F, 1.46F + (level.random.nextFloat() - 0.5F) * 0.14F);
             this.shotCounter++;
             this.setChanged();
+            notifyComparator();
             syncToClients();
         } else if (now % 3L == 0L) {
             syncToClients();
@@ -460,6 +649,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
         super.saveAdditional(tag);
         tag.putInt("ShotCounter", this.shotCounter);
         tag.putInt("LastFiredCell", this.lastFiredCell);
+        tag.putFloat("ServerDeploy", this.serverDeployProgress);
     }
 
     @Override
@@ -467,6 +657,9 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
         super.load(tag);
         if (tag.contains("LastFiredCell")) {
             this.lastFiredCell = tag.getInt("LastFiredCell");
+        }
+        if (tag.contains("ServerDeploy")) {
+            this.serverDeployProgress = Mth.clamp(tag.getFloat("ServerDeploy"), 0.0F, 1.0F);
         }
         if (tag.contains("ShotCounter")) {
             int synced = tag.getInt("ShotCounter");

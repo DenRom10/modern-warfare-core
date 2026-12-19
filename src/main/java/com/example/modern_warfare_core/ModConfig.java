@@ -45,6 +45,10 @@ public class ModConfig {
         public final ForgeConfigSpec.BooleanValue radarAlarmEnabled;
         public final ForgeConfigSpec.BooleanValue lowPowerMode;
         public final ForgeConfigSpec.IntValue radarRefreshTicks;
+        public final ForgeConfigSpec.BooleanValue autoRaidsEnabled;
+        public final ForgeConfigSpec.IntValue autoRaidIntervalMinutes;
+        public final ForgeConfigSpec.IntValue autoRaidGraceMinutes;
+        public final ForgeConfigSpec.BooleanValue enemyOutpostsEnabled;
 
         Common(ForgeConfigSpec.Builder builder) {
             builder.push("fpv");
@@ -83,7 +87,7 @@ public class ModConfig {
 
             builder.push("performance");
             lowPowerMode = builder.comment("Reduces HUD/radar refresh frequency and particle counts on weak PCs.")
-                    .define("lowPowerMode", true);
+                    .define("lowPowerMode", false);
             radarRefreshTicks = builder.comment("Tactical radar contact refresh interval in ticks.")
                     .defineInRange("radarRefreshTicks", 10, 5, 100);
             radarAlarmEnabled = builder.comment("Plays an air-raid siren cue when a new hostile missile or Shahed enters radar range.")
@@ -116,6 +120,17 @@ public class ModConfig {
                     .define("enableGroundEffect", true);
             enableSonicBoomEffects = builder.comment("Spawns Mach-cone shock rings and acoustic thunder booms for supersonic/hypersonic weapons.")
                     .define("enableSonicBoomEffects", true);
+            builder.pop();
+
+            builder.push("raids");
+            autoRaidsEnabled = builder.comment("Enables periodic autonomous enemy air raids in Survival/singleplayer worlds.")
+                    .define("autoRaidsEnabled", true);
+            autoRaidIntervalMinutes = builder.comment("Average interval between automatic air raids in minutes.")
+                    .defineInRange("autoRaidIntervalMinutes", 18, 3, 120);
+            autoRaidGraceMinutes = builder.comment("Initial grace period before the first automatic air raid in minutes.")
+                    .defineInRange("autoRaidGraceMinutes", 10, 1, 120);
+            enemyOutpostsEnabled = builder.comment("Allows procedural hostile radar/SAM outposts to spawn during exploration.")
+                    .define("enemyOutpostsEnabled", true);
             builder.pop();
         }
     }

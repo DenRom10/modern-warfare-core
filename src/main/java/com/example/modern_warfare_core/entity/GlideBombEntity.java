@@ -2,11 +2,14 @@ package com.example.modern_warfare_core.entity;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.WarheadEffects;
 import com.example.modern_warfare_core.item.WarheadType;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.sound.ModSounds;
 import com.example.modern_warfare_core.world.ElectronicWarfareManager;
+import com.example.modern_warfare_core.world.LaserDesignationManager;
 import com.example.modern_warfare_core.world.MissileChunkLoader;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -22,7 +25,6 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.Projectile;
-import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
@@ -47,6 +49,8 @@ public class GlideBombEntity extends Projectile {
             SynchedEntityData.defineId(GlideBombEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Boolean> DATA_RELEASED =
             SynchedEntityData.defineId(GlideBombEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
+            SynchedEntityData.defineId(GlideBombEntity.class, EntityDataSerializers.INT);
 
     @Nullable
     private Vec3 targetPos;
@@ -54,6 +58,7 @@ public class GlideBombEntity extends Projectile {
     private int releaseDelayTicks = 0;
     private float health = 14.0F;
     private WarheadType warheadType = WarheadType.HIGH_EXPLOSIVE;
+    private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
 
     private int lerpSteps;
@@ -74,7 +79,7 @@ public class GlideBombEntity extends Projectile {
         this.targetPos = targetPos;
         this.setPos(spawnPos.x, spawnPos.y, spawnPos.z);
         this.setDeltaMovement(initialVel.lengthSqr() > 1.0E-4D ? initialVel : new Vec3(0.0D, -0.35D, 0.0D));
-        updateRotation();
+        AeroFlightSolver.updateAeroRotationImmediate(this, this.getDeltaMovement());
     }
 
     public void setSyncedOwnerUUID(@Nullable UUID ownerId) {
@@ -102,10 +107,23 @@ public class GlideBombEntity extends Projectile {
         return this.entityData.get(DATA_RELEASED);
     }
 
+    public int getDamageFlags() {
+        return this.entityData.get(DATA_DAMAGE_FLAGS);
+    }
+
+    public void addDamageFlag(int flag) {
+        this.entityData.set(DATA_DAMAGE_FLAGS, getDamageFlags() | flag);
+    }
+
+    public boolean hasDamageFlag(int flag) {
+        return (getDamageFlags() & flag) != 0;
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
         this.entityData.define(DATA_RELEASED, true);
+        this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
     }
 
     @Override
@@ -125,15 +143,23 @@ public class GlideBombEntity extends Projectile {
             return false;
         }
         this.health -= amount;
-        this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                ModSounds.BULLET_IMPACT_METAL.get(), SoundSource.NEUTRAL, 0.70F, 1.35F);
-        if (this.health <= 0.0F) {
-            if (this.level() instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.EXPLOSION, this.getX(), this.getY(), this.getZ(), 2, 0.4D, 0.4D, 0.4D, 0.0D);
-                sl.sendParticles(ParticleTypes.SMOKE, this.getX(), this.getY(), this.getZ(), 14, 0.4D, 0.4D, 0.4D, 0.06D);
+        Vec3 impactPos = BallisticHitEngine.resolveImpactPoint(this, source);
+        BallisticHitEngine.HitEvaluation eval = BallisticHitEngine.evaluateHit(this, source, amount, impactPos, this.getDeltaMovement());
+        addDamageFlag(eval.newFlags());
+
+        if (eval.immediateAirburst() || this.health <= 0.0F) {
+            BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            if (eval.immediateAirburst()) {
+                explode();
+            } else {
+                if (this.level() instanceof ServerLevel sl) {
+                    CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ());
+                }
+                this.discard();
             }
-            this.discard();
+            return true;
         }
+        BallisticHitEngine.notifyAttacker(source, eval, this, false);
         return true;
     }
 
@@ -164,7 +190,7 @@ public class GlideBombEntity extends Projectile {
                 Vec3 m = this.getDeltaMovement();
                 this.setPos(this.getX() + m.x, this.getY() + m.y, this.getZ() + m.z);
             }
-            updateRotation();
+            AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
             spawnClientEffects();
             return;
         }
@@ -187,10 +213,9 @@ public class GlideBombEntity extends Projectile {
             this.entityData.set(DATA_RELEASED, true);
         }
 
-        // Aerodynamic rushing whistle on terminal descent
-        if (this.tickCount % 18 == 0 && this.getDeltaMovement().y < -0.55D) {
-            this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
-                    ModSounds.SHELL_WHISTLE.get(), SoundSource.HOSTILE, 1.15F, 0.88F);
+        if (this.tickCount % 28 == 0 && this.getDeltaMovement().y < -0.55D && this.level() instanceof ServerLevel sl) {
+            CombatVfx.playLongRangeFlybySound(sl, this.getX(), this.getY(), this.getZ(), this.getDeltaMovement(),
+                    ModSounds.SHELL_WHISTLE.get(), SoundSource.HOSTILE, 1.20F, 0.90F, 260.0D);
         }
 
         if (this.targetPos != null) {
@@ -199,7 +224,6 @@ public class GlideBombEntity extends Projectile {
             double dz = this.targetPos.z - current.z;
             double horizDist = Math.sqrt(dx * dx + dz * dz);
 
-            // INS-assisted guidance: 75% immune to GPS jamming
             if (!this.gpsDriftApplied && horizDist < 70.0D && this.level() instanceof ServerLevel sl) {
                 Vec3 drifted = ElectronicWarfareManager.applyGpsJamming(sl, this.targetPos, getSyncedOwnerUUID());
                 this.targetPos = this.targetPos.lerp(drifted, 0.25D);
@@ -207,6 +231,16 @@ public class GlideBombEntity extends Projectile {
                 dz = this.targetPos.z - current.z;
                 horizDist = Math.sqrt(dx * dx + dz * dz);
                 this.gpsDriftApplied = true;
+            }
+            if (horizDist <= 90.0D && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
+                    && this.level() instanceof ServerLevel sl) {
+                Vec3 lased = LaserDesignationManager.resolveLiveLaserTarget(sl, getSyncedOwnerUUID(), this.targetPos, 48.0D);
+                if (lased != null) {
+                    this.targetPos = this.targetPos.lerp(lased, 0.65D);
+                    dx = this.targetPos.x - current.x;
+                    dz = this.targetPos.z - current.z;
+                    horizDist = Math.sqrt(dx * dx + dz * dz);
+                }
             }
 
             if (current.distanceToSqr(this.targetPos) < 5.0D) {
@@ -219,7 +253,6 @@ public class GlideBombEntity extends Projectile {
             double dragCoeff;
             double maxTurnRad;
 
-            // Folding UMPK / JDAM-ER wing kit deploys over first 14 ticks after release
             boolean wingsDeployed = this.tickCount >= 14;
             if (horizDist > 26.0D) {
                 double altBias = Math.min(44.0D, horizDist * 0.30D);
@@ -229,18 +262,20 @@ public class GlideBombEntity extends Projectile {
                 aimPoint = new Vec3(current.x + hDir.x * 24.0D, desiredY, current.z + hDir.z * 24.0D);
                 liftToDrag = wingsDeployed ? 8.2D : 2.1D;
                 dragCoeff = wingsDeployed ? 0.011D : 0.022D;
-                maxTurnRad = wingsDeployed ? 0.13D : 0.07D;
+                maxTurnRad = wingsDeployed ? 0.14D : 0.075D;
             } else {
-                // Steep unpowered kinetic bunker-buster dive (trades all remaining altitude for impact speed)
-                aimPoint = this.targetPos;
+                aimPoint = hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
+                        ? this.targetPos.add(Math.sin(this.getId() * 1.4D) * 4.5D, 0.0D, Math.cos(this.getId() * 2.0D) * 4.5D)
+                        : this.targetPos;
                 liftToDrag = 2.4D;
                 dragCoeff = 0.0085D;
                 maxTurnRad = 0.24D;
             }
 
-            Vec3 nextVel = AeroFlightSolver.stepUnpoweredGlide(
-                    this.level(), current, this.getDeltaMovement(), aimPoint,
-                    dragCoeff, liftToDrag, 0.048D, 0.68D, Math.max(DIVE_SPEED, 2.35D), maxTurnRad, 0.36D);
+            Vec3 nextVel = AeroFlightSolver.stepUnpoweredGlideSmooth(
+                    this.turnState, this.level(), current, this.getDeltaMovement(), aimPoint,
+                    dragCoeff, liftToDrag, 0.048D, 0.68D, Math.max(DIVE_SPEED, 2.38D), maxTurnRad, 0.34D, 0.22D);
+            nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
             this.setDeltaMovement(nextVel);
         }
 
@@ -261,21 +296,22 @@ public class GlideBombEntity extends Projectile {
         Vec3 vel = this.getDeltaMovement();
         if (vel.lengthSqr() < 0.05D) return;
         boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
-        if (this.tickCount % (lowPower ? 4 : 2) != 0) return;
-
         Vec3 dir = vel.normalize();
-        Vec3 right = dir.cross(new Vec3(0.0D, 1.0D, 0.0D));
-        if (right.lengthSqr() > 1.0E-4D) {
-            right = right.normalize().scale(0.95D);
-            this.level().addParticle(ParticleTypes.CLOUD,
-                    this.getX() + right.x - dir.x * 0.4D, this.getY() + 0.25D, this.getZ() + right.z - dir.z * 0.4D,
-                    0.0D, 0.0D, 0.0D);
-            if (!lowPower) {
+        if (this.tickCount % (lowPower ? 4 : 2) == 0) {
+            Vec3 right = dir.cross(new Vec3(0.0D, 1.0D, 0.0D));
+            if (right.lengthSqr() > 1.0E-4D) {
+                right = right.normalize().scale(0.95D);
                 this.level().addParticle(ParticleTypes.CLOUD,
-                        this.getX() - right.x - dir.x * 0.4D, this.getY() + 0.25D, this.getZ() - right.z - dir.z * 0.4D,
+                        this.getX() + right.x - dir.x * 0.4D, this.getY() + 0.25D, this.getZ() + right.z - dir.z * 0.4D,
                         0.0D, 0.0D, 0.0D);
+                if (!lowPower) {
+                    this.level().addParticle(ParticleTypes.CLOUD,
+                            this.getX() - right.x - dir.x * 0.4D, this.getY() + 0.25D, this.getZ() - right.z - dir.z * 0.4D,
+                            0.0D, 0.0D, 0.0D);
+                }
             }
         }
+        BallisticHitEngine.spawnClientDamageParticles(this.level(), this, getDamageFlags(), 0.8D, dir);
     }
 
     @Override
@@ -301,21 +337,7 @@ public class GlideBombEntity extends Projectile {
     }
 
     protected void updateRotation() {
-        Vec3 vel = this.getDeltaMovement();
-        if (vel.lengthSqr() > 1.0E-6D) {
-            double horiz = vel.horizontalDistance();
-            float yaw = (float) (Mth.atan2(-vel.x, vel.z) * (180.0D / Math.PI));
-            float pitch = (float) (Mth.atan2(-vel.y, horiz) * (180.0D / Math.PI));
-            this.setYRot(yaw);
-            this.setXRot(pitch);
-            if (this.tickCount <= 1) {
-                this.yRotO = yaw;
-                this.xRotO = pitch;
-            } else {
-                while (yaw - this.yRotO < -180.0F) this.yRotO -= 360.0F;
-                while (yaw - this.yRotO >= 180.0F) this.yRotO += 360.0F;
-            }
-        }
+        AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
     private void explode() {
@@ -331,6 +353,7 @@ public class GlideBombEntity extends Projectile {
     protected void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putFloat("Health", this.health);
+        tag.putInt("DamageFlags", getDamageFlags());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
         tag.putInt("ReleaseDelay", this.releaseDelayTicks);
         tag.putString("WarheadType", this.warheadType.name());
@@ -347,6 +370,7 @@ public class GlideBombEntity extends Projectile {
     protected void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
+        if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
         this.releaseDelayTicks = Math.max(0, tag.getInt("ReleaseDelay"));
         this.entityData.set(DATA_RELEASED, this.releaseDelayTicks <= 0);

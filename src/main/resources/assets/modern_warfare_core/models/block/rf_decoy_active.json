@@ -1,0 +1,7 @@
+{
+  "parent": "modern_warfare_core:block/rf_decoy",
+  "textures": {
+    "emitter": "modern_warfare_core:block/rf_decoy_active",
+    "particle": "modern_warfare_core:block/rf_decoy_active"
+  }
+}

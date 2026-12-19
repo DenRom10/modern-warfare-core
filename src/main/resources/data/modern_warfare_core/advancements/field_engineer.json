@@ -1,0 +1,33 @@
+{
+  "parent": "modern_warfare_core:root",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:packaging_wrench"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.field_engineer.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.field_engineer.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_engineering_tool": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:packaging_wrench",
+              "modern_warfare_core:repair_kit"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

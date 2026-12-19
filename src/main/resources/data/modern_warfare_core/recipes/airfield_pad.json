@@ -1,0 +1,20 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "GIG",
+    "CCC",
+    "RBR"
+  ],
+  "key": {
+    "G": { "item": "minecraft:glowstone_dust" },
+    "I": { "item": "minecraft:iron_block" },
+    "C": { "item": "modern_warfare_core:reinforced_concrete" },
+    "R": { "item": "minecraft:redstone_block" },
+    "B": { "item": "minecraft:anvil" }
+  },
+  "result": {
+    "item": "modern_warfare_core:airfield_pad",
+    "count": 1
+  }
+}

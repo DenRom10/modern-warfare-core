@@ -81,3 +81,52 @@ tasks.withType(ProcessResources).configureEach {
 tasks.withType(JavaCompile).configureEach {
     options.encoding = 'UTF-8'
 }
+
+// Автоматичне копіювання зібраного JAR у папку mods (підтримує -PmodsDir=... або змінну MODS_DIR)
+tasks.register('installMod') {
+    group = 'distribution'
+    description = 'Builds the mod JAR and copies it into the Minecraft mods folder, replacing older versions.'
+    dependsOn tasks.named('build')
+
+    doLast {
+        def customDir = project.findProperty('modsDir') ?: System.getenv('MODS_DIR')
+        File modsDir
+        if (customDir) {
+            modsDir = file(customDir.toString())
+        } else {
+            def os = System.getProperty('os.name').toLowerCase(Locale.ROOT)
+            if (os.contains('win')) {
+                def appData = System.getenv('APPDATA') ?: (System.getProperty('user.home') + '\\AppData\\Roaming')
+                modsDir = new File(appData, '.minecraft\\mods')
+            } else if (os.contains('mac')) {
+                modsDir = new File(System.getProperty('user.home'), 'Library/Application Support/minecraft/mods')
+            } else {
+                modsDir = new File(System.getProperty('user.home'), '.minecraft/mods')
+            }
+        }
+
+        if (!modsDir.exists()) {
+            modsDir.mkdirs()
+        }
+
+        // Видаляємо старі версії цього ж мода, щоб не було конфліктів
+        modsDir.listFiles()?.each { f ->
+            if (f.isFile() && f.name.startsWith("${mod_id}-") && f.name.endsWith('.jar')) {
+                f.delete()
+                logger.lifecycle("Removed old mod jar: ${f.name}")
+            }
+        }
+
+        def builtJar = tasks.named('jar').get().archiveFile.get().asFile
+        if (!builtJar.exists()) {
+            throw new GradleException("Built JAR not found: ${builtJar}")
+        }
+
+        copy {
+            from builtJar
+            into modsDir
+        }
+        logger.lifecycle("Installed ${builtJar.name} -> ${modsDir.absolutePath}")
+    }
+}
+

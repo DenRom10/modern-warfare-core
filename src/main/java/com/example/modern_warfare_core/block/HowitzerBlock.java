@@ -52,8 +52,25 @@ public class HowitzerBlock extends BaseEntityBlock {
     public void setPlacedBy(Level level, BlockPos pos, BlockState state, @Nullable LivingEntity placer, ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide && placer instanceof Player p && level.getBlockEntity(pos) instanceof HowitzerBlockEntity be) {
-            be.setOwnerUUID(p.getUUID());
+            boolean packed = stack.hasTag() && stack.getTag().contains("BlockEntityTag");
+            if (!packed || be.getOwnerUUID() == null) {
+                be.setOwnerUUID(p.getUUID());
+            }
+            be.notifyComparator();
         }
+    }
+
+    @Override
+    public boolean hasAnalogOutputSignal(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof HowitzerBlockEntity be) {
+            return be.getComparatorSignal();
+        }
+        return 0;
     }
 
     @Override
@@ -73,8 +90,11 @@ public class HowitzerBlock extends BaseEntityBlock {
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock()) && level.getBlockEntity(pos) instanceof HowitzerBlockEntity be) {
-            be.dropStoredShells();
+        if (!state.is(newState.getBlock())) {
+            if (level.getBlockEntity(pos) instanceof HowitzerBlockEntity be) {
+                be.dropStoredShells();
+            }
+            level.updateNeighbourForOutputSignal(pos, this);
         }
         super.onRemove(state, level, pos, newState, isMoving);
     }

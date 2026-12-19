@@ -61,7 +61,10 @@ public abstract class AbstractStrategicLauncherBlock extends BaseEntityBlock {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide && placer instanceof Player player
                 && level.getBlockEntity(pos) instanceof AbstractStrategicLauncherBlockEntity be) {
-            be.setOwnerUUID(player.getUUID());
+            boolean packed = stack.hasTag() && stack.getTag().contains("BlockEntityTag");
+            if (!packed || be.getOwnerUUID() == null) {
+                be.setOwnerUUID(player.getUUID());
+            }
         }
     }
 

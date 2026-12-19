@@ -66,7 +66,10 @@ public class EwJammerBlock extends BaseEntityBlock {
         if (!level.isClientSide && placer instanceof Player player) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof EwJammerBlockEntity jammer) {
-                jammer.setOwnerUUID(player.getUUID());
+                boolean packed = stack.hasTag() && stack.getTag().contains("BlockEntityTag");
+                if (!packed || jammer.getOwnerUUID() == null) {
+                    jammer.setOwnerUUID(player.getUUID());
+                }
                 jammer.syncBlockState();
             }
         }

@@ -78,6 +78,15 @@ public class RepairKitItem extends Item {
             return InteractionResult.CONSUME;
         }
 
+        if (sl.getBlockState(pos).is(ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get())) {
+            sl.setBlockAndUpdate(pos, ModernWarfareCore.REINFORCED_CONCRETE_BLOCK.get().defaultBlockState());
+            fx(sl, Vec3.atCenterOf(pos));
+            damageTool(stack, player, ctx.getHand());
+            player.displayClientMessage(Component.translatable("message.modern_warfare_core.repair_concrete_restored")
+                    .withStyle(ChatFormatting.GREEN), true);
+            return InteractionResult.CONSUME;
+        }
+
         BlockEntity be = sl.getBlockEntity(pos);
         if (be instanceof FlakTurretBlockEntity flak) {
             flak.serviceWithRepairKit();

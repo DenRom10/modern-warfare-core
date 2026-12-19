@@ -5,6 +5,7 @@ import com.example.modern_warfare_core.entity.AbstractOwaDroneEntity;
 import com.example.modern_warfare_core.entity.BallisticMissileEntity;
 import com.example.modern_warfare_core.entity.CruiseMissileEntity;
 import com.example.modern_warfare_core.entity.FpvDroneEntity;
+import com.example.modern_warfare_core.entity.GmlrsMissileEntity;
 import com.example.modern_warfare_core.entity.HarmMissileEntity;
 import com.example.modern_warfare_core.entity.HypersonicMissileEntity;
 import com.example.modern_warfare_core.entity.LancetDroneEntity;
@@ -96,6 +97,7 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
     protected int recoilTimer = 0;
     protected boolean salvoMode = false;
     protected boolean wasPowered = false;
+    protected boolean suppressDropOnRemove = false;
     @Nullable
     protected UUID pendingShooterUUID;
     @Nullable
@@ -399,8 +401,12 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         return -1;
     }
 
+    public void setSuppressDropOnRemove(boolean suppress) {
+        this.suppressDropOnRemove = suppress;
+    }
+
     public void dropStoredAmmo() {
-        if (this.level == null || this.level.isClientSide) return;
+        if (this.suppressDropOnRemove || this.level == null || this.level.isClientSide) return;
         for (int i = 0; i < this.slotTypes.length; i++) {
             byte t = this.slotTypes[i];
             if (t != SLOT_EMPTY) {
@@ -636,13 +642,20 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
         be.clientHatch = Mth.lerp(0.22F, be.clientHatch, desiredHatch);
 
         float targetRecoil = be.recoilTimer > 0 ? Math.min(1.0F, be.recoilTimer / 8.0F) : 0.0F;
-        be.clientRecoil = Mth.lerp(0.35F, be.clientRecoil, targetRecoil);
+        if (be.recoilTimer > 0) {
+            be.clientRecoil = Mth.lerp(0.45F, be.clientRecoil, targetRecoil);
+        } else {
+            be.clientRecoil = Mth.lerp(0.24F, be.clientRecoil, 0.0F);
+        }
+        if (be.armingTicks > 0 && be.armingTicks <= 14) {
+            be.clientElevation += Mth.sin((level.getGameTime() & 255L) * 2.4F) * 0.25F;
+        }
 
         if (be.recoilTimer > 0) {
             be.recoilTimer--;
             boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
             if (!lowPower || level.getGameTime() % 2L == 0L) {
-                level.addParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE,
+                level.addAlwaysVisibleParticle(ParticleTypes.CAMPFIRE_COSY_SMOKE, true,
                         pos.getX() + 0.5D + (level.random.nextDouble() - 0.5D) * 0.45D,
                         pos.getY() + 1.05D,
                         pos.getZ() + 0.5D + (level.random.nextDouble() - 0.5D) * 0.45D,
@@ -685,11 +698,11 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
                     serverLevel.playSound(null, pos, SoundEvents.NOTE_BLOCK_BIT.value(), SoundSource.BLOCKS, 0.9F, pitch);
                 }
                 if (be.armingTicks <= 12 && be.armingTicks % 2 == 0) {
-                    serverLevel.sendParticles(ParticleTypes.CLOUD,
+                    com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(serverLevel, ParticleTypes.CLOUD,
                             pos.getX() + 0.5D, pos.getY() + 0.55D, pos.getZ() + 0.5D,
                             2, 0.25D, 0.08D, 0.25D, 0.02D);
                     if (be.armingTicks <= 6) {
-                        serverLevel.sendParticles(ParticleTypes.FLAME,
+                        com.example.modern_warfare_core.combat.CombatVfx.sendLongRange(serverLevel, ParticleTypes.FLAME,
                                 pos.getX() + 0.5D, pos.getY() + 0.65D, pos.getZ() + 0.5D,
                                 2, 0.16D, 0.06D, 0.16D, 0.02D);
                     }
@@ -1060,16 +1073,24 @@ public abstract class AbstractStrategicLauncherBlockEntity extends BlockEntity {
 
         serverLevel.addFreshEntity(projectile);
 
-        // Rich ignition backblast & smoke cloud
-        boolean lowPower = ModConfig.COMMON.lowPowerMode.get();
+        // Rich ignition backblast, ground dust wash ring & volumetric launch cloud
         double cx = this.worldPosition.getX() + 0.5D;
-        double cy = this.worldPosition.getY() + 0.95D;
+        double cy = this.worldPosition.getY() + 1.05D;
         double cz = this.worldPosition.getZ() + 0.5D;
-        serverLevel.sendParticles(ParticleTypes.FLAME, cx, cy, cz, lowPower ? 12 : 26, 0.35D, 0.25D, 0.35D, 0.08D);
-        serverLevel.sendParticles(ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, cx, cy + 0.2D, cz, lowPower ? 8 : 16, 0.42D, 0.30D, 0.42D, 0.05D);
-        serverLevel.sendParticles(ParticleTypes.CLOUD, cx, this.worldPosition.getY() + 0.35D, cz, lowPower ? 6 : 14, 0.55D, 0.12D, 0.55D, 0.07D);
-        com.example.modern_warfare_core.combat.CombatVfx.spawnBackblast(serverLevel, new Vec3(cx, cy, cz),
-                projectile.getDeltaMovement().lengthSqr() > 1.0E-4D ? projectile.getDeltaMovement().normalize() : new Vec3(0, 1, 0), 1.05F);
+        Vec3 launchDir = projectile.getDeltaMovement().lengthSqr() > 1.0E-4D
+                ? projectile.getDeltaMovement().normalize()
+                : new Vec3(0.0D, 1.0D, 0.0D);
+        boolean isHeavyMissile = projectile instanceof BallisticMissileEntity
+                || projectile instanceof HypersonicMissileEntity
+                || projectile instanceof CruiseMissileEntity
+                || projectile instanceof HarmMissileEntity
+                || projectile instanceof GmlrsMissileEntity;
+        float plumeScale = (projectile instanceof BallisticMissileEntity || projectile instanceof HypersonicMissileEntity)
+                ? 1.55F : (isHeavyMissile ? 1.25F : 0.90F);
+        com.example.modern_warfare_core.combat.CombatVfx.spawnSamLaunchPlume(
+                serverLevel, new Vec3(cx, cy, cz), launchDir, false, plumeScale);
+        com.example.modern_warfare_core.combat.CombatVfx.spawnBackblast(
+                serverLevel, new Vec3(cx, cy, cz), launchDir, isHeavyMissile ? 1.25F : 0.95F);
         com.example.modern_warfare_core.world.CombatStatsManager.recordLaunch(serverLevel,
                 com.example.modern_warfare_core.combat.TargetClassifier.getContactLabel(projectile));
         serverLevel.playSound(null, this.worldPosition, getLaunchSound(), SoundSource.BLOCKS, 2.3F, getLaunchSoundPitch(slotType));

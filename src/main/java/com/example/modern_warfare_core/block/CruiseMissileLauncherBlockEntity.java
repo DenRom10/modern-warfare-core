@@ -183,7 +183,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
         );
         if (slotType == SLOT_HARM) {
             HarmMissileEntity harm = new HarmMissileEntity(level, shooter, launchPos, targetPos);
-            harm.setDeltaMovement(fwd.x * 0.65D, 1.05D, fwd.z * 0.65D);
+            harm.setDeltaMovement(fwd.x * 0.24D, 0.36D, fwd.z * 0.24D);
             return harm;
         }
         CruiseMissileEntity missile = switch (slotType) {
@@ -194,7 +194,7 @@ public class CruiseMissileLauncherBlockEntity extends AbstractStrategicLauncherB
             case SLOT_TREMBITA -> new TrembitaMissileEntity(level, shooter, launchPos, targetPos);
             default -> new CruiseMissileEntity(level, shooter, launchPos, targetPos);
         };
-        missile.setDeltaMovement(fwd.x * 0.48D, 0.86D, fwd.z * 0.48D);
+        missile.setDeltaMovement(fwd.x * 0.22D, 0.34D, fwd.z * 0.22D);
         return missile;
     }
 }

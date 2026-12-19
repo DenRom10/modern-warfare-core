@@ -7,7 +7,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Unified atmospheric model for Modern Warfare Core v4.0.0.
+ * Unified atmospheric model for Modern Warfare Core v8.0.0.
  * Computes altitude-dependent air density rho(y), dynamic rotating wind vectors
  * with weather gusts and altitude shear, rain/storm drag factors, Mach numbers,
  * and low-altitude quadrotor ground-effect cushion.
@@ -74,6 +74,29 @@ public final class AtmosphereModel {
     }
 
     /**
+     * Deterministic weather-scaled turbulence and vertical wind shear buffeting vector (blocks/tick).
+     * Mild in clear skies, noticeable in rain, and strong in thunderstorms at higher altitudes.
+     */
+    public static Vec3 getTurbulenceVector(Level level, double y, int entityId) {
+        if (level == null || !ModConfig.COMMON.enableWindPhysics.get()) {
+            return Vec3.ZERO;
+        }
+        double configScale = ModConfig.COMMON.windStrength.get();
+        if (configScale <= 0.001D) {
+            return Vec3.ZERO;
+        }
+        double weatherAmp = level.isThundering() ? 0.032D : (level.isRaining() ? 0.015D : 0.004D);
+        double altAboveSea = Math.max(0.0D, y - SEA_LEVEL_Y);
+        double altFactor = 1.0D + Math.min(0.65D, altAboveSea / 220.0D);
+        double amp = weatherAmp * altFactor * configScale;
+        double t = level.getGameTime() * 0.14D + entityId * 1.73D;
+        double tx = Math.sin(t * 1.13D + Math.cos(t * 0.41D)) * amp;
+        double ty = Math.cos(t * 0.89D + entityId * 0.51D) * amp * 0.55D;
+        double tz = Math.sin(t * 0.97D - Math.sin(t * 0.33D)) * amp;
+        return new Vec3(tx, ty, tz);
+    }
+
+    /**
      * Returns current weather aerodynamic drag multiplier.
      */
     public static double weatherDragMultiplier(Level level) {
@@ -90,6 +113,37 @@ public final class AtmosphereModel {
      */
     public static double computeMach(double speedBlocksPerTick) {
         return Math.max(0.0D, speedBlocksPerTick / MACH_ONE_BPT);
+    }
+
+    /**
+     * Transonic/supersonic wave-drag multiplier (Prandtl-Glauert transonic drag rise).
+     * Peaks around Mach 1.05..1.18 (~2.35x base Cd) then settles in the supersonic/hypersonic regime.
+     */
+    public static double waveDragMultiplier(double mach) {
+        if (mach <= 0.72D) {
+            return 1.0D;
+        }
+        if (mach < 1.08D) {
+            double t = (mach - 0.72D) / 0.36D;
+            return 1.0D + 1.38D * (t * t * (3.0D - 2.0D * t));
+        }
+        if (mach < 1.85D) {
+            double t = (mach - 1.08D) / 0.77D;
+            return 2.38D - 0.86D * (t * (2.0D - t));
+        }
+        double excess = Math.min(4.5D, mach - 1.85D);
+        return Math.max(1.18D, 1.52D - excess * 0.075D);
+    }
+
+    /**
+     * Normalized dynamic pressure factor q / q_ref = (rho * v^2) / (v_ref^2), clamped for control surface authority.
+     */
+    public static double dynamicPressureFactor(double y, double speedBpt, double refSpeedBpt) {
+        double rho = airDensity(y);
+        double ref = Math.max(0.35D, refSpeedBpt);
+        double ratio = speedBpt / ref;
+        double q = rho * ratio * ratio;
+        return Mth.clamp(Math.sqrt(Math.max(0.04D, q)), 0.25D, 1.38D);
     }
 
     public static boolean isSupersonic(double speedBlocksPerTick) {

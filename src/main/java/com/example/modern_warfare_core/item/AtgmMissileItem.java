@@ -19,4 +19,9 @@ public class AtgmMissileItem extends Item {
     public void appendHoverText(ItemStack stack, @Nullable Level level, List<Component> tooltip, TooltipFlag flag) {
         tooltip.add(Component.translatable("tooltip.modern_warfare_core.atgm_missile").withStyle(ChatFormatting.GRAY));
     }
+
+    @Override
+    public void initializeClient(java.util.function.Consumer<net.minecraftforge.client.extensions.common.IClientItemExtensions> consumer) {
+        com.example.modern_warfare_core.client.renderer.WeaponItemRenderer.registerExtension(consumer);
+    }
 }

@@ -80,7 +80,10 @@ public class SigintStationBlock extends BaseEntityBlock {
         if (!level.isClientSide && placer instanceof Player player) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof SigintStationBlockEntity sigint) {
-                sigint.setOwnerUUID(player.getUUID());
+                boolean packed = stack.hasTag() && stack.getTag().contains("BlockEntityTag");
+                if (!packed || sigint.getOwnerUUID() == null) {
+                    sigint.setOwnerUUID(player.getUUID());
+                }
                 sigint.syncBlockState();
             }
         }

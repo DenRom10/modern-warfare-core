@@ -48,8 +48,24 @@ public class FlakTurretBlock extends BaseEntityBlock {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (!level.isClientSide && placer instanceof Player player
                 && level.getBlockEntity(pos) instanceof FlakTurretBlockEntity be) {
-            be.setOwnerUUID(player.getUUID());
+            boolean packed = stack.hasTag() && stack.getTag().contains("BlockEntityTag");
+            if (!packed || be.getOwnerUUID() == null) {
+                be.setOwnerUUID(player.getUUID());
+            }
         }
+    }
+
+    @Override
+    public boolean hasAnalogOutputSignal(BlockState state) {
+        return true;
+    }
+
+    @Override
+    public int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
+        if (level.getBlockEntity(pos) instanceof FlakTurretBlockEntity be) {
+            return be.getComparatorSignal();
+        }
+        return 0;
     }
 
     @Override

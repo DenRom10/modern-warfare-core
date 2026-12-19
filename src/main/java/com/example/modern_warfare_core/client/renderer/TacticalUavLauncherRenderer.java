@@ -65,6 +65,10 @@ public class TacticalUavLauncherRenderer implements BlockEntityRenderer<Tactical
             br = 0.25F; bg = 0.82F; bb = 1.0F;
         }
 
+        float dampedRecoil = ObjRenderHelper.springDampRecoil(recoil);
+        float easedHatch = ObjRenderHelper.easeOutBack(hatch);
+        float armingTremor = arming ? Mth.sin(ageTicks * 2.0F) * 0.45F : 0.0F;
+
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
@@ -77,16 +81,16 @@ public class TacticalUavLauncherRenderer implements BlockEntityRenderer<Tactical
             ObjRenderHelper.renderGroup(mesh, "turret", poseStack, solid, packedLight, packedOverlay);
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, br, bg, bb);
 
-            float rackPitch = -elev;
+            float rackPitch = -elev + dampedRecoil * 2.8F + armingTremor;
             ObjRenderHelper.renderTelescopingRam(mesh, poseStack, solid, packedLight, packedOverlay,
-                    0.38F, 0.20F, 0.52F, -0.26F - recoil * 0.06F, -0.02F, 0.46F, rackPitch, 0.26F);
+                    0.38F, 0.20F, 0.52F, -0.26F - dampedRecoil * 0.075F, -0.02F, 0.46F, rackPitch, 0.26F);
 
             poseStack.pushPose();
             ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), rackPitch, 0.0F, 0.0F);
-            poseStack.translate(0.0F, 0.0F, -recoil * 0.075F);
+            poseStack.translate(0.0F, 0.0F, -dampedRecoil * 0.085F);
             ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
 
-            float capOpen = (arming || recoil > 0.1F ? Math.max(hatch, 0.85F) : hatch * 0.2F) * 110.0F;
+            float capOpen = (arming || recoil > 0.1F ? Math.max(easedHatch, 0.90F) : easedHatch * 0.2F) * 110.0F;
             for (int c = 0; c < 2; c++) {
                 poseStack.pushPose();
                 ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("cap_" + c), -capOpen, 0.0F, 0.0F);
@@ -94,7 +98,7 @@ public class TacticalUavLauncherRenderer implements BlockEntityRenderer<Tactical
                 poseStack.popPose();
             }
 
-            float propSpinDeg = arming ? (ageTicks * 96.0F) : Mth.sin(ageTicks * 0.05F) * 12.0F;
+            float propSpinDeg = arming ? (ageTicks * 96.0F) : Mth.sin(ageTicks * 0.05F) * 14.0F;
             for (int i = 0; i < 4; i++) {
                 byte s = this.slotScratch[i];
                 if (s == AbstractStrategicLauncherBlockEntity.SLOT_EMPTY) continue;
@@ -123,6 +127,8 @@ public class TacticalUavLauncherRenderer implements BlockEntityRenderer<Tactical
                 float flashAlpha = Mth.clamp((recoil - 0.25F) / 0.75F, 0.0F, 1.0F);
                 ObjRenderHelper.renderEmissive(mesh, "exhaust_flash", poseStack, emissive,
                         packedOverlay, 1.0F, 0.75F, 0.28F, flashAlpha * 0.85F);
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", poseStack, buffer,
+                        packedOverlay, ageTicks, 1.0F, 0.75F, 0.28F, 1.15F, flashAlpha);
             }
             poseStack.popPose();
             poseStack.popPose();

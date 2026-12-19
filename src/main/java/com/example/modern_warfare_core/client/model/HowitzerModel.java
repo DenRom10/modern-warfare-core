@@ -86,9 +86,15 @@ public class HowitzerModel extends Model {
     }
 
     public void configurePose(float pitchDegrees, float recoilZ) {
+        configurePose(pitchDegrees, recoilZ, 0.0F);
+    }
+
+    public void configurePose(float pitchDegrees, float recoilZ, float carriageRock) {
         // High-angle elevation: negative X rotation tilts barrel upward
-        this.elevatingCradle.xRot = (float) Math.toRadians(-pitchDegrees);
-        this.barrel.z = recoilZ * 3.5F;
+        this.carriage.xRot = (float) Math.toRadians(carriageRock * 2.4F);
+        this.carriage.z = carriageRock * 0.5F;
+        this.elevatingCradle.xRot = (float) Math.toRadians(-pitchDegrees - carriageRock * 3.2F);
+        this.barrel.z = recoilZ * 4.2F;
     }
 
     @Override

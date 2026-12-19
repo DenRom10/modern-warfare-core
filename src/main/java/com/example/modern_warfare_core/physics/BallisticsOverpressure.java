@@ -1,6 +1,8 @@
 package com.example.modern_warfare_core.physics;
 
 import com.example.modern_warfare_core.ModConfig;
+import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.sound.ModSounds;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleOptions;
@@ -20,7 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 
 /**
- * Terminal ballistics, overpressure shockwave, and cover occlusion engine for v4.0.0.
+ * Terminal ballistics, overpressure shockwave, and cover occlusion engine for v8.0.0.
  * - Multi-ray line-of-sight cover occlusion (walls & bunkers shield infantry from blast/frag)
  * - Thermobaric fuel-air wrap-around bypass around corners
  * - Inverse-distance overpressure impulse with vertical loft
@@ -133,6 +135,18 @@ public final class BallisticsOverpressure {
                         BlockPos targetPos = bp.offset(dx, dy, dz);
                         BlockState state = level.getBlockState(targetPos);
                         if (state.isAir()) continue;
+                        if (state.is(ModernWarfareCore.REINFORCED_CONCRETE_BLOCK.get())) {
+                            if (step <= 2 && maxHardness >= 22.0F) {
+                                level.setBlock(targetPos, ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get().defaultBlockState(), 3);
+                            }
+                            continue;
+                        }
+                        if (state.is(ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get())) {
+                            if (maxHardness >= 10.0F) {
+                                level.destroyBlock(targetPos, false, owner);
+                            }
+                            continue;
+                        }
                         float destroySpeed = state.getDestroySpeed(level, targetPos);
                         if (destroySpeed >= 0.0F && destroySpeed <= maxHardness) {
                             level.destroyBlock(targetPos, false, owner);
@@ -140,7 +154,41 @@ public final class BallisticsOverpressure {
                     }
                 }
             }
-            level.sendParticles(ParticleTypes.FLAME, p.x, p.y, p.z, 3, 0.15D, 0.15D, 0.15D, 0.08D);
+            CombatVfx.sendLongRange(level, ParticleTypes.FLAME, p.x, p.y, p.z, 3, 0.15D, 0.15D, 0.15D, 0.08D);
+        }
+    }
+
+    /**
+     * Multi-stage bunker concrete spalling: heavy warheads crack reinforced_concrete into
+     * damaged_reinforced_concrete on the blast perimeter and shatter previously cracked blocks.
+     */
+    public static void fractureReinforcedConcrete(ServerLevel level, @Nullable Entity owner, Vec3 origin,
+                                                  float blastPower, boolean armorPiercing) {
+        if (blastPower < 5.5F && !armorPiercing) return;
+        double fractureRadius = Math.min(12.0D, Math.max(3.5D, blastPower * (armorPiercing ? 1.05D : 0.90D)));
+        int ir = (int) Math.ceil(fractureRadius);
+        BlockPos center = BlockPos.containing(origin.x, origin.y, origin.z);
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        for (int dx = -ir; dx <= ir; dx++) {
+            for (int dy = -ir; dy <= ir; dy++) {
+                for (int dz = -ir; dz <= ir; dz++) {
+                    double distSq = dx * dx + dy * dy + dz * dz;
+                    if (distSq > fractureRadius * fractureRadius) continue;
+                    mpos.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
+                    BlockState state = level.getBlockState(mpos);
+                    if (state.is(ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get())) {
+                        if (distSq <= (fractureRadius * 0.72D) * (fractureRadius * 0.72D) || blastPower >= 9.0F) {
+                            level.destroyBlock(mpos.immutable(), false, owner);
+                        }
+                    } else if (state.is(ModernWarfareCore.REINFORCED_CONCRETE_BLOCK.get())) {
+                        if (distSq <= 2.25D && armorPiercing && blastPower >= 13.5F) {
+                            level.destroyBlock(mpos.immutable(), false, owner);
+                        } else if (distSq <= fractureRadius * fractureRadius) {
+                            level.setBlock(mpos.immutable(), ModernWarfareCore.DAMAGED_REINFORCED_CONCRETE_BLOCK.get().defaultBlockState(), 3);
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -154,7 +202,7 @@ public final class BallisticsOverpressure {
             double ang = (i * Math.PI * 2.0D) / count;
             double cos = Math.cos(ang);
             double sin = Math.sin(ang);
-            level.sendParticles(particle,
+            CombatVfx.sendLongRange(level, particle,
                     x + cos * radius, y + 0.38D, z + sin * radius,
                     0, cos * speed, 0.05D, sin * speed, 1.0D);
         }
@@ -167,9 +215,9 @@ public final class BallisticsOverpressure {
         if (blastPower >= 7.0F) {
             float vol = Mth.clamp(blastPower * 0.65F, 3.0F, 9.0F);
             float pitch = Mth.clamp(0.95F - blastPower * 0.032F, 0.48F, 0.85F);
-            level.playSound(null, x, y, z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, vol, pitch);
+            CombatVfx.playLongRangeSound(level, x, y, z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, vol, pitch, 420.0D);
         } else if (blastPower >= 4.2F) {
-            level.playSound(null, x, y, z, ModSounds.EXPLOSION_DISTANT.get(), SoundSource.BLOCKS, 3.2F, 0.88F);
+            CombatVfx.playLongRangeSound(level, x, y, z, ModSounds.EXPLOSION_DISTANT.get(), SoundSource.BLOCKS, 3.2F, 0.88F, 360.0D);
         }
     }
 
@@ -191,8 +239,42 @@ public final class BallisticsOverpressure {
             Vec3 radial = right.scale(Math.cos(ang)).add(up.scale(Math.sin(ang)));
             Vec3 p = pos.subtract(fwd.scale(1.1D)).add(radial.scale(ringRadius));
             Vec3 out = radial.scale(0.22D).subtract(fwd.scale(0.08D));
-            level.sendParticles(ParticleTypes.CLOUD, p.x, p.y, p.z, 0, out.x, out.y, out.z, 1.0D);
+            CombatVfx.sendLongRange(level, ParticleTypes.CLOUD, p.x, p.y, p.z, 0, out.x, out.y, out.z, 1.0D);
         }
-        level.playSound(null, pos.x, pos.y, pos.z, ModSounds.SONIC_BOOM.get(), SoundSource.HOSTILE, 1.65F, 1.0F);
+        CombatVfx.playLongRangeSound(level, pos.x, pos.y, pos.z, ModSounds.SONIC_BOOM.get(), SoundSource.HOSTILE, 1.65F, 1.0F, 360.0D);
+    }
+
+    /**
+     * Propagates a devastating supersonic overpressure blast wave that shatters fragile structures
+     * (glass blocks, glass panes, lanterns, thin fixtures) across an expanded overpressure envelope.
+     */
+    public static void shatterFragileBlocks(ServerLevel level, @Nullable Entity owner, Vec3 origin, float blastPower) {
+        if (blastPower < 3.2F) return;
+        double shatterRadius = Math.min(48.0D, blastPower * 3.6D);
+        BlockPos center = BlockPos.containing(origin.x, origin.y, origin.z);
+        int iRadius = (int) Math.ceil(shatterRadius);
+        int shattered = 0;
+        int maxShatter = 64;
+
+        BlockPos.MutableBlockPos mpos = new BlockPos.MutableBlockPos();
+        for (int dx = -iRadius; dx <= iRadius && shattered < maxShatter; dx += 2) {
+            for (int dy = -iRadius / 2; dy <= iRadius / 2 && shattered < maxShatter; dy += 2) {
+                for (int dz = -iRadius; dz <= iRadius && shattered < maxShatter; dz += 2) {
+                    double distSq = dx * dx + dy * dy + dz * dz;
+                    if (distSq > shatterRadius * shatterRadius) continue;
+                    mpos.set(center.getX() + dx, center.getY() + dy, center.getZ() + dz);
+                    BlockState st = level.getBlockState(mpos);
+                    if (st.isAir()) continue;
+                    String id = st.getBlock().getDescriptionId();
+                    if (id.contains("glass") || id.contains("lantern") || id.contains("pane") || id.contains("ice")) {
+                        level.destroyBlock(mpos.immutable(), false, owner);
+                        shattered++;
+                    }
+                }
+            }
+        }
+        if (shattered > 0) {
+            CombatVfx.playLongRangeSound(level, origin.x, origin.y, origin.z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 2.5F, 0.85F + level.random.nextFloat() * 0.25F, 140.0D);
+        }
     }
 }

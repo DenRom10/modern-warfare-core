@@ -1,0 +1,19 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "DBD",
+    "RIR",
+    "III"
+  ],
+  "key": {
+    "D": { "item": "minecraft:diamond" },
+    "B": { "item": "minecraft:beacon" },
+    "R": { "item": "minecraft:redstone_block" },
+    "I": { "item": "minecraft:iron_block" }
+  },
+  "result": {
+    "item": "modern_warfare_core:laser_ciws",
+    "count": 1
+  }
+}

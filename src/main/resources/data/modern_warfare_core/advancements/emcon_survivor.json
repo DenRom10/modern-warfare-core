@@ -1,0 +1,33 @@
+{
+  "parent": "modern_warfare_core:sead_hunter",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:radar_station"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.emcon_survivor.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.emcon_survivor.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_radar_and_decoy": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": ["modern_warfare_core:radar_station"]
+          },
+          {
+            "items": ["modern_warfare_core:rf_decoy"]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -13,10 +13,11 @@ import net.minecraft.world.level.block.state.BlockState;
 import javax.annotation.Nullable;
 import java.util.UUID;
 
-public class EwJammerBlockEntity extends BlockEntity {
+public class EwJammerBlockEntity extends BlockEntity implements RadiationDisruptable {
     @Nullable
     private UUID ownerUUID;
     private boolean manualEnabled = true;
+    private int disableTicks = 0;
 
     public EwJammerBlockEntity(BlockPos pos, BlockState state) {
         super(ModernWarfareCore.EW_JAMMER_BE.get(), pos, state);
@@ -56,6 +57,24 @@ public class EwJammerBlockEntity extends BlockEntity {
         return this.ownerUUID;
     }
 
+    @Override
+    public void applyRadiationDisruption(int ticks) {
+        this.disableTicks = Math.max(this.disableTicks, ticks);
+        setChanged();
+        syncBlockState();
+    }
+
+    @Override
+    public int getRadiationDisableTicks() {
+        return this.disableTicks;
+    }
+
+    @Override
+    @Nullable
+    public UUID getRadiationOwnerUUID() {
+        return this.ownerUUID;
+    }
+
     public boolean isManualEnabled() {
         return this.manualEnabled;
     }
@@ -67,7 +86,14 @@ public class EwJammerBlockEntity extends BlockEntity {
         return isActive();
     }
 
+    public void setManualEnabled(boolean enabled) {
+        this.manualEnabled = enabled;
+        setChanged();
+        syncBlockState();
+    }
+
     public boolean isActive() {
+        if (isRadiationDisabled()) return false;
         if (this.level == null) return this.manualEnabled;
         return this.manualEnabled && !this.level.hasNeighborSignal(this.worldPosition);
     }
@@ -84,13 +110,26 @@ public class EwJammerBlockEntity extends BlockEntity {
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, EwJammerBlockEntity be) {
+        if (be.disableTicks > 0) {
+            be.disableTicks--;
+            if (be.disableTicks == 0) {
+                be.setChanged();
+                be.syncBlockState();
+            }
+        }
         if (level.getGameTime() % 10L == 0L) {
             be.syncBlockState();
         }
     }
 
     public static void clientTick(Level level, BlockPos pos, BlockState state, EwJammerBlockEntity be) {
-        if (!state.hasProperty(EwJammerBlock.ACTIVE) || !state.getValue(EwJammerBlock.ACTIVE)) return;
+        if (!state.hasProperty(EwJammerBlock.ACTIVE) || !state.getValue(EwJammerBlock.ACTIVE)) {
+            if (!be.manualEnabled || level.hasNeighborSignal(pos)) return;
+            if (level.getGameTime() % 12L == 0L) {
+                level.addParticle(ParticleTypes.SMOKE, pos.getX() + 0.5D, pos.getY() + 1.05D, pos.getZ() + 0.5D, 0.0D, 0.025D, 0.0D);
+            }
+            return;
+        }
         int interval = ModConfig.COMMON.lowPowerMode.get() ? 18 : 6;
         if (level.getGameTime() % interval != 0L) return;
 
@@ -107,6 +146,7 @@ public class EwJammerBlockEntity extends BlockEntity {
             tag.putUUID("OwnerUUID", this.ownerUUID);
         }
         tag.putBoolean("ManualEnabled", this.manualEnabled);
+        tag.putInt("DisableTicks", this.disableTicks);
     }
 
     @Override
@@ -118,5 +158,6 @@ public class EwJammerBlockEntity extends BlockEntity {
         if (tag.contains("ManualEnabled")) {
             this.manualEnabled = tag.getBoolean("ManualEnabled");
         }
+        this.disableTicks = Math.max(0, tag.getInt("DisableTicks"));
     }
 }

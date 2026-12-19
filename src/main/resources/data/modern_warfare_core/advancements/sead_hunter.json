@@ -1,0 +1,35 @@
+{
+  "parent": "modern_warfare_core:first_uav",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:harm_missile"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.sead_hunter.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.sead_hunter.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_sead_gear": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": [
+              "modern_warfare_core:harm_missile",
+              "modern_warfare_core:harop_drone",
+              "modern_warfare_core:rf_decoy",
+              "modern_warfare_core:sigint_station"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,9 +1,13 @@
 package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.FlakTracerEntity;
+import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.example.modern_warfare_core.sound.ModSounds;
+import com.example.modern_warfare_core.world.IadsFireControlManager;
 import com.example.modern_warfare_core.world.TacticalNetworkManager;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -37,7 +41,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
-public class FlakTurretBlockEntity extends BlockEntity {
+public class FlakTurretBlockEntity extends BlockEntity implements RadiationDisruptable {
     public static final int MAX_AMMO = 96;
     public static final int AMMO_BOX_REFILL = 32;
     public static final double BASE_SCAN_RADIUS = 58.0D;
@@ -51,12 +55,16 @@ public class FlakTurretBlockEntity extends BlockEntity {
     private int burstLeft = 0;
     private int passiveReloadTimer = 0;
     private int interceptCount = 0;
+    private int disableTicks = 0;
     private boolean leftBarrelNext = true;
     private boolean hasActiveTarget = false;
     private int shotCounter = 0;
+    private int lastComparatorSignal = -1;
 
     private float targetYaw = 0.0F;
     private float targetPitch = -18.0F;
+    private float serverSlewYaw = 0.0F;
+    private float serverSlewPitch = -18.0F;
 
     // Client animation state
     public float clientYaw = 0.0F;
@@ -65,7 +73,12 @@ public class FlakTurretBlockEntity extends BlockEntity {
     public float prevClientPitch = -18.0F;
     public float radarYaw = 0.0F;
     public float prevRadarYaw = 0.0F;
+    public float radarSpinVel = 0.0F;
     public float recoil = 0.0F;
+    public float leftRecoil = 0.0F;
+    public float prevLeftRecoil = 0.0F;
+    public float rightRecoil = 0.0F;
+    public float prevRightRecoil = 0.0F;
     private int lastClientShotCounter = 0;
     private boolean clientShotInit = false;
 
@@ -83,6 +96,7 @@ public class FlakTurretBlockEntity extends BlockEntity {
         super.onLoad();
         if (this.level != null && !this.level.isClientSide) {
             TacticalNetworkManager.register(this.level, this.worldPosition, TacticalNetworkManager.NodeType.FLAK_TURRET);
+            notifyComparator();
         }
     }
 
@@ -112,6 +126,26 @@ public class FlakTurretBlockEntity extends BlockEntity {
         return this.ownerUUID;
     }
 
+    @Override
+    public void applyRadiationDisruption(int ticks) {
+        this.disableTicks = Math.max(this.disableTicks, ticks);
+        this.hasActiveTarget = false;
+        this.burstLeft = 0;
+        setChanged();
+        syncToClients();
+    }
+
+    @Override
+    public int getRadiationDisableTicks() {
+        return this.disableTicks;
+    }
+
+    @Override
+    @Nullable
+    public UUID getRadiationOwnerUUID() {
+        return this.ownerUUID;
+    }
+
     public AirDefenseTurretBlockEntity.TurretMode getMode() {
         return this.mode;
     }
@@ -138,6 +172,21 @@ public class FlakTurretBlockEntity extends BlockEntity {
         return this.ammo;
     }
 
+    public int getComparatorSignal() {
+        if (this.ammo <= 0) return 0;
+        return Mth.clamp((int) Math.ceil(this.ammo * 15.0D / MAX_AMMO), 1, 15);
+    }
+
+    private void notifyComparator() {
+        if (this.level != null && !this.level.isClientSide) {
+            int sig = getComparatorSignal();
+            if (sig != this.lastComparatorSignal) {
+                this.lastComparatorSignal = sig;
+                this.level.updateNeighbourForOutputSignal(this.worldPosition, getBlockState().getBlock());
+            }
+        }
+    }
+
     public int getInterceptCount() {
         return this.interceptCount;
     }
@@ -152,6 +201,7 @@ public class FlakTurretBlockEntity extends BlockEntity {
 
     public boolean isActive() {
         return this.mode != AirDefenseTurretBlockEntity.TurretMode.STANDBY
+                && !isRadiationDisabled()
                 && (this.level == null || !this.level.hasNeighborSignal(this.worldPosition));
     }
 
@@ -159,6 +209,7 @@ public class FlakTurretBlockEntity extends BlockEntity {
         if (this.ammo >= MAX_AMMO || amount <= 0) return false;
         this.ammo = Math.min(MAX_AMMO, this.ammo + amount);
         setChanged();
+        notifyComparator();
         syncToClients();
         return true;
     }
@@ -166,8 +217,10 @@ public class FlakTurretBlockEntity extends BlockEntity {
     public void serviceWithRepairKit() {
         this.fireCooldown = 0;
         this.burstLeft = 0;
+        this.disableTicks = 0;
         this.ammo = Math.min(MAX_AMMO, this.ammo + 24);
         setChanged();
+        notifyComparator();
         syncToClients();
     }
 
@@ -178,6 +231,11 @@ public class FlakTurretBlockEntity extends BlockEntity {
     }
 
     public void handleInteract(Player player, InteractionHand hand) {
+        if (isRadiationDisabled()) {
+            player.displayClientMessage(Component.translatable("message.modern_warfare_core.sead_suppressed",
+                    Math.max(1, (this.disableTicks + 19) / 20)).withStyle(ChatFormatting.RED), true);
+            return;
+        }
         ItemStack held = player.getItemInHand(hand);
         if (held.is(ModernWarfareCore.FLAK_AMMO_BOX_ITEM.get())) {
             if (tryAddAmmo(AMMO_BOX_REFILL)) {
@@ -209,12 +267,19 @@ public class FlakTurretBlockEntity extends BlockEntity {
         be.prevClientYaw = be.clientYaw;
         be.prevClientPitch = be.clientPitch;
         be.prevRadarYaw = be.radarYaw;
-        be.recoil = Math.max(0.0F, be.recoil - 0.18F);
+        be.prevLeftRecoil = be.leftRecoil;
+        be.prevRightRecoil = be.rightRecoil;
+        be.leftRecoil = Math.max(0.0F, be.leftRecoil - 0.24F);
+        be.rightRecoil = Math.max(0.0F, be.rightRecoil - 0.24F);
+        be.recoil = Math.max(be.leftRecoil, be.rightRecoil);
 
         boolean active = be.isActive();
-        if (active) {
-            be.radarYaw = (be.radarYaw + 9.5F) % 360.0F;
+        float desiredSpin = active ? 9.8F : 0.0F;
+        be.radarSpinVel = Mth.lerp(active ? 0.14F : 0.05F, be.radarSpinVel, desiredSpin);
+        if (be.radarSpinVel > 0.02F) {
+            be.radarYaw = (be.radarYaw + be.radarSpinVel) % 360.0F;
         }
+
         if (be.hasActiveTarget && active) {
             float diffYaw = Mth.wrapDegrees(be.targetYaw - be.clientYaw);
             be.clientYaw = Mth.wrapDegrees(be.clientYaw + Mth.clamp(diffYaw, -24.0F, 24.0F));
@@ -222,19 +287,28 @@ public class FlakTurretBlockEntity extends BlockEntity {
         } else if (active) {
             be.clientYaw = Mth.wrapDegrees(be.clientYaw + 1.6F);
             be.clientPitch = Mth.lerp(0.08F, be.clientPitch, -18.0F);
+        } else if (be.isRadiationDisabled() && level.getGameTime() % 12L == 0L) {
+            level.addParticle(ParticleTypes.SMOKE, pos.getX() + 0.5D, pos.getY() + 1.05D, pos.getZ() + 0.5D, 0.0D, 0.03D, 0.0D);
         }
     }
 
     public static void serverTick(Level level, BlockPos pos, BlockState state, FlakTurretBlockEntity be) {
         if (be.fireCooldown > 0) be.fireCooldown--;
+        if (be.disableTicks > 0) {
+            be.disableTicks--;
+            if (be.disableTicks == 0) {
+                be.setChanged();
+                be.syncToClients();
+            }
+        }
 
-        // Slow passive trickle ammo regeneration (1 round / 2.2s); load flak_ammo_box or use UGV for instant +32
         if (be.ammo < MAX_AMMO) {
             be.passiveReloadTimer++;
             if (be.passiveReloadTimer >= 44) {
                 be.passiveReloadTimer = 0;
                 be.ammo++;
                 be.setChanged();
+                be.notifyComparator();
                 if (be.ammo % 8 == 0) be.syncToClients();
             }
         } else {
@@ -265,37 +339,50 @@ public class FlakTurretBlockEntity extends BlockEntity {
             return;
         }
 
-        // Prioritize cheap drones FIRST (saves SAM interceptors!), then slow missiles/glide bombs, then flying mobs
+        for (Entity e : candidates) {
+            IadsFireControlManager.publishTrack(level, e, be.ownerUUID);
+        }
+
+        long now = level.getGameTime();
+        // Prioritize C-RAM shells & cheap drones first, while respecting IADS salvo limits
         Entity target = candidates.stream()
                 .min(Comparator
-                        .<Entity>comparingInt(e -> TargetClassifier.isCheapDroneThreat(e) ? 0
+                        .<Entity>comparingInt(e -> IadsFireControlManager.isSaturated(level, e, now) ? 1 : 0)
+                        .thenComparingInt(e -> TargetClassifier.isArtilleryOrCramTarget(e) ? 0
                                 : (TargetClassifier.isAirThreat(e) ? 1 : 2))
                         .thenComparingDouble(e -> e.distanceToSqr(eye)))
                 .orElse(null);
 
         if (target == null) return;
 
-        // First-order ballistic lead prediction for moving drones
         Vec3 tPos = target.position().add(0.0D, target.getBbHeight() * 0.5D, 0.0D);
-        double dist = tPos.distanceTo(eye);
-        double tFlight = dist / MUZZLE_SPEED;
-        Vec3 leadPos = tPos.add(target.getDeltaMovement().scale(tFlight * 0.92D))
-                .add(0.0D, 0.008D * tFlight * tFlight, 0.0D);
+        IadsFireControlManager.TrackInfo track = IadsFireControlManager.getTrack(level, target.getUUID());
+        Vec3 tVel = track != null ? track.vel : target.getDeltaMovement();
+        Vec3 tAccel = track != null ? track.accel : Vec3.ZERO;
+
+        Vec3 leadPos = AeroFlightSolver.solveInterceptLead(eye, tPos, tVel, tAccel, MUZZLE_SPEED, 0.016D);
+        double tFlight = Math.max(2.0D, leadPos.distanceTo(eye) / MUZZLE_SPEED);
 
         Vec3 aimVec = leadPos.subtract(eye);
         double horiz = Math.hypot(aimVec.x, aimVec.z);
         be.targetYaw = (float) (Mth.atan2(-aimVec.x, aimVec.z) * (180.0D / Math.PI));
         be.targetPitch = Mth.clamp((float) (Mth.atan2(-aimVec.y, horiz) * (180.0D / Math.PI)), -82.0F, 18.0F);
+        float yawDiff = Mth.wrapDegrees(be.targetYaw - be.serverSlewYaw);
+        be.serverSlewYaw = Mth.wrapDegrees(be.serverSlewYaw + Mth.clamp(yawDiff, -24.0F, 24.0F));
+        be.serverSlewPitch = Mth.lerp(0.36F, be.serverSlewPitch, be.targetPitch);
         be.hasActiveTarget = true;
 
-        // Fire rapid 3-round alternating dual-35mm AHEAD airburst bursts
-        if (be.fireCooldown <= 0 && be.ammo > 0) {
+        boolean aligned = IadsFireControlManager.isAlignedForLaunch(
+                be.serverSlewYaw, be.targetYaw, be.serverSlewPitch, be.targetPitch, 15.0F, 15.0F);
+
+        if (aligned && be.fireCooldown <= 0 && be.ammo > 0) {
             if (be.burstLeft <= 0) {
                 be.burstLeft = 3;
             }
             be.ammo--;
             be.burstLeft--;
             be.fireCooldown = be.burstLeft > 0 ? 2 : (radarBoosted ? 8 : 11);
+            IadsFireControlManager.claimTarget(level, target.getUUID(), pos, now + 18L);
 
             Vec3 dir = aimVec.lengthSqr() > 1.0E-5D ? aimVec.normalize() : new Vec3(0.0D, 1.0D, 0.0D);
             Vec3 side = new Vec3(-dir.z, 0.0D, dir.x);
@@ -303,8 +390,7 @@ public class FlakTurretBlockEntity extends BlockEntity {
             side = sLen > 1.0E-4D ? side.scale((be.leftBarrelNext ? 0.34D : -0.34D) / sLen) : Vec3.ZERO;
             be.leftBarrelNext = !be.leftBarrelNext;
 
-            // Slight authentic 35mm spread cone
-            double spread = 0.018D;
+            double spread = 0.016D;
             Vec3 shotDir = dir.add(
                     (level.random.nextDouble() - 0.5D) * spread,
                     (level.random.nextDouble() - 0.5D) * spread,
@@ -316,28 +402,39 @@ public class FlakTurretBlockEntity extends BlockEntity {
                     level, muzzle, shotDir.scale(MUZZLE_SPEED), pos, be.ownerUUID,
                     be.mode == AirDefenseTurretBlockEntity.TurretMode.ALL_AIR,
                     Math.max(4, (int) Math.round(tFlight) + 1));
+            tracer.setTracerStyle(FlakTracerEntity.STYLE_GEPARD_GOLD);
             level.addFreshEntity(tracer);
 
             if (level instanceof ServerLevel sl) {
-                sl.sendParticles(ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 2, 0.04D, 0.04D, 0.04D, 0.02D);
-                sl.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z, 2, 0.05D, 0.05D, 0.05D, 0.02D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, muzzle.x, muzzle.y, muzzle.z, 3, 0.05D, 0.05D, 0.05D, 0.03D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.CLOUD, muzzle.x, muzzle.y, muzzle.z, 2, 0.07D, 0.07D, 0.07D, 0.02D);
+                CombatVfx.playLongRangeSound(sl, muzzle.x, muzzle.y, muzzle.z, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
+                        1.35F, 0.94F + (level.random.nextFloat() - 0.5F) * 0.14F, 260.0D);
             }
-            level.playSound(null, pos, ModSounds.FLAK_FIRE.get(), SoundSource.BLOCKS,
-                    1.35F, 0.94F + (level.random.nextFloat() - 0.5F) * 0.14F);
             be.shotCounter++;
             be.setChanged();
+            be.notifyComparator();
             be.syncToClients();
-        } else if (level.getGameTime() % 3 == 0) {
+        } else if (now % 3 == 0) {
             be.syncToClients();
         }
     }
 
     private boolean isValidTarget(Level level, Vec3 eye, Entity entity) {
-        if (!entity.isAlive()) return false;
+        if (!entity.isAlive() || BallisticHitEngine.isCrashingEntity(entity)) return false;
         boolean valid = false;
         if (TargetClassifier.isAirThreat(entity)) {
             if (this.mode == AirDefenseTurretBlockEntity.TurretMode.ALL_AIR) {
                 valid = true;
+            } else if (this.mode == AirDefenseTurretBlockEntity.TurretMode.STRATEGIC_SAM) {
+                TargetClassifier.ThreatTier tier = TargetClassifier.getThreatTier(entity);
+                boolean strategic = tier == TargetClassifier.ThreatTier.HYPERSONIC_ABM
+                        || tier == TargetClassifier.ThreatTier.BALLISTIC_ABM
+                        || tier == TargetClassifier.ThreatTier.CRUISE_SEAD;
+                if (strategic) {
+                    UUID tOwner = TargetClassifier.getOwnerUUID(entity);
+                    valid = !TargetClassifier.isOwnerFriendly(level, this.ownerUUID, tOwner);
+                }
             } else {
                 UUID tOwner = TargetClassifier.getOwnerUUID(entity);
                 valid = !TargetClassifier.isOwnerFriendly(level, this.ownerUUID, tOwner);
@@ -365,8 +462,11 @@ public class FlakTurretBlockEntity extends BlockEntity {
         tag.putInt("Mode", this.mode.ordinal());
         tag.putInt("Ammo", this.ammo);
         tag.putInt("Intercepts", this.interceptCount);
+        tag.putInt("DisableTicks", this.disableTicks);
         tag.putFloat("TargetYaw", this.targetYaw);
         tag.putFloat("TargetPitch", this.targetPitch);
+        tag.putFloat("SlewYaw", this.serverSlewYaw);
+        tag.putFloat("SlewPitch", this.serverSlewPitch);
         tag.putBoolean("HasTarget", this.hasActiveTarget);
         tag.putBoolean("LeftBarrel", this.leftBarrelNext);
         tag.putInt("Shots", this.shotCounter);
@@ -382,14 +482,22 @@ public class FlakTurretBlockEntity extends BlockEntity {
         }
         if (tag.contains("Ammo")) this.ammo = Mth.clamp(tag.getInt("Ammo"), 0, MAX_AMMO);
         this.interceptCount = tag.getInt("Intercepts");
+        this.disableTicks = Math.max(0, tag.getInt("DisableTicks"));
         this.targetYaw = tag.getFloat("TargetYaw");
         this.targetPitch = tag.getFloat("TargetPitch");
+        if (tag.contains("SlewYaw")) this.serverSlewYaw = tag.getFloat("SlewYaw");
+        if (tag.contains("SlewPitch")) this.serverSlewPitch = tag.getFloat("SlewPitch");
         this.hasActiveTarget = tag.getBoolean("HasTarget");
         if (tag.contains("LeftBarrel")) this.leftBarrelNext = tag.getBoolean("LeftBarrel");
         int incomingShots = tag.getInt("Shots");
         if (this.level != null && this.level.isClientSide) {
             if (this.clientShotInit && incomingShots != this.lastClientShotCounter) {
                 this.recoil = 1.0F;
+                if (!this.leftBarrelNext) {
+                    this.leftRecoil = 1.0F;
+                } else {
+                    this.rightRecoil = 1.0F;
+                }
             }
             this.lastClientShotCounter = incomingShots;
             this.clientShotInit = true;

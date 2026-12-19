@@ -65,6 +65,9 @@ public class ShahedLauncherRenderer implements BlockEntityRenderer<ShahedLaunche
             br = 0.25F; bg = 0.82F; bb = 1.0F;
         }
 
+        float dampedRecoil = ObjRenderHelper.springDampRecoil(recoil);
+        float armingTremor = arming ? Mth.sin(ageTicks * 2.2F) * 0.55F : 0.0F;
+
         ObjMesh mesh = ObjMeshLoader.getOrLoad(OBJ_LOC);
         if (mesh != null) {
             VertexConsumer solid = ObjRenderHelper.solidBuffer(buffer);
@@ -78,11 +81,12 @@ public class ShahedLauncherRenderer implements BlockEntityRenderer<ShahedLaunche
             ObjRenderHelper.renderBeacon(mesh, "beacon", poseStack, emissive, packedOverlay, br, bg, bb);
 
             poseStack.pushPose();
-            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"), -elev, 0.0F, 0.0F);
-            poseStack.translate(0.0F, 0.0F, -recoil * 0.08F);
+            ObjRenderHelper.rotateAroundPivot(poseStack, mesh.getPivot("rack"),
+                    -elev + dampedRecoil * 3.8F + armingTremor, 0.0F, 0.0F);
+            poseStack.translate(0.0F, 0.0F, -dampedRecoil * 0.10F);
             ObjRenderHelper.renderGroup(mesh, "rack", poseStack, solid, packedLight, packedOverlay);
 
-            float propSpinDeg = arming ? (ageTicks * 92.0F) : Mth.sin(ageTicks * 0.05F) * 11.5F;
+            float propSpinDeg = arming ? (ageTicks * 96.0F) : Mth.sin(ageTicks * 0.05F) * 14.0F;
             for (int i = 0; i < 4; i++) {
                 byte s = this.slotScratch[i];
                 boolean isDelta = (s == AbstractStrategicLauncherBlockEntity.SLOT_PRIMARY
@@ -115,6 +119,8 @@ public class ShahedLauncherRenderer implements BlockEntityRenderer<ShahedLaunche
                 float flashAlpha = Mth.clamp((recoil - 0.25F) / 0.75F, 0.0F, 1.0F);
                 ObjRenderHelper.renderEmissive(mesh, "exhaust_flash", poseStack, emissive,
                         packedOverlay, 1.0F, 0.72F, 0.26F, flashAlpha * 0.85F);
+                ObjRenderHelper.renderAfterburnerFlare(mesh, "exhaust_flash", poseStack, buffer,
+                        packedOverlay, ageTicks, 1.0F, 0.72F, 0.26F, 1.25F, flashAlpha);
             }
             poseStack.popPose();
             poseStack.popPose();

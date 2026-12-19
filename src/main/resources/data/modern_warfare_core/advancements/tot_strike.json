@@ -1,0 +1,33 @@
+{
+  "parent": "modern_warfare_core:root",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:command_center"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.tot_strike.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.tot_strike.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_command_and_depot": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": ["modern_warfare_core:command_center"]
+          },
+          {
+            "items": ["modern_warfare_core:missile_depot"]
+          }
+        ]
+      }
+    }
+  }
+}

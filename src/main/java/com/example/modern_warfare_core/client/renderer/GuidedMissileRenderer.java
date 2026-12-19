@@ -6,6 +6,7 @@ import com.example.modern_warfare_core.client.obj.ObjMesh;
 import com.example.modern_warfare_core.client.obj.ObjMeshLoader;
 import com.example.modern_warfare_core.client.obj.ObjRenderHelper;
 import com.example.modern_warfare_core.combat.BallisticHitEngine;
+import com.example.modern_warfare_core.entity.GuidedMissileEntity;
 import com.example.modern_warfare_core.physics.AeroFlightSolver;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
@@ -15,13 +16,13 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
-import com.example.modern_warfare_core.entity.GuidedMissileEntity;
+import net.minecraft.world.entity.projectile.Projectile;
 
-public class GuidedMissileRenderer<T extends GuidedMissileEntity> extends EntityRenderer<T> {
+public class GuidedMissileRenderer<T extends Projectile> extends EntityRenderer<T> {
     private static final ResourceLocation OBJ_LOC = ObjRenderHelper.objLoc("guided_missile");
     private static final ResourceLocation TEXTURE =
             new ResourceLocation(ModernWarfareCore.MOD_ID, "textures/entity/guided_missile.png");
-    private final GuidedMissileModel<T> model;
+    private final GuidedMissileModel<GuidedMissileEntity> model;
 
     public GuidedMissileRenderer(EntityRendererProvider.Context context) {
         super(context);
@@ -71,7 +72,9 @@ public class GuidedMissileRenderer<T extends GuidedMissileEntity> extends Entity
             ObjRenderHelper.applyAirframeDamageMotion(poseStack, damageFlags, ageInTicks, entity.getId(), false);
             poseStack.scale(-1.0F, -1.0F, 1.0F);
 
-            this.model.setupAnim(entity, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
+            if (entity instanceof GuidedMissileEntity gm) {
+                this.model.setupAnim(gm, 0.0F, 0.0F, ageInTicks, 0.0F, 0.0F);
+            }
             this.model.renderToBuffer(poseStack, buffer.getBuffer(this.model.renderType(TEXTURE)),
                     packedLight, OverlayTexture.NO_OVERLAY, 1.0F, 1.0F, 1.0F, 1.0F);
         }

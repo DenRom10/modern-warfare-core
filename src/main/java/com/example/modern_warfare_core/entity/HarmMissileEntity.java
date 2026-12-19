@@ -51,7 +51,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * AGM-88 HARM supersonic anti-radiation SEAD missile (v7.3.0).
+ * AGM-88 HARM supersonic anti-radiation SEAD missile (v8.0.0).
  * Upgrades:
  * - Weighted RF emitter scoring (Radar/SAM priority, emitter power & distance).
  * - Line-of-sight radar horizon check (elevated cruise widens horizon across hills).
@@ -60,7 +60,7 @@ import java.util.UUID;
  * - Full BallisticHitEngine structural damage flags, seeker blindness, and radiation disruption pulse on blast.
  */
 public class HarmMissileEntity extends Projectile {
-    public static final double RF_SCAN_RADIUS = 440.0D;
+    public static final double RF_SCAN_RADIUS = 480.0D;
     private static final double CRUISE_SPEED = 2.35D;
     private static final double DIVE_SPEED = 3.15D;
 
@@ -72,6 +72,8 @@ public class HarmMissileEntity extends Projectile {
             SynchedEntityData.defineId(HarmMissileEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
             SynchedEntityData.defineId(HarmMissileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_CRASHING =
+            SynchedEntityData.defineId(HarmMissileEntity.class, EntityDataSerializers.BOOLEAN);
 
     @Nullable
     private Vec3 fallbackTarget;
@@ -82,9 +84,11 @@ public class HarmMissileEntity extends Projectile {
     private int seekerLockTicks = 0;
     private int chaffCheckCooldown = 0;
     private boolean insDriftApplied = false;
+    private boolean freeLock = false; // Sneak+RMB test mode or raid wave: locks ANY active emitter regardless of owner
     private double launchY;
     private boolean airLaunched = false;
     private float health = 14.0F;
+    private int crashTicks = 0;
     private WarheadType warheadType = WarheadType.FRAGMENTATION;
     private final AeroFlightSolver.TurnState turnState = new AeroFlightSolver.TurnState();
     private final MissileChunkLoader chunkLoader = new MissileChunkLoader();
@@ -157,12 +161,37 @@ public class HarmMissileEntity extends Projectile {
         return (getDamageFlags() & flag) != 0;
     }
 
+    public void setFreeLock(boolean freeLock) {
+        this.freeLock = freeLock;
+    }
+
+    public boolean isFreeLock() {
+        return this.freeLock;
+    }
+
+    public boolean isCrashing() {
+        return this.entityData.get(DATA_CRASHING);
+    }
+
+    private void enterCrashDive() {
+        if (isCrashing()) return;
+        this.entityData.set(DATA_CRASHING, true);
+        addDamageFlag(BallisticHitEngine.FLAG_ENGINE_FIRE | BallisticHitEngine.FLAG_TUMBLE | BallisticHitEngine.FLAG_WING_LOSS);
+        this.crashTicks = 0;
+        if (this.level() instanceof ServerLevel sl) {
+            CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.2D, this.getZ(), 14, 0.35D, 0.35D, 0.35D, 0.16D);
+            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                    ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.45F, 0.62F, 300.0D);
+        }
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_LOCKED, false);
         this.entityData.define(DATA_HOJ_LOCKED, false);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
         this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
+        this.entityData.define(DATA_CRASHING, false);
     }
 
     @Override
@@ -198,7 +227,15 @@ public class HarmMissileEntity extends Projectile {
         }
 
         if (this.health <= 0.0F) {
+            if (isCrashing()) return true;
             BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            if (this.level() instanceof ServerLevel sl
+                    && ModConfig.COMMON.enableDamagedSpiral.get()
+                    && !this.onGround()
+                    && BallisticHitEngine.shouldEnterCrashDive(this, BallisticHitEngine.InterceptMethod.PROXIMITY_FRAG)) {
+                enterCrashDive();
+                return true;
+            }
             if (this.level() instanceof ServerLevel sl) {
                 CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), 1.6D);
             }
@@ -241,18 +278,48 @@ public class HarmMissileEntity extends Projectile {
         this.chunkLoader.update(this);
 
         if (this.tickCount > 900) {
-            explode(sl);
+            if (isCrashing()) {
+                WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                        WarheadType.HIGH_EXPLOSIVE, 3.6F, 26.0F, this.getDeltaMovement());
+                this.discard();
+            } else {
+                explode(sl);
+            }
             return;
         }
 
-        // Passive broadband RF seeker scan with dwell integration & HOJ fallback (keeps INS memory once locked!)
+        if (isCrashing()) {
+            this.crashTicks++;
+            Vec3 cur = this.getDeltaMovement();
+            double sx = Math.sin(this.crashTicks * 0.65D + this.getId()) * 0.12D;
+            double sz = Math.cos(this.crashTicks * 0.65D + this.getId()) * 0.12D;
+            Vec3 fall = new Vec3(cur.x * 0.94D + sx, Math.max(-2.5D, cur.y - 0.085D), cur.z * 0.94D + sz);
+            this.setDeltaMovement(fall);
+            this.setYRot(this.getYRot() + 30.0F);
+            this.setXRot(Math.min(82.0F, this.getXRot() + 5.2F));
+            if (this.crashTicks % 2 == 0) {
+                CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY() + 0.15D, this.getZ(), 2, 0.28D, 0.28D, 0.28D, 0.03D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.1D, this.getZ(), 2, 0.2D, 0.2D, 0.2D, 0.04D);
+            }
+            HitResult hit = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 3);
+            if ((hit != null && hit.getType() != HitResult.Type.MISS) || this.crashTicks > 95 || this.onGround() || this.isInWater()) {
+                WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                        WarheadType.HIGH_EXPLOSIVE, 3.6F, 26.0F, this.getDeltaMovement());
+                this.discard();
+                return;
+            }
+            this.setPos(this.getX() + fall.x, this.getY() + fall.y, this.getZ() + fall.z);
+            return;
+        }
+
+        // Active broadband RF seeker scan with dwell integration & HOJ fallback (keeps INS memory once locked!)
         if (this.chaffCheckCooldown > 0) this.chaffCheckCooldown--;
         if (!hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
-                && this.tickCount >= 10 && this.chaffCheckCooldown <= 0) {
+                && this.tickCount >= 6 && this.chaffCheckCooldown <= 0) {
             ChaffCountermeasureEntity chaff = ChaffCountermeasureEntity.findNearestChaff(sl, this.position(), 24.0D);
             if (chaff != null) {
                 this.chaffCheckCooldown = 14;
-                if (sl.random.nextFloat() < 0.62F) {
+                if (sl.random.nextFloat() < 0.56F) {
                     this.memorizedEmitterPos = chaff.blockPosition().immutable();
                     this.entityData.set(DATA_LOCKED, true);
                     CombatStatsManager.recordChaffSpoof(sl);
@@ -264,7 +331,7 @@ public class HarmMissileEntity extends Projectile {
             double emitterDistSqr = this.memorizedEmitterPos.distToCenterSqr(this.getX(), this.getY(), this.getZ());
             if (emitterDistSqr > 65.0D * 65.0D && !isActiveHostileEmitter(sl, this.memorizedEmitterPos, getSyncedOwnerUUID())) {
                 UUID myOwner = getSyncedOwnerUUID();
-                boolean jammedArea = ElectronicWarfareManager.getJammingStrength(sl, this.position(), myOwner) >= 0.35F;
+                boolean jammedArea = ElectronicWarfareManager.computeBurnThroughStrength(sl, this.position(), myOwner) >= 0.35F;
                 EmitterCandidate handoff = findBestEmitter(sl, myOwner, jammedArea);
                 if (handoff != null) {
                     this.memorizedEmitterPos = handoff.pos().immutable();
@@ -287,17 +354,26 @@ public class HarmMissileEntity extends Projectile {
             }
         }
         if (this.memorizedEmitterPos == null && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND)
-                && this.tickCount >= 8 && (this.tickCount & 1) == 0) {
+                && this.tickCount >= 4 && (this.tickCount & 1) == 0) {
             updateSeekerLock(sl);
+            // Visual RF active search pulse ring while hunting
+            if (this.tickCount % 16 == 0) {
+                CombatVfx.spawnEwPulseRing(sl, this.position(), 2.8D);
+                CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                        SoundEvents.NOTE_BLOCK_HAT.value(), SoundSource.HOSTILE, 0.65F, 1.85F, 180.0D);
+            }
         }
 
         Vec3 current = this.position();
+        boolean searchingMode = this.memorizedEmitterPos == null && this.tickCount < 420
+                && !hasDamageFlag(BallisticHitEngine.FLAG_SEEKER_BLIND);
         Vec3 activeTarget = this.memorizedEmitterPos != null
                 ? Vec3.atCenterOf(this.memorizedEmitterPos)
                 : this.fallbackTarget;
 
         if (activeTarget != null) {
-            if (current.distanceToSqr(activeTarget) < 9.0D) {
+            // Only detonate on fallback target when NOT actively searching for emitters (or when fuel is running low)
+            if (!searchingMode && current.distanceToSqr(activeTarget) < 9.0D) {
                 explode(sl);
                 return;
             }
@@ -309,11 +385,25 @@ public class HarmMissileEntity extends Projectile {
 
             double throttleScale = AeroFlightSolver.computeBoosterThrottle(this.tickCount, this.airLaunched ? 3 : 0, 22);
             Vec3 nextVel;
-            if (!this.airLaunched && this.tickCount < 16 && horiz > 30.0D) {
+            if (!this.airLaunched && this.tickCount < 16 && (searchingMode || horiz > 30.0D)) {
                 Vec3 aim = current.add(hDir.scale(16.0D)).add(0.0D, 24.0D, 0.0D);
                 nextVel = AeroFlightSolver.stepFixedWingSmooth(
                         this.turnState, sl, current, this.getDeltaMovement(), aim,
                         CRUISE_SPEED, 0.30D * throttleScale, 0.0085D, 0.94D, 0.034D, 0.17D, 0.08D, 0.20D, 0.26D);
+            } else if (searchingMode) {
+                // Active SEAD wide S-weave lofted search sweep around target corridor until an emitter lights up
+                double terrainY = AeroFlightSolver.sampleTerrainHeightAhead(sl, current, hDir, this.launchY, 22.0D, 48.0D);
+                double loftY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 56.0D, terrainY + 46.0D));
+                double sweepAngle = this.tickCount * 0.085D + this.getId() * 0.5D;
+                Vec3 orbitPt = activeTarget.add(Math.cos(sweepAngle) * 78.0D, 0.0D, Math.sin(sweepAngle) * 78.0D);
+                Vec3 aim = horiz > 90.0D
+                        ? new Vec3(current.x + hDir.x * 44.0D - hDir.z * Math.sin(sweepAngle) * 26.0D,
+                        loftY,
+                        current.z + hDir.z * 44.0D + hDir.x * Math.sin(sweepAngle) * 26.0D)
+                        : new Vec3(orbitPt.x, loftY, orbitPt.z);
+                nextVel = AeroFlightSolver.stepFixedWingSmooth(
+                        this.turnState, sl, current, this.getDeltaMovement(), aim,
+                        CRUISE_SPEED * 0.90D, 0.24D * throttleScale, 0.0090D, 0.95D, 0.030D, 0.21D, 0.08D, 0.20D, 0.26D);
             } else if (horiz > 66.0D) {
                 double terrainY = AeroFlightSolver.sampleTerrainHeightAhead(sl, current, hDir, this.launchY, 22.0D, 48.0D);
                 double loftY = Math.min(maxAlt, Math.max(Math.max(this.launchY, activeTarget.y) + 52.0D, terrainY + 42.0D));
@@ -324,18 +414,18 @@ public class HarmMissileEntity extends Projectile {
             } else {
                 nextVel = AeroFlightSolver.stepAugmentedProportionalNavigation(
                         this.turnState, sl, current, this.getDeltaMovement(), activeTarget, Vec3.ZERO, Vec3.ZERO,
-                        4.4D, 0.68D, DIVE_SPEED, 0.34D * throttleScale, 0.0075D, true, 0.025D, 0.44D);
+                        4.6D, 0.72D, DIVE_SPEED, 0.34D * throttleScale, 0.0075D, true, 0.025D, 0.44D);
             }
             nextVel = BallisticHitEngine.stepDamagedFlightPhysics(this, nextVel, getDamageFlags(), this.tickCount);
             this.setDeltaMovement(nextVel);
 
             if (this.tickCount % 22 == 0) {
-                sl.playSound(null, current.x, current.y, current.z,
-                        ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.25F, 1.20F);
+                CombatVfx.playLongRangeSound(sl, current.x, current.y, current.z,
+                        ModSounds.JET_TURBINE.get(), SoundSource.HOSTILE, 1.25F, 1.20F, 280.0D);
             }
-            if (this.tickCount % 22 == 0 && nextVel.lengthSqr() > 1.8D) {
-                sl.playSound(null, current.x, current.y, current.z,
-                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.60F, 1.16F);
+            if (this.tickCount % 22 == 11 && nextVel.lengthSqr() > 1.8D) {
+                CombatVfx.playLongRangeSound(sl, current.x, current.y, current.z,
+                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.45F, 1.16F, 320.0D);
             }
             if (this.tickCount % 22 == 0 && AtmosphereModel.isSupersonic(nextVel.length())) {
                 BallisticsOverpressure.spawnSonicBoomCone(sl, current, nextVel, ModConfig.COMMON.lowPowerMode.get());
@@ -375,7 +465,7 @@ public class HarmMissileEntity extends Projectile {
 
     private void updateSeekerLock(ServerLevel sl) {
         UUID myOwner = getSyncedOwnerUUID();
-        boolean jammedArea = ElectronicWarfareManager.getJammingStrength(sl, this.position(), myOwner) >= 0.35F;
+        boolean jammedArea = ElectronicWarfareManager.computeBurnThroughStrength(sl, this.position(), myOwner) >= 0.35F;
 
         EmitterCandidate candidate = findBestEmitter(sl, myOwner, jammedArea);
         if (candidate == null) {
@@ -394,13 +484,15 @@ public class HarmMissileEntity extends Projectile {
         }
 
         double distSqr = candidate.pos.distToCenterSqr(this.getX(), this.getY(), this.getZ());
-        int requiredDwell = distSqr < 75.0D * 75.0D ? 2 : 6;
+        int requiredDwell = distSqr < 90.0D * 90.0D ? 2 : 4;
         if (this.seekerLockTicks >= requiredDwell) {
             this.memorizedEmitterPos = candidate.pos.immutable();
             this.entityData.set(DATA_LOCKED, true);
             this.entityData.set(DATA_HOJ_LOCKED, candidate.isHoj);
-            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.HOSTILE, 1.3F, candidate.isHoj ? 1.55F : 1.92F);
+            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.HOSTILE, 1.25F, candidate.isHoj ? 1.55F : 1.92F, 240.0D);
+            CombatStatsManager.recordBdaEvent(sl, "HARM LOCK " + (candidate.isHoj ? "HOJ" : "RF")
+                    + " (" + candidate.pos.getX() + "," + candidate.pos.getZ() + ")");
         }
     }
 
@@ -471,29 +563,30 @@ public class HarmMissileEntity extends Projectile {
         if (clip.getType() == HitResult.Type.MISS) {
             return true;
         }
-        return clip.getLocation().distanceToSqr(Vec3.atCenterOf(emitterPos)) <= 16.0D;
+        return clip.getLocation().distanceToSqr(Vec3.atCenterOf(emitterPos)) <= 36.0D;
     }
 
     private boolean isActiveHostileEmitter(ServerLevel sl, BlockPos pos, @Nullable UUID myOwner) {
         if (!sl.isLoaded(pos)) return false;
         BlockEntity be = sl.getBlockEntity(pos);
+        boolean ignoreOwner = this.freeLock;
         if (be instanceof RadarStationBlockEntity r) {
-            return r.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, r.getOwnerUUID());
+            return r.isActive() && (ignoreOwner || !TargetClassifier.isOwnerFriendly(sl, myOwner, r.getOwnerUUID()));
         }
         if (be instanceof AirDefenseTurretBlockEntity t) {
-            return t.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, t.getOwnerUUID());
+            return t.isActive() && (ignoreOwner || !TargetClassifier.isOwnerFriendly(sl, myOwner, t.getOwnerUUID()));
         }
         if (be instanceof FlakTurretBlockEntity f) {
-            return f.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, f.getOwnerUUID());
+            return f.isActive() && (ignoreOwner || !TargetClassifier.isOwnerFriendly(sl, myOwner, f.getOwnerUUID()));
         }
         if (be instanceof EwJammerBlockEntity j) {
-            return j.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, j.getOwnerUUID());
+            return j.isActive() && (ignoreOwner || !TargetClassifier.isOwnerFriendly(sl, myOwner, j.getOwnerUUID()));
         }
         if (be instanceof SigintStationBlockEntity s) {
-            return s.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, s.getOwnerUUID());
+            return s.isActive() && (ignoreOwner || !TargetClassifier.isOwnerFriendly(sl, myOwner, s.getOwnerUUID()));
         }
         if (be instanceof RfDecoyBlockEntity d) {
-            return d.isActive() && !TargetClassifier.isOwnerFriendly(sl, myOwner, d.getOwnerUUID());
+            return d.isActive() && (ignoreOwner || !TargetClassifier.isOwnerFriendly(sl, myOwner, d.getOwnerUUID()));
         }
         return false;
     }
@@ -535,6 +628,9 @@ public class HarmMissileEntity extends Projectile {
         tag.putBoolean("Locked", isSeekerLocked());
         tag.putBoolean("HojLocked", isHojLocked());
         tag.putBoolean("InsDriftApplied", this.insDriftApplied);
+        tag.putBoolean("FreeLock", this.freeLock);
+        tag.putBoolean("Crashing", isCrashing());
+        tag.putInt("CrashTicks", this.crashTicks);
         UUID ownerId = getSyncedOwnerUUID();
         if (ownerId != null) tag.putUUID("SyncedOwnerUUID", ownerId);
         if (this.fallbackTarget != null) {
@@ -561,6 +657,9 @@ public class HarmMissileEntity extends Projectile {
         this.entityData.set(DATA_LOCKED, tag.getBoolean("Locked"));
         this.entityData.set(DATA_HOJ_LOCKED, tag.getBoolean("HojLocked"));
         this.insDriftApplied = tag.getBoolean("InsDriftApplied");
+        this.freeLock = tag.getBoolean("FreeLock");
+        this.entityData.set(DATA_CRASHING, tag.getBoolean("Crashing"));
+        this.crashTicks = tag.getInt("CrashTicks");
         if (tag.hasUUID("SyncedOwnerUUID")) setSyncedOwnerUUID(tag.getUUID("SyncedOwnerUUID"));
         if (tag.contains("FX")) this.fallbackTarget = new Vec3(tag.getDouble("FX"), tag.getDouble("FY"), tag.getDouble("FZ"));
         if (tag.contains("EX")) {

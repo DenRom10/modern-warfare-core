@@ -2,6 +2,7 @@ package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModConfig;
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.InterceptorProjectileEntity;
@@ -448,7 +449,7 @@ public class AirDefenseTurretBlockEntity extends BlockEntity implements Radiatio
     }
 
     protected boolean isValidTarget(Level level, Vec3 turretEye, Entity entity) {
-        if (!entity.isAlive()) return false;
+        if (!entity.isAlive() || BallisticHitEngine.isCrashingEntity(entity)) return false;
 
         boolean validType = false;
         if (TargetClassifier.isAirThreat(entity)) {

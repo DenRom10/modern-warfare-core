@@ -36,9 +36,11 @@ public class TurretHudOverlay implements IGuiOverlay {
             String title = Component.translatable(st.getBlockTranslationKey()).getString();
             String status = Component.translatable(sys.getMode().translationKey).getString();
             if (!sys.isActive() && sys.getMode() != AirDefenseTurretBlockEntity.TurretMode.STANDBY) {
-                status += " [REDSTONE OFF]";
+                status += " [EMCON/OFF]";
             } else if (st.isVerticalLaunch() && sys.deployProgress < 0.95F && sys.isActive()) {
                 status += " [ERECTING " + Math.round(sys.deployProgress * 100.0F) + "%]";
+            } else if (sys.isActive()) {
+                status += " [CEC 0.65x]";
             }
             String ammo = st.ammoLabel + " " + sys.getAmmoInPod() + "/" + st.maxAmmo
                     + "  R:" + (int) st.baseScanRadius + "m  K:" + sys.getInterceptCount();

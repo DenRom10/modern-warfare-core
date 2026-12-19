@@ -11,6 +11,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -53,6 +54,46 @@ public final class CombatVfx {
         for (ServerPlayer player : level.players()) {
             if (player.distanceToSqr(x, y, z) <= LONG_RANGE_SQ) {
                 level.sendParticles(player, particle, true, x, y, z, count, dx, dy, dz, speed);
+            }
+        }
+    }
+
+    /**
+     * Plays a directional, softly attenuated spatial sound audible far beyond Minecraft's default 16-block cutoff.
+     * Places a per-player offset sound packet 10-12m toward the true bearing so stereo imaging feels authentic
+     * while capping volume safely so distant events never clip or deafen players.
+     */
+    public static void playLongRangeSound(ServerLevel level, double x, double y, double z,
+                                          SoundEvent sound, SoundSource source,
+                                          float baseVolume, float pitch, double maxDistance) {
+        double maxDist = Math.max(24.0D, Math.min(520.0D, maxDistance));
+        double maxSq = maxDist * maxDist;
+        float closeRadius = 32.0F;
+
+        for (ServerPlayer player : level.players()) {
+            double dx = x - player.getX();
+            double dy = y - player.getY();
+            double dz = z - player.getZ();
+            double dSq = dx * dx + dy * dy + dz * dz;
+            if (dSq > maxSq) continue;
+
+            double dist = Math.sqrt(dSq);
+            if (dist <= closeRadius) {
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                        net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+                        source, x, y, z, Mth.clamp(baseVolume, 0.1F, 2.2F), pitch, level.random.nextLong()));
+            } else {
+                // Smooth inverse-distance rolloff with comfortable distant floor
+                double t = Mth.clamp(1.0D - (dist - closeRadius) / Math.max(1.0D, maxDist - closeRadius), 0.0D, 1.0D);
+                float vol = (float) Mth.clamp(baseVolume * (0.12D + 0.88D * t * t), 0.08D, 1.35D);
+                double inv = 1.0D / Math.max(0.001D, dist);
+                double sx = player.getX() + dx * inv * 11.5D;
+                double sy = player.getY() + dy * inv * 5.5D;
+                double sz = player.getZ() + dz * inv * 11.5D;
+                float distPitch = Mth.clamp(pitch - (float) (dist / 900.0D) * 0.12F, 0.55F, 2.0F);
+                player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                        net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(sound),
+                        source, sx, sy, sz, vol, distPitch, level.random.nextLong()));
             }
         }
     }
@@ -160,26 +201,29 @@ public final class CombatVfx {
             }
         }
 
-        float heavyVol = Mth.clamp(2.2F + blastPower * 0.32F, 2.0F, 5.5F);
+        float heavyVol = Mth.clamp(1.6F + blastPower * 0.16F, 1.3F, 2.2F);
         float pitch = Mth.clamp(1.12F - blastPower * 0.04F, 0.62F, 1.12F);
-        level.playSound(null, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, heavyVol, pitch);
+        double soundRange = Mth.clamp(180.0D + blastPower * 30.0D, 180.0D, 450.0D);
+        playLongRangeSound(level, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, heavyVol, pitch, soundRange);
 
-        // Distant acoustic shockwave thunder for players 48..280 blocks away
+        // Extra distant thunder roll layer for heavy impacts 48..420 blocks away
         if (blastPower >= 3.5F) {
-            double maxDist = Mth.clamp(120.0D + blastPower * 22.0D, 120.0D, 320.0D);
+            double maxDist = Mth.clamp(180.0D + blastPower * 32.0D, 180.0D, 420.0D);
             double minSq = 46.0D * 46.0D;
             double maxSq = maxDist * maxDist;
             for (ServerPlayer player : level.players()) {
                 double dSq = player.distanceToSqr(x, y, z);
                 if (dSq >= minSq && dSq <= maxSq) {
                     double dist = Math.sqrt(dSq);
-                    float vol = (float) Mth.clamp((1.0D - dist / maxDist) * 1.35D, 0.12D, 1.1D);
+                    float vol = (float) Mth.clamp((1.0D - dist / maxDist) * 1.15D, 0.14D, 1.05D);
                     Vec3 toBlast = new Vec3(x - player.getX(), y - player.getY(), z - player.getZ()).normalize();
                     double sx = player.getX() + toBlast.x * 12.0D;
                     double sy = player.getY() + toBlast.y * 6.0D;
                     double sz = player.getZ() + toBlast.z * 12.0D;
-                    level.playSound(null, sx, sy, sz, ModSounds.EXPLOSION_DISTANT.get(),
-                            SoundSource.AMBIENT, vol, Mth.clamp(0.95F - (float) (dist / 480.0D), 0.55F, 0.95F));
+                    player.connection.send(new net.minecraft.network.protocol.game.ClientboundSoundPacket(
+                            net.minecraft.core.registries.BuiltInRegistries.SOUND_EVENT.wrapAsHolder(ModSounds.EXPLOSION_DISTANT.get()),
+                            SoundSource.AMBIENT, sx, sy, sz, vol,
+                            Mth.clamp(0.95F - (float) (dist / 520.0D), 0.55F, 0.95F), level.random.nextLong()));
                 }
             }
         }
@@ -286,8 +330,8 @@ public final class CombatVfx {
         sendLongRange(level, ParticleTypes.CRIT, x, y, z, low ? 6 : 14, 0.5D, 0.5D, 0.5D, 0.42D);
         sendLongRange(level, ParticleTypes.FLAME, x, y, z, low ? 4 : 9, 0.25D, 0.25D, 0.25D, 0.14D);
         sendSmokeBurst(level, BurstType.FLAK_AIRBURST, x, y, z, 0.0D, 1.0D, 0.0D, 1.0F);
-        level.playSound(null, x, y, z, ModSounds.FLAK_AIRBURST.get(), SoundSource.BLOCKS, 2.4F,
-                0.88F + level.random.nextFloat() * 0.24F);
+        playLongRangeSound(level, x, y, z, ModSounds.FLAK_AIRBURST.get(), SoundSource.BLOCKS, 1.45F,
+                0.88F + level.random.nextFloat() * 0.24F, 240.0D);
     }
 
     /** Crisp vapor-cone Mach shock ring perpendicular to a supersonic missile's velocity vector. */
@@ -331,8 +375,8 @@ public final class CombatVfx {
         sendLongRange(level, ParticleTypes.END_ROD, pos.x, pos.y, pos.z, 10, 0.18D, 0.18D, 0.18D, 0.12D);
         sendLongRange(level, ParticleTypes.FIREWORK, pos.x, pos.y, pos.z, 8, 0.14D, 0.14D, 0.14D, 0.09D);
         sendSmokeBurst(level, BurstType.FLARE_POP, pos.x, pos.y, pos.z, 0.0D, 1.0D, 0.0D, 1.0F);
-        level.playSound(null, pos.x, pos.y, pos.z, ModSounds.FLARE_DEPLOY.get(), SoundSource.NEUTRAL, 2.2F,
-                0.92F + level.random.nextFloat() * 0.18F);
+        playLongRangeSound(level, pos.x, pos.y, pos.z, ModSounds.FLARE_DEPLOY.get(), SoundSource.NEUTRAL, 1.25F,
+                0.92F + level.random.nextFloat() * 0.18F, 180.0D);
     }
 
     /** Mid-air intercept fireball when SAM / MANPADS destroys an inbound threat. */
@@ -352,7 +396,8 @@ public final class CombatVfx {
         sendLongRange(level, PLASMA_CYAN, x, y, z, Math.max(4, (int) Math.round((low ? 5 : 12) * s)), 0.85D * s, 0.85D * s, 0.85D * s, 0.10D * s);
         sendLongRange(level, ParticleTypes.LAVA, x, y, z, Math.max(4, (int) Math.round((low ? 6 : 16) * s)), 0.9D * s, 0.9D * s, 0.9D * s, 0.25D);
         sendSmokeBurst(level, BurstType.AIR_INTERCEPT, x, y, z, 0.0D, 1.0D, 0.0D, Mth.clamp(1.15F * sf, 0.7F, 2.6F));
-        level.playSound(null, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS, Mth.clamp(3.4F * (0.75F + 0.25F * sf), 2.4F, 4.8F), 1.15F);
+        playLongRangeSound(level, x, y, z, ModSounds.EXPLOSION_HEAVY.get(), SoundSource.BLOCKS,
+                Mth.clamp(1.55F * (0.75F + 0.25F * sf), 1.15F, 2.15F), 1.15F, 340.0D);
         spawnFallingAirframeDebris(level, new Vec3(x, y, z), Vec3.ZERO);
     }
 

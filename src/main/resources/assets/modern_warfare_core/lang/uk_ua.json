@@ -24,7 +24,7 @@
   "block.modern_warfare_core.shahed_launcher": "Стратегічна 4-рейкова ПУ БПЛА (Shahed)",
   "block.modern_warfare_core.sigint_station": "Станція радіотехнічної розвідки (SIGINT)",
   "block.modern_warfare_core.tactical_uav_launcher": "Тактична пневматична катапульта БПЛА",
-  "creativetab.modern_warfare_tab": "Modern Warfare Core 7.3.0",
+  "creativetab.modern_warfare_tab": "Modern Warfare Core 8.0.0",
   "entity.modern_warfare_core.artillery_shell": "155мм артилерійський снаряд",
   "entity.modern_warfare_core.ballistic_missile": "MGM-140 ATACMS",
   "entity.modern_warfare_core.bayraktar_drone": "Bayraktar TB2",
@@ -655,6 +655,23 @@
   "advancements.modern_warfare_core.field_engineer.title": "Мобільне передислокування",
   "advancements.modern_warfare_core.field_engineer.description": "Створіть польовий монтажний ключ для перенесення заряджених установок",
   "advancements.modern_warfare_core.bunker_protocol.title": "Залізний бастіон",
-  "advancements.modern_warfare_core.bunker_protocol.description": "Отримайте армований бетон та герметичні бункерні двері"
+  "advancements.modern_warfare_core.bunker_protocol.description": "Отримайте армований бетон та герметичні бункерні двері",
+  "advancements.modern_warfare_core.buddy_lasing.title": "Парна підсвітка цілі",
+  "advancements.modern_warfare_core.buddy_lasing.description": "Поєднайте БПЛА-розвідник «Шарк» із лазерним цілевказувачем",
+  "advancements.modern_warfare_core.emcon_survivor.title": "Привид в ефірі",
+  "advancements.modern_warfare_core.emcon_survivor.description": "Розгорніть РЛС АФАР разом із радіолокаційною приманкою",
+  "advancements.modern_warfare_core.tot_strike.title": "Одночасний удар TOT",
+  "advancements.modern_warfare_core.tot_strike.description": "Поєднайте командний центр і склад ракет для мережевого залпу",
+  "advancements.modern_warfare_core.bunker_breach.title": "Інженер укріплень",
+  "advancements.modern_warfare_core.bunker_breach.description": "Підготуйте ремкомплект та армований бетон для відновлення пошкоджених стін",
+  "message.modern_warfare_core.repair_concrete_restored": "Пошкоджений фортифікаційний бетон відновлено!",
+  "screen.modern_warfare_core.command_center.bda": "ЖУРН",
+  "screen.modern_warfare_core.command_center.support_short": "МЕРЕЖ",
+  "screen.modern_warfare_core.command_center.bda_header": "ЖУРНАЛ БОЙОВИХ ПОДІЙ BDA (%d)",
+  "screen.modern_warfare_core.command_center.bda_empty": "Бойових контактів ще не зафіксовано",
+  "advancements.modern_warfare_core.theater_commander.title": "Командувач театру оборони",
+  "advancements.modern_warfare_core.theater_commander.description": "Поєднайте командний центр із РЛС АФАР для проведення багатохвильових операцій ППО",
+  "advancements.modern_warfare_core.electronic_supremacy.title": "Перевага в ефірі",
+  "advancements.modern_warfare_core.electronic_supremacy.description": "Об'єднайте станцію РЕБ і пеленгатор SIGINT для контролю електромагнітного спектра"
 }
 

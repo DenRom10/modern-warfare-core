@@ -20,7 +20,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * Unified aerodynamic & guidance integrator for Modern Warfare Core v7.3.0.
+ * Unified aerodynamic & guidance integrator for Modern Warfare Core v8.0.0.
  * Features:
  * - Second-order angular inertia ({@link TurnState}) with smooth roll-in and roll-out (no sharp snaps!)
  * - Soft S-curve proportional angle damping even for stateless fixed-wing guidance calls
@@ -191,7 +191,10 @@ public final class AeroFlightSolver {
                                            double windFactor, double angularAccelFactor, double minSpeedFloor) {
         double rho = AtmosphereModel.airDensity(pos.y);
         double weatherDrag = AtmosphereModel.weatherDragMultiplier(level);
-        Vec3 wind = AtmosphereModel.getWindVector(level, pos.y).scale(windFactor);
+        int seed = state != null ? System.identityHashCode(state) : (int) Math.floor(pos.x * 13.0D + pos.z * 7.0D);
+        Vec3 wind = AtmosphereModel.getWindVector(level, pos.y)
+                .add(AtmosphereModel.getTurbulenceVector(level, pos.y, seed))
+                .scale(windFactor);
 
         Vec3 toAim = aimPoint.subtract(pos);
         double distToAim = toAim.length();
@@ -330,7 +333,10 @@ public final class AeroFlightSolver {
                                                 double windFactor, double angularAccelFactor) {
         double rho = AtmosphereModel.airDensity(pos.y);
         double weatherDrag = AtmosphereModel.weatherDragMultiplier(level);
-        Vec3 wind = AtmosphereModel.getWindVector(level, pos.y).scale(windFactor);
+        int seed = state != null ? System.identityHashCode(state) : (int) Math.floor(pos.x * 13.0D + pos.z * 7.0D);
+        Vec3 wind = AtmosphereModel.getWindVector(level, pos.y)
+                .add(AtmosphereModel.getTurbulenceVector(level, pos.y, seed))
+                .scale(windFactor);
 
         Vec3 airVel = vel.subtract(wind);
         double speed = airVel.length();
@@ -528,7 +534,10 @@ public final class AeroFlightSolver {
                                           double gravity, double dragCoeff, double windFactor) {
         double rho = AtmosphereModel.airDensity(pos.y);
         double weatherDrag = AtmosphereModel.weatherDragMultiplier(level);
-        Vec3 wind = AtmosphereModel.getWindVector(level, pos.y).scale(windFactor);
+        int seed = (int) Math.floor(pos.x * 13.0D + pos.z * 7.0D);
+        Vec3 wind = AtmosphereModel.getWindVector(level, pos.y)
+                .add(AtmosphereModel.getTurbulenceVector(level, pos.y, seed))
+                .scale(windFactor);
         Vec3 airVel = vel.subtract(wind);
         double speed = airVel.length();
         if (speed < 1.0E-5D) {

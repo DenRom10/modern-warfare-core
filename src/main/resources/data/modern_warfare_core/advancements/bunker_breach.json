@@ -1,0 +1,33 @@
+{
+  "parent": "modern_warfare_core:bunker_protocol",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:repair_kit"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.bunker_breach.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.bunker_breach.description"
+    },
+    "frame": "task",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_repair_and_bunker": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": ["modern_warfare_core:repair_kit"]
+          },
+          {
+            "items": ["modern_warfare_core:reinforced_concrete"]
+          }
+        ]
+      }
+    }
+  }
+}

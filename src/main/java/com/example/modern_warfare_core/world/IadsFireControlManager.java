@@ -173,6 +173,58 @@ public final class IadsFireControlManager {
         return countActiveEngagements(level, target.getUUID(), now) >= max;
     }
 
+    /**
+     * Computes a dynamic tactical threat priority score for IADS engagement ordering.
+     * Prioritizes HYPERSONIC_ABM &gt; BALLISTIC_ABM &gt; CRUISE_SEAD &gt; ARTILLERY_CRAM &gt; DRONE_MUNITION,
+     * boosted by closing speed and proximity to the defended battery.
+     */
+    public static double computeThreatScore(Entity target, Vec3 batteryPos, long now) {
+        if (target == null || !target.isAlive()) {
+            return 0.0D;
+        }
+        TargetClassifier.ThreatTier tier = TargetClassifier.getThreatTier(target);
+        double tierWeight = switch (tier) {
+            case HYPERSONIC_ABM -> 100.0D;
+            case BALLISTIC_ABM -> 82.0D;
+            case CRUISE_SEAD -> 66.0D;
+            case ARTILLERY_CRAM -> 50.0D;
+            case DRONE_MUNITION -> 34.0D;
+            case MOB -> 16.0D;
+        };
+        Vec3 toBattery = batteryPos.subtract(target.position());
+        double dist = Math.max(8.0D, toBattery.length());
+        double proximityBonus = Mth.clamp(120.0D / dist, 0.0D, 30.0D);
+
+        Vec3 vel = target.getDeltaMovement();
+        double closingSpeed = toBattery.normalize().dot(vel);
+        double approachBonus = closingSpeed > 0.0D ? Math.min(28.0D, closingSpeed * 11.0D) : -8.0D;
+
+        // Slight freshness jitter tie-breaker avoids synchronized starvation across ticks
+        double cycleTie = (Math.abs(target.getId() * 17 + now) % 5) * 0.1D;
+        return tierWeight + proximityBonus + approachBonus + cycleTie;
+    }
+
+    /**
+     * Returns the count of currently live, unexpired datalink tracks in this dimension.
+     */
+    public static int getActiveTrackCount(ServerLevel level) {
+        if (level == null) {
+            return 0;
+        }
+        Map<UUID, TrackInfo> map = TRACKS.get(level.dimension());
+        if (map == null || map.isEmpty()) {
+            return 0;
+        }
+        long now = level.getGameTime();
+        int count = 0;
+        for (TrackInfo info : map.values()) {
+            if (now - info.lastUpdatedTick <= TRACK_TTL_TICKS) {
+                count++;
+            }
+        }
+        return count;
+    }
+
     public static boolean isCommittedBy(Level level, UUID targetId, BlockPos batteryPos, long now) {
         if (level == null || level.isClientSide || targetId == null || batteryPos == null) {
             return false;

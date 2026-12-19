@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.FlakTracerEntity;
@@ -419,7 +420,7 @@ public class FlakTurretBlockEntity extends BlockEntity implements RadiationDisru
     }
 
     private boolean isValidTarget(Level level, Vec3 eye, Entity entity) {
-        if (!entity.isAlive()) return false;
+        if (!entity.isAlive() || BallisticHitEngine.isCrashingEntity(entity)) return false;
         boolean valid = false;
         if (TargetClassifier.isAirThreat(entity)) {
             if (this.mode == AirDefenseTurretBlockEntity.TurretMode.ALL_AIR) {

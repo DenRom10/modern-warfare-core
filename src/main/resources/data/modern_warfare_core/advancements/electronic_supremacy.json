@@ -1,0 +1,33 @@
+{
+  "parent": "modern_warfare_core:sead_hunter",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:ew_jammer"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.electronic_supremacy.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.electronic_supremacy.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_ew_and_sigint": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": ["modern_warfare_core:ew_jammer"]
+          },
+          {
+            "items": ["modern_warfare_core:sigint_station"]
+          }
+        ]
+      }
+    }
+  }
+}

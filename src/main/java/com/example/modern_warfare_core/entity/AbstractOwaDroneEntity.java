@@ -89,6 +89,9 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
             SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.BOOLEAN);
     protected static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
             SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.INT);
+    protected static final EntityDataAccessor<Boolean> DATA_CRASHING =
+            SynchedEntityData.defineId(AbstractOwaDroneEntity.class, EntityDataSerializers.BOOLEAN);
+    protected int crashTicks = 0;
 
 
     @Nullable
@@ -229,12 +232,31 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         return (getDamageFlags() & flag) != 0;
     }
 
+    public boolean isCrashing() {
+        return this.entityData.get(DATA_CRASHING);
+    }
+
+    protected void enterCrashDive() {
+        if (this.entityData.get(DATA_CRASHING)) return;
+        this.entityData.set(DATA_CRASHING, true);
+        this.entityData.set(DATA_DAMAGED, true);
+        addDamageFlag(BallisticHitEngine.FLAG_ENGINE_FIRE | BallisticHitEngine.FLAG_TUMBLE | BallisticHitEngine.FLAG_WING_LOSS);
+        this.crashTicks = 0;
+        if (this.level() instanceof ServerLevel sl) {
+            CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.2D, this.getZ(), 12, 0.3D, 0.3D, 0.3D, 0.14D);
+            CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY() + 0.2D, this.getZ(), 8, 0.3D, 0.3D, 0.3D, 0.05D);
+            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                    ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.35F, 0.68F, 260.0D);
+        }
+    }
+
     @Override
     protected void defineSynchedData() {
         this.entityData.define(DATA_PHASE, 0);
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
         this.entityData.define(DATA_DAMAGED, false);
         this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
+        this.entityData.define(DATA_CRASHING, false);
     }
 
     @Override
@@ -274,14 +296,24 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         }
 
         if (this.health <= 0.0F) {
+            if (isCrashing()) {
+                return true;
+            }
             BallisticHitEngine.notifyAttacker(source, eval, this, true);
+            if (this.level() instanceof ServerLevel sl
+                    && ModConfig.COMMON.enableDamagedSpiral.get()
+                    && !this.onGround()
+                    && BallisticHitEngine.shouldEnterCrashDive(this, BallisticHitEngine.InterceptMethod.PROXIMITY_FRAG)) {
+                enterCrashDive();
+                return true;
+            }
             if (p.explodeOnShotDown()) {
                 explode();
             } else {
                 if (this.level() instanceof ServerLevel sl) {
                     CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), 1.35D);
-                    sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                            SoundEvents.GENERIC_EXPLODE, SoundSource.NEUTRAL, 1.4F, 1.35F);
+                    CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                            SoundEvents.GENERIC_EXPLODE, SoundSource.NEUTRAL, 1.35F, 1.35F, 240.0D);
                 }
                 this.discard();
             }
@@ -325,37 +357,75 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         this.chunkLoader.update(this);
 
         if (this.tickCount > p.maxTicks()) {
-            explode();
+            if (isCrashing()) {
+                explodeResidual(sl, 0.55F);
+            } else {
+                explode();
+            }
             return;
         }
 
         // Underwater impact short-circuit / detonation
         if (this.isInWater() && this.tickCount > 10) {
-            explode();
+            if (isCrashing()) {
+                explodeResidual(sl, 0.55F);
+            } else {
+                explode();
+            }
             return;
         }
 
         onServerTickExtra(sl);
 
-        // Characteristic engine audio pulse (sputters when damaged)
+        // Spinning burning falling wreck state after lethal intercept
+        if (isCrashing()) {
+            this.crashTicks++;
+            Vec3 cur = this.getDeltaMovement();
+            double spiralX = Math.sin(this.crashTicks * 0.65D + this.getId()) * 0.085D;
+            double spiralZ = Math.cos(this.crashTicks * 0.65D + this.getId()) * 0.085D;
+            Vec3 fall = new Vec3(cur.x * 0.94D + spiralX, Math.max(-2.1D, cur.y - 0.072D), cur.z * 0.94D + spiralZ);
+            this.setDeltaMovement(fall);
+            this.setYRot(this.getYRot() + 31.0F);
+            this.setXRot(Math.min(82.0F, this.getXRot() + 5.5F));
+
+            if (this.crashTicks % 2 == 0) {
+                CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY() + 0.15D, this.getZ(),
+                        2, 0.22D, 0.22D, 0.22D, 0.03D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.1D, this.getZ(),
+                        2, 0.16D, 0.16D, 0.16D, 0.04D);
+            }
+            if (this.crashTicks % 18 == 0) {
+                CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                        ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.05F, 0.62F, 220.0D);
+            }
+            HitResult hit = ProjectileUtil.getHitResultOnMoveVector(this, this::canHitEntity);
+            if ((hit != null && hit.getType() != HitResult.Type.MISS) || this.crashTicks > 95 || this.onGround() || this.isInWater()) {
+                explodeResidual(sl, 0.55F);
+                return;
+            }
+            this.setPos(this.getX() + fall.x, this.getY() + fall.y, this.getZ() + fall.z);
+            return;
+        }
+
+        // Characteristic engine audio pulse (sputters when damaged) — audible across long range!
         boolean damaged = isDamagedAirframe();
         if (p.engineSoundInterval() > 0 && this.tickCount % p.engineSoundInterval() == 0) {
             if (!damaged || this.random.nextFloat() > 0.32F) {
                 float pitch = getPhase() == 2 ? p.divePitch() : p.enginePitch();
                 if (damaged) pitch *= (0.72F + this.random.nextFloat() * 0.25F);
-                sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+                CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
                         p.isTurbojet() ? ModSounds.JET_TURBINE.get() : ModSounds.SHAHED_ENGINE.get(),
-                        SoundSource.HOSTILE, p.engineVolume(), pitch);
+                        SoundSource.HOSTILE, p.engineVolume(), pitch, p.isTurbojet() ? 240.0D : 190.0D);
             }
         }
         if (getPhase() == 2 && this.tickCount % 22 == 0) {
-            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
+            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
                     ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE,
-                    p.isTurbojet() ? 1.35F : 0.95F, p.isTurbojet() ? 1.15F : 0.85F);
+                    p.isTurbojet() ? 1.25F : 0.90F, p.isTurbojet() ? 1.15F : 0.85F, 240.0D);
         }
         if (hasDamageFlag(BallisticHitEngine.FLAG_FUEL_LEAK | BallisticHitEngine.FLAG_ENGINE_FIRE) && this.tickCount % 20 == 0) {
-            sl.playSound(null, this.getX(), this.getY(), this.getZ(),
-                    SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 0.35F, 1.4F);
+            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                    SoundEvents.FIRE_EXTINGUISH, SoundSource.HOSTILE, 0.55F, 1.4F, 140.0D);
         }
 
         // Auto-deploy thermal flares on high-value turbojet/UCAV drones when SAM/MANPADS closes in
@@ -598,6 +668,16 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
     }
 
 
+    protected void explodeResidual(ServerLevel sl, float scale) {
+        if (!this.isRemoved()) {
+            AeroProfile p = getProfile();
+            float baseRadius = Math.max(1.8F, resolveBaseBlast(p) * scale);
+            WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                    WarheadType.HIGH_EXPLOSIVE, baseRadius, p.baseDamage() * scale, this.getDeltaMovement());
+            this.discard();
+        }
+    }
+
     protected void explode() {
         if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
             AeroProfile p = getProfile();
@@ -616,6 +696,8 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         tag.putInt("Flares", this.flaresRemaining);
         tag.putInt("Phase", getPhase());
         tag.putBoolean("Damaged", isDamagedAirframe());
+        tag.putBoolean("Crashing", isCrashing());
+        tag.putInt("CrashTicks", this.crashTicks);
         tag.putInt("DamageFlags", getDamageFlags());
         tag.putBoolean("GpsDriftApplied", this.gpsDriftApplied);
         tag.putBoolean("DsmacApplied", this.dsmacApplied);
@@ -657,6 +739,8 @@ public abstract class AbstractOwaDroneEntity extends Projectile {
         if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         this.entityData.set(DATA_DAMAGED, tag.getBoolean("Damaged"));
+        this.entityData.set(DATA_CRASHING, tag.getBoolean("Crashing"));
+        this.crashTicks = tag.getInt("CrashTicks");
         if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
         this.gpsDriftApplied = tag.getBoolean("GpsDriftApplied");
         this.dsmacApplied = tag.getBoolean("DsmacApplied");

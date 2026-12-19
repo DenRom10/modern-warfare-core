@@ -22,7 +22,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Live Buddy-Lasing Manager (v7.3.0):
+ * Live Buddy-Lasing Manager (v8.0.0):
  * Recon drones and Bayraktar UCAVs publish active laser spots onto moving ground targets
  * so friendly glide bombs, GMLRS rockets, and PGK artillery shells can track moving targets in terminal dive.
  * Thermal aerosol smoke blocks both designation beam propagation and terminal seeker capture.

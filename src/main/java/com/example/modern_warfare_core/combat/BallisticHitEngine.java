@@ -37,7 +37,7 @@ import java.util.Random;
 import java.util.UUID;
 
 /**
- * Advanced Ballistic Hit, Penetration, Intercept, and Component Damage Engine (v7.3.0).
+ * Advanced Ballistic Hit, Penetration, Intercept, and Component Damage Engine (v8.0.0).
  * Implements:
  * - Deterministic impact point resolution on target bounding boxes from attacker/projectile ray.
  * - Directional component damage: fuel cell leaks, wing/aileron severance, engine fires, control surface lock, seeker blindness.
@@ -240,11 +240,151 @@ public final class BallisticHitEngine {
     }
 
     /**
-     * Unified air-defense intercept damage pipeline.
-     * Routes Patriot PAC-3 HTK, SAM proximity blasts, Flak/Phalanx AHEAD bursts, MANPADS,
-     * and FPV interceptor strikes cleanly through entity armor/HP & component damage flags.
+     * Computes probabilistic air-defense kill probability (Pk) rather than 100% instant vaporize.
+     * Factors: weapon method, target speed/Mach, sea-skimming terrain mask, local EW jamming, and prior damage.
+     */
+    public static float computeInterceptPk(ServerLevel level, Entity target, InterceptMethod method, @Nullable UUID shooterOwner) {
+        float pk = switch (method) {
+            case KINETIC_HTK -> {
+                if (target instanceof HypersonicMissileEntity) yield 0.58F;
+                if (target instanceof BallisticMissileEntity) yield 0.74F;
+                yield 0.86F;
+            }
+            case PROXIMITY_FRAG -> {
+                if (target instanceof HypersonicMissileEntity) yield 0.28F;
+                if (target instanceof BallisticMissileEntity) yield 0.42F;
+                if (target instanceof CruiseMissileEntity || target instanceof HarmMissileEntity) yield 0.68F;
+                yield 0.78F;
+            }
+            case AHEAD_AIRBURST -> {
+                if (target instanceof HypersonicMissileEntity || target instanceof BallisticMissileEntity) yield 0.16F;
+                if (target instanceof CruiseMissileEntity || target instanceof HarmMissileEntity) yield 0.48F;
+                yield 0.60F;
+            }
+            case MANPADS_IR -> {
+                if (target instanceof HypersonicMissileEntity) yield 0.22F;
+                if (target instanceof BallisticMissileEntity) yield 0.26F;
+                if (target instanceof CruiseMissileEntity cm && cm.isSupersonic()) yield 0.42F;
+                yield 0.66F;
+            }
+            case FPV_INTERCEPTOR -> {
+                if (target instanceof BallisticMissileEntity || target instanceof HypersonicMissileEntity) yield 0.18F;
+                if (target instanceof CruiseMissileEntity || target instanceof HarmMissileEntity) yield 0.36F;
+                yield 0.80F;
+            }
+        };
+
+        double speed = target.getDeltaMovement().length();
+        if (speed > 2.3D) {
+            pk -= 0.15F;
+        } else if (speed > 1.5D) {
+            pk -= 0.08F;
+        }
+
+        if (target instanceof CruiseMissileEntity cm && cm.isTerrainMasked()) {
+            pk -= 0.16F;
+        }
+
+        // Local EW jamming degrades proximity fuse / seeker precision (with close-range burn-through)
+        float jam = com.example.modern_warfare_core.world.ElectronicWarfareManager.computeBurnThroughStrength(level, target.position(), shooterOwner);
+        if (jam > 0.05F) {
+            pk -= jam * 0.22F;
+        }
+
+        // Weather degrades electro-optical and proximity-fuse engagement quality
+        if (level.isThundering()) {
+            pk -= 0.12F;
+        } else if (level.isRaining()) {
+            pk -= 0.05F;
+        }
+
+        // Steep high-altitude terminal dives reduce intercept window
+        Vec3 motion = target.getDeltaMovement();
+        if (motion.y < -0.95D && target.getY() > 92.0D) {
+            pk -= 0.07F;
+        }
+
+        // Cooperative Engagement Capability (CEC): active IADS radar track boosts Pk
+        if (com.example.modern_warfare_core.world.IadsFireControlManager.getTrack(level, target.getUUID()) != null) {
+            pk += 0.08F;
+        }
+
+        // Previously damaged targets are easier to finish off
+        if (hasAnyDamageFlags(target)) {
+            pk += 0.16F;
+        }
+
+        return Mth.clamp(pk, 0.12F, 0.94F);
+    }
+
+    /**
+     * Computes an overall air-defense effectiveness grade ("S", "A", "B", "C", "D")
+     * from total intercepts, launches, and leaks/missed contacts.
+     */
+    public static String computeDefenseRating(int intercepts, int launches, int leaks) {
+        int denom = Math.max(1, intercepts + leaks);
+        double ratio = intercepts / (double) denom;
+        if (intercepts == 0 && leaks == 0 && launches == 0) {
+            return "A";
+        }
+        if (intercepts >= 10 && ratio >= 0.90D) return "S";
+        if (ratio >= 0.78D) return "A";
+        if (ratio >= 0.60D) return "B";
+        if (ratio >= 0.40D) return "C";
+        return "D";
+    }
+
+    /** Returns true if a fatal intercept should trigger a spinning burning crash dive (~65-72%) instead of instant mid-air disintegration. */
+    public static boolean shouldEnterCrashDive(Entity target, InterceptMethod method) {
+        if (target instanceof BallisticMissileEntity || target instanceof HypersonicMissileEntity) {
+            return RNG.nextFloat() < (method == InterceptMethod.KINETIC_HTK ? 0.38F : 0.58F);
+        }
+        return RNG.nextFloat() < 0.70F;
+    }
+
+    private static boolean hasAnyDamageFlags(Entity target) {
+        if (target instanceof com.example.modern_warfare_core.entity.AbstractOwaDroneEntity d) return d.getDamageFlags() != FLAG_NONE;
+        if (target instanceof CruiseMissileEntity cm) return cm.getDamageFlags() != FLAG_NONE;
+        if (target instanceof HarmMissileEntity hm) return hm.getDamageFlags() != FLAG_NONE;
+        if (target instanceof BallisticMissileEntity bm) return bm.getDamageFlags() != FLAG_NONE;
+        if (target instanceof com.example.modern_warfare_core.entity.FpvDroneEntity fpv) return fpv.getDamageFlags() != FLAG_NONE;
+        return false;
+    }
+
+    /** Applies a random meaningful subsystem damage flag on glancing/partial shrapnel hits. */
+    public static int rollPartialSubsystemDamage(Entity target, InterceptMethod method) {
+        int roll = RNG.nextInt(100);
+        if (method == InterceptMethod.AHEAD_AIRBURST) {
+            if (roll < 30) return FLAG_WING_LOSS | FLAG_CONTROL_LOSS;
+            if (roll < 55) return FLAG_FUEL_LEAK | FLAG_ENGINE_FIRE;
+            if (roll < 78) return FLAG_SEEKER_BLIND | FLAG_CONTROL_LOSS;
+            return FLAG_ENGINE_FIRE;
+        }
+        if (roll < 28) return FLAG_WING_LOSS;
+        if (roll < 52) return FLAG_ENGINE_FIRE;
+        if (roll < 72) return FLAG_FUEL_LEAK;
+        if (roll < 88) return FLAG_SEEKER_BLIND | FLAG_CONTROL_LOSS;
+        return FLAG_CONTROL_LOSS | FLAG_TUMBLE;
+    }
+
+    public static String describeDamageFlags(int flags) {
+        if ((flags & FLAG_WING_LOSS) != 0) return "WING_LOSS";
+        if ((flags & FLAG_ENGINE_FIRE) != 0) return "ENGINE_FIRE";
+        if ((flags & FLAG_SEEKER_BLIND) != 0) return "SEEKER_BLIND";
+        if ((flags & FLAG_FUEL_LEAK) != 0) return "FUEL_LEAK";
+        if ((flags & FLAG_TUMBLE) != 0) return "TUMBLE";
+        if ((flags & FLAG_CONTROL_LOSS) != 0) return "CTRL_LOSS";
+        return "HIT";
+    }
+
+    /**
+     * Unified probabilistic air-defense intercept damage pipeline.
+     * Supports:
+     * - Full Pk lethal hits (often transitioning target into spinning crash-dive rather than instant vaporize).
+     * - Partial glancing shrapnel hits (degrading wings, engine, fuel, control, or seeker optics).
+     * - Near-miss misses (sparks/shockwave only; target stays airborne).
      *
-     * @return {@code true} if the target was destroyed / neutralised by this intercept hit.
+     * @return {@code true} if the target was destroyed / put into fatal crash-dive by this intercept hit.
      */
     public static boolean applyInterceptDamage(ServerLevel level, Entity target,
                                                @Nullable Entity sourceProjectile, @Nullable Entity shooter,
@@ -252,7 +392,16 @@ public final class BallisticHitEngine {
         if (target == null || !target.isAlive()) {
             return true;
         }
-        float damage = switch (method) {
+        UUID shooterOwner = shooter != null ? shooter.getUUID() : null;
+        float pk = computeInterceptPk(level, target, method, shooterOwner);
+        float roll = RNG.nextFloat();
+
+        String label = TargetClassifier.getContactLabel(target);
+        DamageSource dmgSource = (method == InterceptMethod.KINETIC_HTK)
+                ? level.damageSources().thrown(sourceProjectile, shooter)
+                : level.damageSources().explosion(sourceProjectile, shooter);
+
+        float fullDamage = switch (method) {
             case KINETIC_HTK -> baseDamage * (target instanceof HypersonicMissileEntity || target instanceof BallisticMissileEntity ? 1.45F : 1.65F);
             case PROXIMITY_FRAG -> baseDamage * (isHeavyArmorMissile(target) ? 0.90F : 1.15F);
             case AHEAD_AIRBURST -> baseDamage * (target instanceof BallisticMissileEntity || target instanceof HypersonicMissileEntity ? 0.65F : 1.05F);
@@ -260,18 +409,55 @@ public final class BallisticHitEngine {
             case FPV_INTERCEPTOR -> baseDamage * 1.15F;
         };
 
-        DamageSource dmgSource = (method == InterceptMethod.KINETIC_HTK)
-                ? level.damageSources().thrown(sourceProjectile, shooter)
-                : level.damageSources().explosion(sourceProjectile, shooter);
-
         target.invulnerableTime = 0;
-        boolean damaged = target.hurt(dmgSource, damage);
 
-        if (!damaged && target.isAlive() && !isHeavyArmorMissile(target)) {
-            target.discard();
-            return true;
+        if (roll <= pk) {
+            // Lethal / heavy intercept hit (target entity itself may convert lethal HP into spinning crash-dive)
+            target.hurt(dmgSource, fullDamage);
+            boolean neutralized = !target.isAlive() || target.isRemoved() || isCrashingEntity(target);
+            if (neutralized) {
+                com.example.modern_warfare_core.world.CombatStatsManager.recordBdaEvent(
+                        level, (isCrashingEntity(target) ? "CRASH " : "KILL ") + label + " [" + method.name() + "]");
+            }
+            return neutralized;
+        } else if (roll <= Math.min(0.97F, pk + 0.34F)) {
+            // Glancing / partial fragment hit: inflict visible subsystem damage WITHOUT guaranteed kill!
+            int partialFlags = rollPartialSubsystemDamage(target, method);
+            applyDamageFlagsDirect(target, partialFlags);
+            float glancingDmg = fullDamage * (0.28F + RNG.nextFloat() * 0.25F);
+            target.hurt(dmgSource, glancingDmg);
+            CombatVfx.sendLongRange(level, ParticleTypes.CRIT, target.getX(), target.getY() + 0.2D, target.getZ(),
+                    10, 0.35D, 0.35D, 0.35D, 0.28D);
+            CombatVfx.sendLongRange(level, ParticleTypes.CAMPFIRE_COSY_SMOKE, target.getX(), target.getY() + 0.2D, target.getZ(),
+                    6, 0.28D, 0.28D, 0.28D, 0.04D);
+            com.example.modern_warfare_core.world.CombatStatsManager.recordBdaEvent(
+                    level, "DMG " + label + " (" + describeDamageFlags(partialFlags) + ")");
+            return !target.isAlive() || target.isRemoved() || isCrashingEntity(target);
+        } else {
+            // Near-miss detonation: shockwave wobble & sparks, target survives
+            CombatVfx.sendLongRange(level, ParticleTypes.CLOUD, target.getX(), target.getY(), target.getZ(),
+                    6, 0.45D, 0.35D, 0.45D, 0.05D);
+            Vec3 kick = new Vec3((RNG.nextDouble() - 0.5D) * 0.14D, (RNG.nextDouble() - 0.5D) * 0.08D, (RNG.nextDouble() - 0.5D) * 0.14D);
+            target.setDeltaMovement(target.getDeltaMovement().add(kick));
+            com.example.modern_warfare_core.world.CombatStatsManager.recordBdaEvent(
+                    level, "MISS " + label + " [" + method.name() + "]");
+            return false;
         }
-        return !target.isAlive() || target.isRemoved();
+    }
+
+    public static boolean isCrashingEntity(Entity target) {
+        if (target instanceof com.example.modern_warfare_core.entity.AbstractOwaDroneEntity d) return d.isCrashing();
+        if (target instanceof CruiseMissileEntity cm) return cm.isCrashing();
+        if (target instanceof HarmMissileEntity hm) return hm.isCrashing();
+        if (target instanceof BallisticMissileEntity bm) return bm.isCrashing();
+        return false;
+    }
+
+    private static void applyDamageFlagsDirect(Entity target, int flags) {
+        if (target instanceof com.example.modern_warfare_core.entity.AbstractOwaDroneEntity d) d.addDamageFlag(flags);
+        else if (target instanceof CruiseMissileEntity cm) cm.addDamageFlag(flags);
+        else if (target instanceof HarmMissileEntity hm) hm.addDamageFlag(flags);
+        else if (target instanceof BallisticMissileEntity bm) bm.addDamageFlag(flags);
     }
 
     public static boolean isHeavyArmorMissile(Entity entity) {
@@ -335,17 +521,13 @@ public final class BallisticHitEngine {
      */
     public static void notifyAttacker(@Nullable DamageSource source, HitEvaluation eval, Entity target, boolean killed) {
         if (source == null || target == null) return;
-        ServerPlayer player = null;
-        Entity attacker = source.getEntity();
-        if (attacker instanceof ServerPlayer sp) {
+        ServerPlayer player;
+        if (source.getEntity() instanceof ServerPlayer sp) {
+            player = sp;
+        } else if (source.getDirectEntity() instanceof Projectile p && p.getOwner() instanceof ServerPlayer sp) {
             player = sp;
         } else {
-            Entity direct = source.getDirectEntity();
-            if (direct instanceof Projectile p && p.getOwner() instanceof ServerPlayer sp) {
-                player = sp;
-            } else {
-                return;
-            }
+            return;
         }
 
         String contactLabel = TargetClassifier.getContactLabel(target);

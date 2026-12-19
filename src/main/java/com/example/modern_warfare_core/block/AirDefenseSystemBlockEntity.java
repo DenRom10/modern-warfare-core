@@ -1,6 +1,7 @@
 package com.example.modern_warfare_core.block;
 
 import com.example.modern_warfare_core.ModernWarfareCore;
+import com.example.modern_warfare_core.combat.BallisticHitEngine;
 import com.example.modern_warfare_core.combat.CombatVfx;
 import com.example.modern_warfare_core.combat.TargetClassifier;
 import com.example.modern_warfare_core.entity.ChaffCountermeasureEntity;
@@ -46,7 +47,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * BlockEntity powering the 4 real-world layered air defense systems (v7.3.0):
+ * BlockEntity powering the 4 real-world layered air defense systems (v8.0.0):
  * MIM-104 Patriot PAC-3, IRIS-T SLM (VLS), C-RAM Phalanx CIWS, and NASAMS-3.
  * Features networked IADS track publishing, salvo deconfliction, 2nd-order gun lead solving,
  * server-side azimuth/elevation slew & VLS deployment gating, SEAD disruption, and smooth mechanical inertia.
@@ -426,7 +427,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
     }
 
     private boolean isValidSystemTarget(Level level, Vec3 eye, Entity entity, boolean radarBoosted, double effectiveRadius) {
-        if (!entity.isAlive()) return false;
+        if (!entity.isAlive() || BallisticHitEngine.isCrashingEntity(entity)) return false;
 
         boolean validType = false;
         if (TargetClassifier.isAirThreat(entity)) {
@@ -476,7 +477,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                             .<Entity>comparingInt(e -> IadsFireControlManager.isSaturated(level, e, now) ? 1 : 0)
                             .thenComparingInt(e -> this.engagedTargets.containsKey(e.getUUID()) ? 1 : 0)
                             .thenComparingInt(TargetClassifier::getThreatPriority)
-                            .thenComparingDouble(e -> e.distanceToSqr(eye)))
+                            .thenComparingDouble(e -> -IadsFireControlManager.computeThreatScore(e, eye, now)))
                     .orElse(null);
         }
         if (systemType == AirDefenseSystemType.PHALANX) {
@@ -485,7 +486,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                             .<Entity>comparingInt(e -> IadsFireControlManager.isSaturated(level, e, now) ? 1 : 0)
                             .thenComparingInt(e -> TargetClassifier.isArtilleryOrCramTarget(e) ? 0
                                     : (TargetClassifier.isAirThreat(e) ? 1 : 2))
-                            .thenComparingDouble(e -> e.distanceToSqr(eye)))
+                            .thenComparingDouble(e -> -IadsFireControlManager.computeThreatScore(e, eye, now)))
                     .orElse(null);
         }
         // IRIS-T SLM & NASAMS-3: agile cruise/SEAD/glide missiles first, then drones, then ABM
@@ -500,7 +501,7 @@ public class AirDefenseSystemBlockEntity extends AirDefenseTurretBlockEntity {
                             case ARTILLERY_CRAM -> 3;
                             case MOB -> 4;
                         })
-                        .thenComparingDouble(e -> e.distanceToSqr(eye)))
+                        .thenComparingDouble(e -> -IadsFireControlManager.computeThreatScore(e, eye, now)))
                 .orElse(null);
     }
 

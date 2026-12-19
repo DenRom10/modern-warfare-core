@@ -71,32 +71,32 @@ public class GlideBombItem extends Item {
             Vec3 spawnPos;
             Vec3 initialVel;
 
-            if (airborneDrop) {
-                spawnPos = player.position().add(approachDir.scale(1.6D)).add(0.0D, -1.2D, 0.0D);
-                initialVel = approachDir.scale(1.25D).add(0.0D, -0.35D, 0.0D);
-            } else {
-                // Standoff carrier air-release high overhead behind player's position toward target
-                double releaseY = Math.min(maxAlt, Math.max(player.getY(), targetPos.y) + 58.0D);
-                spawnPos = new Vec3(
-                        player.getX() - approachDir.x * 28.0D,
-                        releaseY,
-                        player.getZ() - approachDir.z * 28.0D);
-                initialVel = approachDir.scale(1.45D).add(0.0D, -0.25D, 0.0D);
-            }
-
-            GlideBombEntity bomb = new GlideBombEntity(level, player, spawnPos, targetPos, initialVel);
-
+            WarheadType warhead = WarheadType.HIGH_EXPLOSIVE;
             ItemStack other = player.getItemInHand(hand == InteractionHand.MAIN_HAND ? InteractionHand.OFF_HAND : InteractionHand.MAIN_HAND);
             if (other.getItem() instanceof WarheadItem warheadItem) {
-                bomb.setWarheadType(warheadItem.getType());
+                warhead = warheadItem.getType();
                 if (!player.getAbilities().instabuild) {
                     other.shrink(1);
                 }
             }
 
-            level.addFreshEntity(bomb);
-            level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                    SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.1F, 0.62F);
+            if (airborneDrop) {
+                spawnPos = player.position().add(approachDir.scale(1.6D)).add(0.0D, -1.2D, 0.0D);
+                initialVel = approachDir.scale(1.25D).add(0.0D, -0.35D, 0.0D);
+                GlideBombEntity bomb = new GlideBombEntity(level, player, spawnPos, targetPos, initialVel);
+                bomb.setWarheadType(warhead);
+                level.addFreshEntity(bomb);
+                level.playSound(null, player.getX(), player.getY(), player.getZ(),
+                        SoundEvents.FIREWORK_ROCKET_LAUNCH, SoundSource.PLAYERS, 1.1F, 0.62F);
+            } else if (level instanceof net.minecraft.server.level.ServerLevel sl) {
+                double releaseY = Math.min(maxAlt, Math.max(player.getY(), targetPos.y) + 64.0D);
+                Vec3 releasePos = new Vec3(
+                        player.getX() + approachDir.x * 16.0D,
+                        releaseY,
+                        player.getZ() + approachDir.z * 16.0D);
+                com.example.modern_warfare_core.world.StandoffJetFlybyManager.scheduleGlideBombDrop(
+                        sl, player, warhead, releasePos, targetPos, approachDir);
+            }
 
             long dist = Math.round(Math.sqrt(targetPos.distanceToSqr(player.position())));
             player.displayClientMessage(

@@ -72,6 +72,9 @@ public class BallisticMissileEntity extends Projectile {
             SynchedEntityData.defineId(BallisticMissileEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> DATA_DAMAGE_FLAGS =
             SynchedEntityData.defineId(BallisticMissileEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> DATA_CRASHING =
+            SynchedEntityData.defineId(BallisticMissileEntity.class, EntityDataSerializers.BOOLEAN);
+    private int crashTicks = 0;
 
     @Nullable
     private Vec3 targetPosition;
@@ -160,6 +163,23 @@ public class BallisticMissileEntity extends Projectile {
         this.entityData.define(DATA_OWNER_UUID, Optional.empty());
         this.entityData.define(DATA_ETA_TICKS, -1);
         this.entityData.define(DATA_DAMAGE_FLAGS, BallisticHitEngine.FLAG_NONE);
+        this.entityData.define(DATA_CRASHING, false);
+    }
+
+    public boolean isCrashing() {
+        return this.entityData.get(DATA_CRASHING);
+    }
+
+    private void enterCrashDive() {
+        if (isCrashing()) return;
+        this.entityData.set(DATA_CRASHING, true);
+        addDamageFlag(BallisticHitEngine.FLAG_ENGINE_FIRE | BallisticHitEngine.FLAG_TUMBLE);
+        this.crashTicks = 0;
+        if (this.level() instanceof ServerLevel sl) {
+            CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY() + 0.3D, this.getZ(), 16, 0.4D, 0.4D, 0.4D, 0.18D);
+            CombatVfx.playLongRangeSound(sl, this.getX(), this.getY(), this.getZ(),
+                    ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.55F, 0.58F, 340.0D);
+        }
     }
 
     public int getSyncedEtaTicks() {
@@ -204,12 +224,17 @@ public class BallisticMissileEntity extends Projectile {
         addDamageFlag(eval.newFlags());
 
         if (eval.immediateAirburst() || this.health <= 0.0F) {
+            if (isCrashing()) return true;
             BallisticHitEngine.notifyAttacker(source, eval, this, true);
             if (this.level() instanceof ServerLevel sl) {
                 if (eval.immediateAirburst()) {
                     explode();
+                } else if (ModConfig.COMMON.enableDamagedSpiral.get()
+                        && !this.onGround()
+                        && BallisticHitEngine.shouldEnterCrashDive(this, BallisticHitEngine.InterceptMethod.KINETIC_HTK)) {
+                    enterCrashDive();
                 } else {
-                    CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ());
+                    CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), 1.8D);
                     this.discard();
                 }
             } else {
@@ -255,7 +280,33 @@ public class BallisticMissileEntity extends Projectile {
         this.chunkLoader.update(this);
 
         if (this.tickCount > 1400) {
-            explode();
+            if (isCrashing() && this.level() instanceof ServerLevel sl) {
+                explodeResidual(sl, 0.48F);
+            } else {
+                explode();
+            }
+            return;
+        }
+
+        if (isCrashing() && this.level() instanceof ServerLevel sl) {
+            this.crashTicks++;
+            Vec3 cur = this.getDeltaMovement();
+            double sx = Math.sin(this.crashTicks * 0.55D + this.getId()) * 0.14D;
+            double sz = Math.cos(this.crashTicks * 0.55D + this.getId()) * 0.14D;
+            Vec3 fall = new Vec3(cur.x * 0.94D + sx, Math.max(-2.8D, cur.y - 0.092D), cur.z * 0.94D + sz);
+            this.setDeltaMovement(fall);
+            this.setYRot(this.getYRot() + 26.0F);
+            this.setXRot(Math.min(82.0F, this.getXRot() + 4.5F));
+            if (this.crashTicks % 2 == 0) {
+                CombatVfx.sendLongRange(sl, ParticleTypes.CAMPFIRE_SIGNAL_SMOKE, this.getX(), this.getY(), this.getZ(), 3, 0.35D, 0.35D, 0.35D, 0.04D);
+                CombatVfx.sendLongRange(sl, ParticleTypes.FLAME, this.getX(), this.getY(), this.getZ(), 2, 0.25D, 0.25D, 0.25D, 0.06D);
+            }
+            HitResult hit = AeroFlightSolver.checkSubsteppedHit(this, this::canHitEntity, 3);
+            if ((hit != null && hit.getType() != HitResult.Type.MISS) || this.crashTicks > 110 || this.onGround() || this.isInWater()) {
+                explodeResidual(sl, 0.48F);
+                return;
+            }
+            this.setPos(this.getX() + fall.x, this.getY() + fall.y, this.getZ() + fall.z);
             return;
         }
 
@@ -289,8 +340,8 @@ public class BallisticMissileEntity extends Projectile {
                     if (this.level() instanceof ServerLevel sl) {
                         CombatVfx.sendLongRange(sl, ParticleTypes.EXPLOSION, current.x, current.y - 1.2D, current.z, 2, 0.4D, 0.4D, 0.4D, 0.0D);
                         CombatVfx.spawnStageSeparation(sl, current.x, current.y - 1.2D, current.z);
-                        sl.playSound(null, current.x, current.y, current.z,
-                                ModSounds.STAGE_SEPARATION.get(), SoundSource.HOSTILE, 2.0F, 1.0F);
+                        CombatVfx.playLongRangeSound(sl, current.x, current.y, current.z,
+                                ModSounds.STAGE_SEPARATION.get(), SoundSource.HOSTILE, 1.45F, 1.0F, 340.0D);
                     }
                 }
             } else if (phase == 1) {
@@ -346,8 +397,8 @@ public class BallisticMissileEntity extends Projectile {
                         CombatVfx.spawnSonicBoomRing(sl, current, this.getDeltaMovement(), 1.9D);
                     }
                     if (this.tickCount % 22 == 0) {
-                        sl.playSound(null, current.x, current.y, current.z,
-                                ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.85F, 1.22F);
+                        CombatVfx.playLongRangeSound(sl, current.x, current.y, current.z,
+                                ModSounds.MISSILE_FLYBY.get(), SoundSource.HOSTILE, 1.45F, 1.22F, 340.0D);
                     }
                     if (this.flareCooldown > 0) this.flareCooldown--;
                     if (this.flaresRemaining > 0 && this.flareCooldown <= 0 && this.tickCount % 5 == 0) {
@@ -461,6 +512,18 @@ public class BallisticMissileEntity extends Projectile {
         AeroFlightSolver.updateAeroRotation(this, this.getDeltaMovement());
     }
 
+    private void explodeResidual(ServerLevel sl, float scale) {
+        if (!this.isRemoved()) {
+            BallisticSpec spec = getSpec();
+            float baseRadius = Math.max(2.4F, (spec.defaultBlast() > 0.0F
+                    ? spec.defaultBlast()
+                    : ModConfig.COMMON.ballisticBlastRadius.get().floatValue()) * scale);
+            WarheadEffects.detonate(sl, this, this.getOwner(), this.getX(), this.getY(), this.getZ(),
+                    WarheadType.HIGH_EXPLOSIVE, baseRadius, spec.baseDamage() * scale);
+            this.discard();
+        }
+    }
+
     private void explode() {
         if (!this.level().isClientSide && !this.isRemoved() && this.level() instanceof ServerLevel sl) {
             BallisticSpec spec = getSpec();
@@ -483,6 +546,8 @@ public class BallisticMissileEntity extends Projectile {
         super.addAdditionalSaveData(tag);
         tag.putInt("Phase", getPhase());
         tag.putInt("DamageFlags", getDamageFlags());
+        tag.putBoolean("Crashing", isCrashing());
+        tag.putInt("CrashTicks", this.crashTicks);
         tag.putFloat("Health", this.health);
         tag.putInt("Flares", this.flaresRemaining);
         tag.putDouble("TotalHoriz", this.totalHorizDist);
@@ -509,6 +574,8 @@ public class BallisticMissileEntity extends Projectile {
         super.readAdditionalSaveData(tag);
         this.entityData.set(DATA_PHASE, tag.getInt("Phase"));
         if (tag.contains("DamageFlags")) this.entityData.set(DATA_DAMAGE_FLAGS, tag.getInt("DamageFlags"));
+        this.entityData.set(DATA_CRASHING, tag.getBoolean("Crashing"));
+        this.crashTicks = tag.getInt("CrashTicks");
         if (tag.contains("Health")) this.health = tag.getFloat("Health");
         if (tag.contains("Flares")) this.flaresRemaining = tag.getInt("Flares");
         if (tag.contains("TotalHoriz")) this.totalHorizDist = Math.max(1.0D, tag.getDouble("TotalHoriz"));

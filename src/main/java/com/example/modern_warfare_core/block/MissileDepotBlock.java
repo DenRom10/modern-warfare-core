@@ -107,6 +107,27 @@ public class MissileDepotBlock extends BaseEntityBlock {
     }
 
     @Override
+    public void wasExploded(Level level, BlockPos pos, net.minecraft.world.level.Explosion explosion) {
+        if (!level.isClientSide && level instanceof net.minecraft.server.level.ServerLevel sl) {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof MissileDepotBlockEntity depot) {
+                int ammoCount = depot.getTotalItemCount();
+                if (ammoCount > 0) {
+                    float scale = Math.min(2.2F, 1.0F + ammoCount * 0.12F);
+                    double x = pos.getX() + 0.5D;
+                    double y = pos.getY() + 0.6D;
+                    double z = pos.getZ() + 0.5D;
+                    com.example.modern_warfare_core.combat.CombatVfx.spawnWarheadDetonation(sl, x, y, z, 5.2F * scale, true, false);
+                    com.example.modern_warfare_core.combat.WarheadEffects.detonate(sl, null, null, x, y, z,
+                            com.example.modern_warfare_core.item.WarheadType.HIGH_EXPLOSIVE, 4.5F * scale, 38.0F * scale);
+                    com.example.modern_warfare_core.world.CombatStatsManager.recordBdaEvent(sl, "COOK-OFF DEPOT (" + ammoCount + " RDS)");
+                }
+            }
+        }
+        super.wasExploded(level, pos, explosion);
+    }
+
+    @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
         if (!state.is(newState.getBlock())) {
             BlockEntity be = level.getBlockEntity(pos);

@@ -111,15 +111,15 @@ public class DroneControllerItem extends Item {
         }
         if (entity instanceof VampireBomberEntity v) {
             return v.isOwnedBy(player) && (v.distanceToSqr(player) <= VampireBomberEntity.MAX_RANGE * VampireBomberEntity.MAX_RANGE
-                    || ElectronicWarfareManager.isLinkedViaRepeater(level, player.position(), v.position()));
+                    || RelayDroneEntity.isVehicleRelayed(level, player.position(), v.position(), v.getOwnerUUID()));
         }
         if (entity instanceof SeaDroneEntity s) {
             return s.isOwnedBy(player) && (s.distanceToSqr(player) <= SeaDroneEntity.MAX_RANGE * SeaDroneEntity.MAX_RANGE
-                    || ElectronicWarfareManager.isLinkedViaRepeater(level, player.position(), s.position()));
+                    || RelayDroneEntity.isVehicleRelayed(level, player.position(), s.position(), s.getOwnerUUID()));
         }
         if (entity instanceof UgvRobotEntity u) {
             return u.isOwnedBy(player) && (u.distanceToSqr(player) <= UgvRobotEntity.MAX_RANGE * UgvRobotEntity.MAX_RANGE
-                    || ElectronicWarfareManager.isLinkedViaRepeater(level, player.position(), u.position()));
+                    || RelayDroneEntity.isVehicleRelayed(level, player.position(), u.position(), u.getOwnerUUID()));
         }
         return false;
     }

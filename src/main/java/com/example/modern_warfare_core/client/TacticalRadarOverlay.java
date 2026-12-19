@@ -116,13 +116,16 @@ public class TacticalRadarOverlay implements IGuiOverlay {
             int bx = x + size / 2 + (int) (dx / 256.0D * (size / 2));
             int bz = y + size / 2 + (int) (dz / 256.0D * (size / 2));
             boolean friendly = TargetClassifier.isFriendlyToPlayer(minecraft.level, minecraft.player, contact);
-            int color = friendly ? 0xFF55CCFF : 0xFFFF5555;
+            boolean crashing = com.example.modern_warfare_core.combat.BallisticHitEngine.isCrashingEntity(contact);
+            boolean seaSkim = contact instanceof com.example.modern_warfare_core.entity.CruiseMissileEntity cm && cm.isTerrainMasked();
+            int color = crashing ? 0xFFFFAA33 : (friendly ? 0xFF55CCFF : 0xFFFF5555);
             graphics.fill(bx - 2, bz - 2, bx + 3, bz + 3, color);
             if (Math.abs(dx) < 128.0D && Math.abs(dz) < 128.0D) {
                 String label = TargetClassifier.getContactLabel(contact);
+                String tag = crashing ? " [CRASH]" : (seaSkim ? " [SKIM]" : "");
                 int altitude = (int) Math.round(contact.getY());
                 int speed = (int) (contact.getDeltaMovement().length() * 20.0D);
-                String text = label + " Y" + altitude + " " + speed + "m/s";
+                String text = label + tag + " Y" + altitude + " " + speed + "m/s";
                 int textW = minecraft.font.width(text);
                 int drawX = bx + 4;
                 if (drawX + textW > screenWidth - 4) {

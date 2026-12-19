@@ -1,18 +1,19 @@
-# Modern Warfare Core (v7.3.0)
+# Modern Warfare Core (v8.0.0)
 
 Minecraft Forge mod for **1.20.1** (Forge `47.2.0+`, Java 17, Official Mojang Mappings).
 
-## What's New in v7.3.0 — Cluster Munitions, Thermal FPV HUD, Counter-Battery Radar, Debris Physics & Salvo Sim
+## What's New in v8.0.0 — Theater Defense Ops, CEC Radar Bonus, EW Burn-Through & Dynamic Weather Pk
 
-- **Airburst Cluster Warheads:** Mid-air tactical dispersion (30–60m altitude) of fragmentation submunitions and tungsten pellets for HIMARS M30A1 and ATACMS.
-- **FLIR Thermal & Night Vision FPV HUD:** Multi-spectrum electro-optical viewfinder (Normal, Green NVG, White-Hot Thermal) with target bracket telemetry and EW electronic interference.
-- **Counter-Battery Radar Tracking:** Automatic back-calculation of artillery/rocket launch points from initial flight trajectories with coordinates broadcast to tactical tablets.
-- **Physical Airframe Debris Physics:** Intercepted or damaged missiles and UAVs shed tumbling burning wreckage with heavy smoke plumes before impacting the terrain.
-- **Overpressure Shockwave & Glass Shattering:** Heavy warheads unleash an expanded shockwave that shatters fragile structures (glass panes, lanterns) in a wide lethal radius.
-- **Camouflage Variants & Salvo vs SAM Duel Simulator:** Procedural camouflage finishes (UA MM-14 Pixel, Desert, Stealth, Arctic) and real-time interactive air-raid defense simulator in the Tactical Sandbox.
+- **Theater Defense Operations (`/mwc ops start <easy|normal|hard>`):** Escalating 4-wave combined-arms defense scenarios (Decoy Probe → Shahed Swarm → SEAD HARM Jet Pass → Cruise + Iskander Saturation Strike) with live countdowns and sirens.
+- **Tactical Strike & Weather Commands:** New `/mwc strike <cruise|harm|glidebomb|airstrike>`, `/mwc weather <clear|rain|storm>`, and `/mwc clear` commands for instant testing.
+- **Smart IADS Threat Scoring & CEC Bonus:** Patriot, IRIS-T, NASAMS, and Phalanx rank targets by threat tier, closing speed, and proximity; active radar tracks grant `+8%` intercept Pk.
+- **EW RF Burn-Through & Weather Turbulence:** High-power anti-radiation seekers punch through jamming curtains inside 24m; rain/storms degrade Pk and add realistic aerodynamic buffeting.
+- **Long-Range Acoustic Overpressure & Defense Rating (`S–D`):** Sonic booms, distant thunder, and glass shatter now propagate across 140–420m; Command Center shows live Defense Rating and cleared Ops count.
+- **2 New Advancements:** *Theater Commander* and *Electronic Supremacy* (both EN & UK localization).
 
-## Previous Highlights (v6.0.0 – v7.2.0)
+## Previous Highlights (v6.0.0 – v7.3.0)
 
+- **v7.3.0 Probabilistic Air Defense & Jet Flybys:** Non-100% Pk with subsystem damage & spinning crash dives, carrier jet standoff launches, active SEAD S-weave/orbit hunting, `/mwc raid|bda|ally`, and concrete repair.
 - **v7.2.0 Real-World Proportions & VFX Parity:** Rescaled all 47 3D models to balanced proportions, heatmap overlays, and long-range particle parity.
 - **v6.3.0 Tactical Acoustic Engine:** 26 studio-synthesized 44.1 kHz Mono Vorbis (`.ogg`) sound events with Doppler missile flyby, Trembita pulsejet, SAM/catapult launches, N-wave sonic boom, and clickable web companion previews.
 - **v6.2.0 Volumetric 3D Arsenal:** Rebuilt 47 `.obj`/`.mtl` models with chamfered fuselages, swept wings, conformal tactical bands, titanium nozzles, and articulated defense turrets.
@@ -31,4 +32,4 @@ Windows:
 gradlew.bat build
 ```
 
-The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-7.3.0.jar`.
+The compiled mod `.jar` is generated in `build/libs/modern_warfare_core-8.0.0.jar`.

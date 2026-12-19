@@ -22,7 +22,7 @@ import net.minecraft.world.phys.Vec3;
 import javax.annotation.Nullable;
 
 /**
- * Terminal ballistics, overpressure shockwave, and cover occlusion engine for v4.0.0.
+ * Terminal ballistics, overpressure shockwave, and cover occlusion engine for v8.0.0.
  * - Multi-ray line-of-sight cover occlusion (walls & bunkers shield infantry from blast/frag)
  * - Thermobaric fuel-air wrap-around bypass around corners
  * - Inverse-distance overpressure impulse with vertical loft
@@ -215,9 +215,9 @@ public final class BallisticsOverpressure {
         if (blastPower >= 7.0F) {
             float vol = Mth.clamp(blastPower * 0.65F, 3.0F, 9.0F);
             float pitch = Mth.clamp(0.95F - blastPower * 0.032F, 0.48F, 0.85F);
-            level.playSound(null, x, y, z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, vol, pitch);
+            CombatVfx.playLongRangeSound(level, x, y, z, SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.BLOCKS, vol, pitch, 420.0D);
         } else if (blastPower >= 4.2F) {
-            level.playSound(null, x, y, z, ModSounds.EXPLOSION_DISTANT.get(), SoundSource.BLOCKS, 3.2F, 0.88F);
+            CombatVfx.playLongRangeSound(level, x, y, z, ModSounds.EXPLOSION_DISTANT.get(), SoundSource.BLOCKS, 3.2F, 0.88F, 360.0D);
         }
     }
 
@@ -241,7 +241,7 @@ public final class BallisticsOverpressure {
             Vec3 out = radial.scale(0.22D).subtract(fwd.scale(0.08D));
             CombatVfx.sendLongRange(level, ParticleTypes.CLOUD, p.x, p.y, p.z, 0, out.x, out.y, out.z, 1.0D);
         }
-        level.playSound(null, pos.x, pos.y, pos.z, ModSounds.SONIC_BOOM.get(), SoundSource.HOSTILE, 1.65F, 1.0F);
+        CombatVfx.playLongRangeSound(level, pos.x, pos.y, pos.z, ModSounds.SONIC_BOOM.get(), SoundSource.HOSTILE, 1.65F, 1.0F, 360.0D);
     }
 
     /**
@@ -274,7 +274,7 @@ public final class BallisticsOverpressure {
             }
         }
         if (shattered > 0) {
-            level.playSound(null, origin.x, origin.y, origin.z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 2.5F, 0.85F + level.random.nextFloat() * 0.25F);
+            CombatVfx.playLongRangeSound(level, origin.x, origin.y, origin.z, SoundEvents.GLASS_BREAK, SoundSource.BLOCKS, 2.5F, 0.85F + level.random.nextFloat() * 0.25F, 140.0D);
         }
     }
 }

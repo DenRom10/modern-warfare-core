@@ -33,7 +33,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Guided Surface-to-Air / ABM Interceptor Missile (v7.3.0).
+ * Guided Surface-to-Air / ABM Interceptor Missile (v8.0.0).
  * Features:
  * - Augmented Proportional Navigation (APN) fed by live target acceleration from IadsFireControlManager.
  * - Midcourse inertial/datalink extrapolation if target is momentarily out of direct sensor frame.
@@ -298,7 +298,8 @@ public class InterceptorProjectileEntity extends Projectile {
         } else {
             AABB proximity = this.getBoundingBox().inflate(this.proximityFuseRadius);
             List<Entity> nearby = this.level().getEntitiesOfClass(Entity.class, proximity,
-                    e -> e.isAlive() && TargetClassifier.isAirThreat(e) && !isFriendlyEntity(e));
+                    e -> e.isAlive() && !BallisticHitEngine.isCrashingEntity(e)
+                            && TargetClassifier.isAirThreat(e) && !isFriendlyEntity(e));
             if (!nearby.isEmpty()) {
                 detonateIntercept(nearby.get(0));
                 return;
@@ -378,12 +379,6 @@ public class InterceptorProjectileEntity extends Projectile {
             flare.discard();
         } else if (hit instanceof ChaffCountermeasureEntity chaff) {
             chaff.discard();
-        } else if (hit instanceof FpvDroneEntity drone) {
-            drone.destroyByIntercept();
-            interceptedThreat = true;
-        } else if (hit instanceof ReconDroneEntity recon) {
-            recon.destroyByIntercept();
-            interceptedThreat = true;
         } else if (hit != null && TargetClassifier.isAirThreat(hit) && this.level() instanceof ServerLevel sl) {
             Entity shooter = this.ownerUUID != null ? sl.getPlayerByUUID(this.ownerUUID) : null;
             BallisticHitEngine.InterceptMethod method = this.kineticHitToKill
@@ -410,7 +405,8 @@ public class InterceptorProjectileEntity extends Projectile {
                 Entity shooter = this.ownerUUID != null ? sl.getPlayerByUUID(this.ownerUUID) : null;
                 AABB coneBox = this.getBoundingBox().inflate(fragRadius);
                 List<Entity> extras = sl.getEntitiesOfClass(Entity.class, coneBox,
-                        e -> e.isAlive() && e != hit && TargetClassifier.isAirThreat(e) && !isFriendlyEntity(e));
+                        e -> e.isAlive() && e != hit && !BallisticHitEngine.isCrashingEntity(e)
+                                && TargetClassifier.isAirThreat(e) && !isFriendlyEntity(e));
                 for (Entity extra : extras) {
                     Vec3 toExtra = extra.position().add(0.0D, extra.getBbHeight() * 0.5D, 0.0D).subtract(this.position());
                     double dSqr = toExtra.lengthSqr();
@@ -435,7 +431,8 @@ public class InterceptorProjectileEntity extends Projectile {
             if (interceptedThreat && hit != null) {
                 CombatStatsManager.recordSamIntercept(sl, TargetClassifier.getContactLabel(hit));
             }
-            CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(), this.kineticHitToKill ? 1.9D : 1.45D);
+            CombatVfx.spawnAirIntercept(sl, this.getX(), this.getY(), this.getZ(),
+                    interceptedThreat ? (this.kineticHitToKill ? 1.9D : 1.45D) : 0.95D);
         }
         releaseIadsClaim();
         this.discard();

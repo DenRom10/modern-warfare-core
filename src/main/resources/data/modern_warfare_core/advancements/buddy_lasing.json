@@ -1,0 +1,33 @@
+{
+  "parent": "modern_warfare_core:first_uav",
+  "display": {
+    "icon": {
+      "item": "modern_warfare_core:recon_drone"
+    },
+    "title": {
+      "translate": "advancements.modern_warfare_core.buddy_lasing.title"
+    },
+    "description": {
+      "translate": "advancements.modern_warfare_core.buddy_lasing.description"
+    },
+    "frame": "goal",
+    "show_toast": true,
+    "announce_to_chat": true,
+    "hidden": false
+  },
+  "criteria": {
+    "has_recon_and_designator": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": ["modern_warfare_core:recon_drone"]
+          },
+          {
+            "items": ["modern_warfare_core:target_designator"]
+          }
+        ]
+      }
+    }
+  }
+}

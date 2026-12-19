@@ -24,7 +24,7 @@
   "block.modern_warfare_core.shahed_launcher": "4-Rail Strategic Shahed Container Rack",
   "block.modern_warfare_core.sigint_station": "SIGINT Radio Direction Finding Station",
   "block.modern_warfare_core.tactical_uav_launcher": "Tactical Pneumatic UAV Catapult",
-  "creativetab.modern_warfare_tab": "Modern Warfare Core 7.3.0",
+  "creativetab.modern_warfare_tab": "Modern Warfare Core 8.0.0",
   "entity.modern_warfare_core.artillery_shell": "155mm Artillery Shell",
   "entity.modern_warfare_core.ballistic_missile": "MGM-140 ATACMS",
   "entity.modern_warfare_core.bayraktar_drone": "Bayraktar TB2",
@@ -655,6 +655,23 @@
   "advancements.modern_warfare_core.field_engineer.title": "Rapid Redeployment",
   "advancements.modern_warfare_core.field_engineer.description": "Craft a Field Packaging Wrench to relocate loaded tactical systems",
   "advancements.modern_warfare_core.bunker_protocol.title": "Iron Bastion",
-  "advancements.modern_warfare_core.bunker_protocol.description": "Obtain Reinforced Concrete and an automated Bunker Blast Door"
+  "advancements.modern_warfare_core.bunker_protocol.description": "Obtain Reinforced Concrete and an automated Bunker Blast Door",
+  "advancements.modern_warfare_core.buddy_lasing.title": "Buddy Lasing",
+  "advancements.modern_warfare_core.buddy_lasing.description": "Pair a Reconnaissance UAV «Shark» with a Laser Target Designator",
+  "advancements.modern_warfare_core.emcon_survivor.title": "Ghost Emitter",
+  "advancements.modern_warfare_core.emcon_survivor.description": "Deploy an AESA Radar Station alongside an RF Radar Decoy",
+  "advancements.modern_warfare_core.tot_strike.title": "Time on Target",
+  "advancements.modern_warfare_core.tot_strike.description": "Operate a Strategic Command Center together with a Missile Depot",
+  "advancements.modern_warfare_core.bunker_breach.title": "Fortification Crew",
+  "advancements.modern_warfare_core.bunker_breach.description": "Prepare a Field Repair Kit and Reinforced Blast Concrete to restore damaged walls",
+  "message.modern_warfare_core.repair_concrete_restored": "Fractured blast concrete reinforced and restored!",
+  "screen.modern_warfare_core.command_center.bda": "BDA",
+  "screen.modern_warfare_core.command_center.support_short": "NET",
+  "screen.modern_warfare_core.command_center.bda_header": "BDA COMBAT LOG (%d)",
+  "screen.modern_warfare_core.command_center.bda_empty": "No combat engagements logged yet",
+  "advancements.modern_warfare_core.theater_commander.title": "Theater Commander",
+  "advancements.modern_warfare_core.theater_commander.description": "Link a Strategic Command Center with an AESA Radar Station for multi-wave Theater Ops",
+  "advancements.modern_warfare_core.electronic_supremacy.title": "Electronic Supremacy",
+  "advancements.modern_warfare_core.electronic_supremacy.description": "Combine an EW Jammer and SIGINT DF Station to dominate the electromagnetic spectrum"
 }
 
